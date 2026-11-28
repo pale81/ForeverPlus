@@ -46,7 +46,7 @@ Local observation capture remains opt-in (`/fp daten an|aus|löschen`) and store
 
 **Portrait mode activation sounds.** `Modules/PortraitModes.lua` uses native Forever 1.60.1.71037 sounds on the SFX channel: Wanderlust plays `SOUNDKIT.IG_QUEST_LOG_OPEN` (844) followed after 0.22 s by wind gust oneshots (982361, 982363, 982365, 982367); RP mode plays `SOUNDKIT.IG_SPELLBOOK_OPEN` (829) followed after 0.26 s by `SOUNDKIT.IG_WRITE_QUEST` (3093); Berserker mode plays `unsheathmetal.ogg` (567473) followed after 0.18 s by `m1haxehitmetalweapon1a.ogg` (567634) or two-handed axe critical impacts (1324858, 1324859). Audio stays in the game installation.
 
-**Portrait dragon.** The RP click areas in `Modules/Visuals.lua` use three 24 × 24 grids from the mirrored alpha channels of the installed WoW Forever client (1.60.1.70938, `UiTextureAtlasMember` and atlas FileDataID 4703662). The mean alpha threshold is 150/255, with 30/255 in the tail region (columns 13–24, rows 18–24, counted from the top left). The game renders its own Blizzard textures.
+**Portrait dragon.** The RP click areas in `Modules/VisualsPlayerPortrait.lua` use three 24 × 24 grids from the mirrored alpha channels of the installed WoW Forever client (1.60.1.70938, `UiTextureAtlasMember` and atlas FileDataID 4703662). The mean alpha threshold is 150/255, with 30/255 in the tail region (columns 13–24, rows 18–24, counted from the top left). The game renders its own Blizzard textures.
 
 **Player portrait styles.** The Forever client supplies the portrait mask, class portrait atlases, Alliance and Horde emblems from character creation, and the Zephras Isle emblem for the Skyborne. The other playable races use the client's tournament banner icons (FileDataIDs 255128–255135).
 

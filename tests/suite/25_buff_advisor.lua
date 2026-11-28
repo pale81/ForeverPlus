@@ -313,7 +313,7 @@ local function RunBuffAdvisorTests()
 	local savedPalOpt = visuals.db.paladinRecommendations
 	visuals.db.paladinRecommendations = true
 	visuals:OnOptionChanged("paladinRecommendations")
-	local palGlows = uv(uv(uv(visuals.OnLogin, "UpdatePaladinWatch"), "UpdatePaladinHighlights"), "recommendationGlows")
+	local palGlows = uv(ns.VisualsPrivate.UpdatePaladinHighlights, "recommendationGlows")
 	assert(palGlows[btnKings] and palGlows[btnKings]:IsShown() and not (palGlows[btnMight] and palGlows[btnMight]:IsShown()),
 		"high-gear Retribution Paladin highlights Kings even when an unrelated aura lacks auraInstanceID")
 	assert(palGlows[btnRetAura] and palGlows[btnRetAura]:IsShown(),

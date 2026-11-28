@@ -9,6 +9,7 @@ Addon für WoW Forever (Client 1.60.x, Mainline-12-API, Spieltyp `camelot`). Lua
 
 ## Code
 - Handgeschriebene Dateien (Code, Tests, Werkzeuge) höchstens 1000 Zeilen; ausgenommen generierte Dateien in `Data/` und die Locales. Neues in grossen Dateien in eine neue Datei legen statt sie wachsen zu lassen; bestehende grosse Dateien in eigenen Schritten aufteilen, nicht nebenbei.
+- Grosse Dateien aufteilen: `python3 tools/split_module.py split <Datei>`, danach `verify <Checkout vor dem Aufteilen> --private <Name>` (gleiche Ausgabe, keine neuen Upvalue-Fehlgriffe), dann `sh tools/check.sh`.
 - Spielmechanische Annahmen (Klasse, Volk, Zauber, Stufe, Forever-Abweichungen) vor dem Bau in `docs/wissen/` nachschlagen; fehlt etwas, belegen und dort ergänzen (Regeln in `docs/wissen/README.md`).
 - Taint-sicher: nur lesen, eigene Regionen hinzufügen, `hooksecurefunc`; Blizzards geschützte Funktionen nie anfassen.
 - Jede Funktion bekommt eine Option (Standard sinnvoll wählen). Verschiebbare Elemente starten gesperrt.

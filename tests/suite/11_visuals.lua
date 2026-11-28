@@ -421,12 +421,7 @@ end)()
 	local forget = vis.ForgetRemovedAuras
 	local function setup()
 		local active, ids = { Seal = true, Aura = true }, { [11] = "Seal", [12] = "Aura" }
-		for i = 1, 60 do
-			local n = debug.getupvalue(forget, i)
-			if not n then break end
-			if n == "activeAuras" then debug.setupvalue(forget, i, active) end
-			if n == "auraIDs" then debug.setupvalue(forget, i, ids) end
-		end
+		ns.VisualsPrivate.activeAuras, ns.VisualsPrivate.auraIDs = active, ids
 		return active, ids
 	end
 	local active = setup()
@@ -502,8 +497,8 @@ end)()
 	visuals:OnOptionChanged("paladinRecommendations")
 	local updateWatch = uv(visuals.OnLogin, "UpdatePaladinWatch")
 	local watcher = uv(updateWatch, "paladinWatch")
-	local glows = uv(uv(updateWatch, "UpdatePaladinHighlights"), "recommendationGlows")
-	local auraWatcher = uv(uv(visuals.OnLogin, "UpdateAuraWatch"), "auraWatcher")
+	local glows = uv(ns.VisualsPrivate.UpdatePaladinHighlights, "recommendationGlows")
+	local auraWatcher = ns.VisualsPrivate.auraWatcher
 	local function Fire(event, spellID) watcher.scripts.OnEvent(watcher, event, "player", nil, spellID) end
 	local function FireAura(event, updateInfo) auraWatcher.scripts.OnEvent(auraWatcher, event, "player", updateInfo) end
 	local function Lit(button) return glows[button] and glows[button]:IsShown() end

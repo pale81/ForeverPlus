@@ -106,7 +106,7 @@
 		invTipCalls = invTipCalls + 1
 		return { lines = { { leftText = "Felsbeißer 3 (30 Min.)" } } }
 	end
-	setuv(scanImbues, "lastImbueSig", nil)
+	ns.VisualsPrivate.lastImbueSig = nil
 	updateImbues(false)
 	assert(invTipCalls == 1, "first UpdateImbues reads weapon tooltip once")
 	updateImbues(false)

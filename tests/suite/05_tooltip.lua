@@ -252,7 +252,7 @@ do
 	local savedAfter, queued, scheduled, scans = C_Timer.After, nil, 0, 0
 	C_Timer.After = function(_, fn) queued, scheduled = fn, scheduled + 1 end
 	C_UnitAuras.GetUnitAuras = function() scans = scans + 1 return auras end
-	local watcher = uv(updateWatch, "auraWatcher")
+	local watcher = ns.VisualsPrivate.auraWatcher
 	local onEvent = watcher:GetScript("OnEvent")
 	onEvent(watcher, "UNIT_AURA", "player", { updatedAuraInstanceIDs = { 11 } })
 	onEvent(watcher, "UNIT_AURA", "player", { addedAuras = { { isHelpful = false } }, removedAuraInstanceIDs = { 22 } })

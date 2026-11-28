@@ -36,7 +36,7 @@ local Dialog = ns:NewModule("Dialog", {
 	},
 })
 
-local WIDTH = 300
+local WIDTH = 340
 local PORTRAIT_SIZE, PORTRAIT_RIM, PORTRAIT_GAP = 64, 3, 8 -- picture, bronze ring around it, room below it
 local BOOK_SIZE, BOOK_RIM = 16, 2 -- small round WoW book button hugging the portrait rim
 local INSET = 16 -- the border art of the bubble lies this far around the content
@@ -96,7 +96,7 @@ end
 -- the buttons stay below. Slow text appears word by word: the string only ever holds the words already said
 -- (a whole word wraps the same as in the whole text), the whole text is never shown first.
 ---------------------------------------------------------------------------
-local CONTENT_MAX = 150
+local CONTENT_MAX = 220
 -- When a talk begins the NPC's plate grows into its size for about a quarter second (scale 0.5 to 0.95) and the
 -- bubble hanging on it moved with it: the bubble stays invisible until the plate's scale has been still for
 -- OPEN_QUIET seconds, at least OPEN_DELAY and at most OPEN_MAX seconds.

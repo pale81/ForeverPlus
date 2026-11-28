@@ -452,7 +452,8 @@ local function RenderView(view)
 		Dialog.ScrollContent(nil, offset)
 	end
 	if scrolling then
-		local full = math.max(y, 1)
+		local hasContent = y > 0
+		local full = hasContent and math.max(y - BLOCK_GAP, 1) or 1
 		local visible = Dialog.ContentHeight(full)
 		frame.Content:SetHeight(full)
 		frame.Scroll:ClearAllPoints()
@@ -467,7 +468,7 @@ local function RenderView(view)
 			offset = Dialog.ListOffset(offset, selectedTop, selectedHeight, visible)
 		end
 		Dialog.ScrollContent(nil, offset)
-		y = faceRoom + visible
+		y = faceRoom + visible + (hasContent and BLOCK_GAP or 0)
 	end
 	-- Buttons side by side at the bottom: main step, "back" (when there is a step before), close.
 	local buttons = {}

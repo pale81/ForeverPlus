@@ -601,7 +601,7 @@ end)()
 	-- Merchant list in columns: whole rows only, a thin bar for the position, groups for long lists.
 	local dialog = ns:GetModule("Dialog")
 	assert(dialog.ListVisible(100, 19) == 100, "a short list shows whole")
-	assert(dialog.ListVisible(40 * 19 - 3, 19) == 8 * 19 - 3, "a long list shows only whole rows (8 of 19 points in 150)")
+	assert(dialog.ListVisible(40 * 19 - 3, 19) == 11 * 19 - 3, "a long list shows only whole rows (11 of 19 points in 220)")
 	local top, height = dialog.ScrollThumb(0, 400, 100)
 	assert(top == 0 and height == 25, "thumb at the top, as tall as the visible share")
 	top = dialog.ScrollThumb(300, 400, 100)

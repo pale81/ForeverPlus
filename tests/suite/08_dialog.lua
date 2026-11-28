@@ -570,3 +570,52 @@ end)()
 	moments:Apply()
 	print("moments OK")
 end)()
+;(function()
+	-- Dialog bubble sizing: fits medium gossip steps without scrolling and keeps button spacing below clipped text.
+	local dialog = ns:GetModule("Dialog")
+	local savedGossip, savedName, savedExists = C_GossipInfo, UnitName, UnitExists
+	local wasEnabled, wasPortrait, wasSpeed = dialog.db.enabled, dialog.db.portrait, dialog.db.textSpeed
+	UnitName = function() return "Alba Fairmoon" end
+	UnitExists = function() return false end
+	C_GossipInfo = {
+		GetText = function() return "Zwei Absaetze Begrueßungstext." end,
+		GetOptions = function() return {} end,
+		GetActiveQuests = function() return {} end,
+		GetAvailableQuests = function() return { { title = "Explosive Beratung", questID = 901 } } end,
+	}
+	dialog.db.enabled, dialog.db.portrait, dialog.db.textSpeed = true, false, "INSTANT"
+	dialog:OnConversation("GOSSIP_SHOW")
+	local bubble = ForeverPlusDialogBubble
+	assert(ns.DialogPrivate.WIDTH == 340, "wider bubble reduces wrapping")
+	local savedH1 = rawget(bubble.pools.text[1], "GetStringHeight")
+	local savedH2 = rawget(bubble.pools.text[2], "GetStringHeight")
+	local savedW2 = rawget(bubble.pools.text[2], "SetWidth")
+	local savedR1 = rawget(bubble.pools.row[1].Text, "GetStringHeight")
+	local savedBtnSetPoint = rawget(bubble.pools.button[1], "SetPoint")
+	local buttonY, speechWidth
+	bubble.pools.text[2].SetWidth = function(_, w) speechWidth = w end
+	bubble.pools.button[1].SetPoint = function(_, _, _, _, _, yOffset) buttonY = yOffset end
+	-- Net height: 16 + 8 + 160 + 8 + 24 = 216 (with trailing BLOCK_GAP 224 > 220): must not scroll.
+	bubble.pools.text[1].GetStringHeight = function() return 16 end
+	bubble.pools.text[2].GetStringHeight = function() return 160 end
+	bubble.pools.row[1].Text.GetStringHeight = function() return 24 end
+	dialog.Rerender()
+	assert(speechWidth == 340, "speech text uses the wider bubble width")
+	assert(bubble.Scroll.full == 216 and bubble.Scroll.visible == 216 and not bubble.Scroll.More:IsShown(),
+		"trailing block gap does not trigger false scrolling")
+	assert(buttonY == -(216 + 8), "buttons stay spaced below content")
+	-- Net height > 220: clips at 220, shows the scroll arrow, and still leaves BLOCK_GAP above the buttons.
+	bubble.pools.text[2].GetStringHeight = function() return 240 end
+	dialog.Rerender()
+	assert(bubble.Scroll.full == 296 and bubble.Scroll.visible == 220 and bubble.Scroll.More:IsShown(),
+		"longer content scrolls at the 220 limit")
+	assert(buttonY == -(220 + 8), "buttons keep spacing below clipped scroll content")
+	bubble.pools.text[1].GetStringHeight = savedH1
+	bubble.pools.text[2].GetStringHeight = savedH2
+	bubble.pools.text[2].SetWidth = savedW2
+	bubble.pools.row[1].Text.GetStringHeight = savedR1
+	bubble.pools.button[1].SetPoint = savedBtnSetPoint
+	dialog.db.enabled, dialog.db.portrait, dialog.db.textSpeed = wasEnabled, wasPortrait, wasSpeed
+	C_GossipInfo, UnitName, UnitExists = savedGossip, savedName, savedExists
+	print("dialog bubble sizing OK")
+end)()

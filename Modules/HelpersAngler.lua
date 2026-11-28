@@ -47,29 +47,60 @@ end
 local FISHING_SOUND_CVARS = { "Sound_SFXVolume", "Sound_MusicVolume", "Sound_AmbienceVolume", "Sound_DialogVolume" }
 local fishingVolumes, fishingHidUI
 
-local SetFishingSound = ns.Measured("Helpers: fishing sound", function(active)
-	if active and not fishingVolumes then
-		fishingVolumes = {}
-		for _, key in ipairs(FISHING_SOUND_CVARS) do
-			local original = GetCVar(key)
-			local volume = tonumber(original)
-			if volume then
-				local wanted = key == "Sound_SFXVolume" and math.max(0.65, volume) or volume * 0.25
-				if wanted ~= volume then
-					SetCVar(key, tostring(wanted))
-					fishingVolumes[key] = { original = original, applied = GetCVar(key) }
+local soundWanted, soundStepQueued = false, false
+
+-- Moves the volumes one step towards the wanted state: one SetCVar per rendered frame, since four at once took
+-- 2 ms in game; `immediate` does all of them now (logout, combat, death). fishingVolumes[key] is the original and
+-- the applied value, or false for a volume that needed no change.
+local function SoundStep(immediate)
+	soundStepQueued = false
+	local changed
+	repeat
+		changed = false
+		if soundWanted then
+			fishingVolumes = fishingVolumes or {}
+			for _, key in ipairs(FISHING_SOUND_CVARS) do
+				if fishingVolumes[key] == nil then
+					local original = GetCVar(key)
+					local volume = tonumber(original)
+					local wanted = volume and (key == "Sound_SFXVolume" and math.max(0.65, volume) or volume * 0.25)
+					if volume and wanted ~= volume then
+						SetCVar(key, tostring(wanted))
+						fishingVolumes[key] = { original = original, applied = GetCVar(key) }
+						changed = true
+						break
+					end
+					fishingVolumes[key] = false
 				end
 			end
-		end
-	elseif not active and fishingVolumes then
-		for key, state in pairs(fishingVolumes) do
-			if GetCVar(key) == state.applied then
-				SetCVar(key, state.original)
+		elseif fishingVolumes then
+			for key, state in pairs(fishingVolumes) do
+				fishingVolumes[key] = nil
+				if state and GetCVar(key) == state.applied then
+					SetCVar(key, state.original)
+					changed = true
+					break
+				end
+			end
+			if not next(fishingVolumes) then
+				fishingVolumes = nil
 			end
 		end
-		fishingVolumes = nil
+	until not changed or not immediate
+	if changed then
+		soundStepQueued = true
+		ns.NextFrame("Helpers: fishing sound", SoundStep)
 	end
-end)
+end
+
+local MeasuredSoundStep = ns.Measured("Helpers: fishing sound", SoundStep)
+
+local function SetFishingSound(active, immediate)
+	soundWanted = active and true or false
+	if immediate or not soundStepQueued then
+		MeasuredSoundStep(immediate)
+	end
+end
 
 local function SetFishingUIHidden(hide)
 	local wanderlust = ns:GetModule("Wanderlust")
@@ -95,9 +126,9 @@ local function SetFishingUIHidden(hide)
 	end
 end
 
-local function SetFishingPresentation(active)
+local function SetFishingPresentation(active, immediate)
 	SetFishingUIHidden(active and Helpers.db.fishingHideUI)
-	SetFishingSound(active and Helpers.db.fishingSound)
+	SetFishingSound(active and Helpers.db.fishingSound, immediate)
 end
 
 local fishingRefreshPending
@@ -117,7 +148,7 @@ local function FishingChannelChanged(_, _, unit)
 end
 
 local function EndFishingPresentation()
-	SetFishingPresentation(false)
+	SetFishingPresentation(false, true)
 end
 
 local poleItems = {}

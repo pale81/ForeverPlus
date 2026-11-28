@@ -666,6 +666,33 @@ function ns.NewTicker(name, delay, fn, iterations)
 	return C_Timer.NewTicker(delay, ns.Measured(name, fn), iterations)
 end
 
+-- Runs fn in a later rendered frame than the current one, measured under name. GetTime() changes only once per
+-- frame; C_Timer.After(0) called from a timer can still run in the current frame.
+local nextFrameItems = {}
+local nextFrameDriver = CreateFrame("Frame")
+nextFrameDriver:Hide()
+ns.SetUpdate(nextFrameDriver, "Core: next frame", function(self)
+	local now = GetTime()
+	local items = nextFrameItems
+	nextFrameItems = {}
+	for i = 1, #items do
+		local item = items[i]
+		if item.at == now then
+			nextFrameItems[#nextFrameItems + 1] = item
+		else
+			item.fn()
+		end
+	end
+	if not nextFrameItems[1] then
+		self:Hide()
+	end
+end)
+
+function ns.NextFrame(name, fn)
+	nextFrameItems[#nextFrameItems + 1] = { at = GetTime(), fn = ns.Measured(name, fn) }
+	nextFrameDriver:Show()
+end
+
 -- Calls fn(i) for i = 1..count, yielding after an entry if the frame budget is spent.
 -- Calls onDone when finished and returns the ticker so callers can cancel stale scans.
 local SLICE_BUDGET = 0.25

@@ -2,7 +2,7 @@
 -- time budget per frame, the transient HUD frames included; a soft-hide that ends early stops the remaining slices.
 (function()
 	local P = ns.WanderlustPrivate
-	local saved = { children = UIParent.GetChildren, after = ns.After, clock = debugprofilestop, minimap = Minimap,
+	local saved = { children = UIParent.GetChildren, after = ns.NextFrame, clock = debugprofilestop, minimap = Minimap,
 		target = rawget(_G, "TargetFrame") }
 	local now = 0
 	debugprofilestop = function() return now end
@@ -31,7 +31,7 @@
 	target.shown, target.alpha = false, 1
 	TargetFrame = target
 	local timers = {}
-	ns.After = function(name, _, fn) timers[#timers + 1] = { name = name, fn = fn } end
+	ns.NextFrame = function(name, fn) timers[#timers + 1] = { name = name, fn = fn } end
 	local function Faded()
 		local count = 0
 		for _, frame in ipairs(children) do
@@ -80,7 +80,7 @@
 	end
 	assert(Faded() == 0, "the remaining slices stop with the soft-hide")
 
-	UIParent.GetChildren, ns.After, debugprofilestop, Minimap = saved.children, saved.after, saved.clock, saved.minimap
+	UIParent.GetChildren, ns.NextFrame, debugprofilestop, Minimap = saved.children, saved.after, saved.clock, saved.minimap
 	TargetFrame = saved.target
 	print("wanderlust soft-hide slices OK")
 end)()

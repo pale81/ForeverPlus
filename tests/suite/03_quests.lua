@@ -644,6 +644,7 @@ end)()
 ;(function()
 	local savedChannel, savedVisibility, savedGet, savedSet, savedAfter =
 		UnitChannelInfo, SetUIVisibility, GetCVar, SetCVar, ns.After
+	local savedNextFrame = ns.NextFrame
 	local savedGetChildren = UIParent.GetChildren
 	local savedMinimap = Minimap
 	local originalVisibility = UIParent:IsShown()
@@ -671,7 +672,26 @@ end)()
 		UIParent:SetShown(visible)
 	end
 	GetCVar = function(key) return volumes[key] end
-	SetCVar = function(key, value) volumes[key] = value end
+	local cvarWrites = 0
+	SetCVar = function(key, value)
+		cvarWrites = cvarWrites + 1
+		volumes[key] = value
+	end
+	-- Rendered frames: ns.NextFrame waits for the next one; RunFrames plays them and checks one volume per frame.
+	local frames = {}
+	ns.NextFrame = function(_, fn) frames[#frames + 1] = fn end
+	local function RunFrames()
+		local count = 0
+		while frames[1] and count < 50 do
+			local current = frames
+			frames = {}
+			cvarWrites = 0
+			for _, fn in ipairs(current) do fn() end
+			assert(cvarWrites <= 1, "at most one volume change per frame")
+			count = count + 1
+		end
+		assert(not frames[1], "the frame steps come to an end")
+	end
 	local event = uv(ns.RegisterEvent, "eventFrame"):GetScript("OnEvent")
 	UIParent:Show()
 	ns.SetOption("Helpers", "fishingHideUI", true)
@@ -691,13 +711,11 @@ end)()
 	event(nil, "UNIT_SPELLCAST_CHANNEL_START", "player")
 	assert(#queued == 1 and queued[1].name == "Helpers: refresh fishing presentation",
 		"multiple fishing channel events in one frame coalesce into a single deferred refresh")
+	cvarWrites = 0
 	queued[1].fn()
-	-- The soft-hide fades the HUD from the next frame on: run the timers it queued.
-	local index = 2
-	while queued[index] do
-		queued[index].fn()
-		index = index + 1
-	end
+	assert(cvarWrites == 1 and volumes.Sound_SFXVolume == "0.65" and volumes.Sound_MusicVolume == "0.4"
+		and hudFrame:GetAlpha() == 0.85, "the cast frame changes one volume and fades nothing yet")
+	RunFrames()
 	ns.After = savedAfter
 	assert(UIParent:IsShown() and visCalls == 0 and wanderlust.IsSoftHidden() and wanderlust.IsChatSoftHidden()
 		and hudFrame:GetAlpha() == 0 and not fakeMinimap.shown
@@ -706,6 +724,7 @@ end)()
 	volumes.Sound_DialogVolume = "0.7"
 	spellID = nil
 	event(nil, "UNIT_SPELLCAST_CHANNEL_STOP", "player")
+	RunFrames()
 	assert(UIParent:IsShown() and visCalls == 0 and not wanderlust.IsSoftHidden()
 		and hudFrame:GetAlpha() == 0.85 and fakeMinimap.shown
 		and volumes.Sound_SFXVolume == "0.2" and volumes.Sound_MusicVolume == "0.4"
@@ -717,8 +736,10 @@ end)()
 	assert(not wanderlust.IsSoftHidden() and not UIParent:IsShown() and visCalls == 0,
 		"fishing does not claim soft-hide when UIParent is already manually hidden")
 	event(nil, "PLAYER_LOGOUT")
-	assert(not UIParent:IsShown() and visCalls == 0 and volumes.Sound_SFXVolume == "0.2" and volumes.Sound_MusicVolume == "0.4",
-		"logout restores the volumes and leaves an already-hidden UI hidden")
+	assert(not UIParent:IsShown() and visCalls == 0 and volumes.Sound_SFXVolume == "0.2" and volumes.Sound_MusicVolume == "0.4"
+		and volumes.Sound_AmbienceVolume == "0.8", "logout restores all volumes at once and leaves an already-hidden UI hidden")
+	RunFrames()
+	assert(volumes.Sound_MusicVolume == "0.4", "steps still waiting after logout change nothing")
 	spellID = nil
 	ns.SetOption("Helpers", "fishingHideUI", false)
 	ns.SetOption("Helpers", "fishingSound", false)
@@ -727,6 +748,7 @@ end)()
 	Minimap = savedMinimap
 	UnitChannelInfo, SetUIVisibility, GetCVar, SetCVar, ns.After =
 		savedChannel, savedVisibility, savedGet, savedSet, savedAfter
+	ns.NextFrame = savedNextFrame
 end)()
 ;(function()
 	-- Angler mode Nat Pagle flash & native sounds: trigger, geometry/animation, delayed splash, abort, options and previews.

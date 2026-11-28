@@ -240,7 +240,7 @@ local function FadeSlice(state, list, childCount, first)
 	end
 	wipe(softExcluded)
 	if index <= count then
-		ns.After("Wanderlust: hide interface (frames)", 0, function()
+		ns.NextFrame("Wanderlust: hide interface (frames)", function()
 			if P.softHidden == state then
 				FadeSlice(state, list, childCount, index)
 			end
@@ -369,7 +369,7 @@ local function EnterSoftHide()
 		list[#list + 1] = playerContainer
 	end
 	if list[1] then
-		ns.After("Wanderlust: hide interface (frames)", 0, function()
+		ns.NextFrame("Wanderlust: hide interface (frames)", function()
 			if P.softHidden == state then
 				FadeSlice(state, list, childCount, 1)
 			end

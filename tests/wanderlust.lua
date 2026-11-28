@@ -205,6 +205,7 @@ function ns.Measured(_, fn) return fn end
 function ns.SetUpdate(frame, _, fn) frame.onUpdate = fn end
 function ns:IsEditModeActive() return editMode end
 function ns.After(_, _, fn) fn() end
+function ns.NextFrame(_, fn) fn() end
 function ns.NewTimer(_, delay, fn)
 	local timer = { at = now + delay, callback = fn }
 	function timer:Cancel() self.cancelled = true end

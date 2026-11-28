@@ -85,6 +85,7 @@ Modules\AuctionQuickBuy.lua
 Modules\AuctionCashRegister.lua
 Modules\AuctionRecipes.lua
 Modules\Helpers.lua
+Modules\HelpersOnlyShort.lua
 Modules\QoL.lua
 Modules\Info.lua
 Modules\Quests.lua

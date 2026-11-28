@@ -49,8 +49,11 @@ def sub_code(line, fn):
 
 
 def rename_in_code(line, pattern, repl):
-    """Replaces pattern in the code of a line, but not table keys (`{ x = ...`, `, x = ...` inside braces)."""
+    """Replaces pattern in the code of a line, but not table keys: `{ x = ...` / `, x = ...` inside braces on
+    the line, or `x = ...,` as a line of a table spread over several lines."""
     out, pos, depth = [], 0, 0
+    field = re.match(r"^\s*([A-Za-z_]\w*)\s*=(?!=).*,\s*(--.*)?$", line)
+    field_end = field.end(1) if field else -1
 
     def code(segment):
         nonlocal depth
@@ -58,7 +61,7 @@ def rename_in_code(line, pattern, repl):
         for m in pattern.finditer(segment):
             before = segment[last:m.start()]
             depth_here = depth + before.count("{") - before.count("}")
-            is_key = depth_here > 0 and re.match(r"\s*=(?!=)", segment[m.end():])
+            is_key = (depth_here > 0 and re.match(r"\s*=(?!=)", segment[m.end():])) or (pos == 0 and m.end() == field_end)
             result.append(before + (m.group(0) if is_key else m.expand(repl)))
             depth, last = depth_here, m.end()
         tail = segment[last:]
@@ -269,7 +272,6 @@ def split(args):
                     break
                 out.add(later)
         return out
-    field_re = re.compile(r"^\s*(%s)\s*=.*,\s*(--.*)?$" % "|".join(mutable or ["\0none"]))
     for k, chunk in enumerate(chunks):
         skip = {nm: local_lines(chunk, nm) for nm in mutable}
         new = []
@@ -300,7 +302,7 @@ def split(args):
                     line = "local " + ", ".join(keep)
                 else:
                     continue
-            elif not field_re.match(line):
+            else:
                 line = rename_in_code(line, line_re, r"P.\1")
             new.append(line)
         chunks[k] = new
@@ -349,6 +351,16 @@ def split(args):
             sys.exit("%s does not compile" % files[k])
         print("%5d %s" % (len(out), os.path.join(folder, files[k])))
     print("shared: %d, state in P: %s" % (len(cross), ", ".join(mutable) or "none"))
+
+    # Every use of a name moved into P must say P.: a bare one would be a global now.
+    left = []
+    for f in files:
+        path = os.path.join(folder, f)
+        res = subprocess.run(["luacheck", "--no-config", "--std", "lua51", "--formatter", "plain", "--codes", "--", path],
+                             capture_output=True, text=True)
+        left += ["%s:%s %s" % (path, m.group(1), m.group(3)) for m in GLOBAL.finditer(res.stdout) if m.group(3) in mutable]
+    if left:
+        sys.exit("moved names still used without P.:\n  " + "\n  ".join(left))
 
     toc = open("ForeverPlus.toc", encoding="utf-8").read()
     entry = (folder + "\\" + base).replace("/", "\\")

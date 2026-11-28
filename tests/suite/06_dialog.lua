@@ -737,13 +737,65 @@ end)()
 end)()
 ;(function()
 	local q = ns:GetModule("Quests")
-	local markLog
-	-- hooksecurefunc in the harness may not keep the function; find it via OnLogin upvalues
-	markLog = uv(q.OnLogin, "MarkQuestLog")
-	q.db.foreverMark, q.db.foreverMarkStyle = true, "ICON"
+	assert(q.defaults.foreverMarkStyle == "BAR", "default forever mark style is BAR")
+	local markLog = uv(q.OnLogin, "MarkQuestLog")
+	local markTracker = uv(q.OnLogin, "MarkTracker")
 	local function fs(t) return { t = t, GetText = function(self) return self.t end, SetText = function(self, v) self.t = v end, SetTextColor = function(self, r) self.r = r end } end
-	local a, b = { questID = 99160, Text = fs("Neue Quest") }, { questID = 783, Text = fs("Alte Quest") }
+	local function makeOwner(fields)
+		fields.bars = {}
+		function fields:CreateTexture()
+			local bar = { points = {} }
+			function bar:SetColorTexture(r, g, b, a) self.color = { r, g, b, a } end
+			function bar:SetWidth(w) self.w = w end
+			function bar:ClearAllPoints() self.points = {} end
+			function bar:SetPoint(...) self.points[#self.points + 1] = { ... } end
+			function bar:Show() self.shown = true end
+			function bar:Hide() self.shown = false end
+			self.bars[#self.bars + 1] = bar
+			return bar
+		end
+		return fields
+	end
+	local a = makeOwner({ questID = 99160, Text = fs("Neue Quest") })
+	local b = makeOwner({ questID = 783, Text = fs("Alte Quest") })
 	QuestScrollFrame = { titleFramePool = { EnumerateActive = function() local l, i = { a, b }, 0 return function() i = i + 1 return l[i] end end } }
+	local tbA = makeOwner({ id = 99160, HeaderText = fs("[29] Blüte der Himmel") })
+	local tbB = makeOwner({ id = 783, HeaderText = fs("[27] Die Dritte Flotte") })
+	QuestObjectiveTracker = { EnumerateActiveBlocks = function(_, fn) fn(tbA); fn(tbB) end }
+
+	-- BAR mode: adds a left accent bar only on Forever quests, leaving text and colour untouched.
+	q.db.foreverMark, q.db.foreverMarkStyle = true, "BAR"
+	markLog()
+	markTracker()
+	assert(#a.bars == 1 and a.bars[1].shown and a.bars[1].w == 3, "quest log accent bar shown")
+	assert(a.Text.t == "Neue Quest" and not a.Text.r, "quest log BAR keeps text and difficulty colour")
+	assert(#b.bars == 0, "classic quest log button gets no bar")
+	assert(#tbA.bars == 1 and tbA.bars[1].shown and tbA.bars[1].points[1][4] == -4, "tracker accent bar shown")
+	assert(tbA.HeaderText.t == "[29] Blüte der Himmel" and not tbA.HeaderText.r, "tracker BAR keeps text and difficulty colour")
+	assert(#tbB.bars == 0, "classic tracker block gets no bar")
+
+	-- Recycling: reusing the same button/block for a classic quest hides its bar without creating another texture.
+	a.questID, tbA.id = 783, 783
+	markLog()
+	markTracker()
+	assert(#a.bars == 1 and not a.bars[1].shown, "recycled quest log button hides bar")
+	assert(#tbA.bars == 1 and not tbA.bars[1].shown, "recycled tracker block hides bar")
+	a.questID, tbA.id = 99160, 99160
+	markLog()
+	markTracker()
+	assert(#a.bars == 1 and a.bars[1].shown and #tbA.bars == 1 and tbA.bars[1].shown, "bar reused and shown again")
+
+	-- Option change immediately hides/shows bars without touching Blizzard list rebuilds.
+	q.db.foreverMark = false
+	q:OnOptionChanged("foreverMark", false)
+	assert(not a.bars[1].shown and not tbA.bars[1].shown, "disabling foreverMark hides bars immediately")
+	q.db.foreverMark = true
+	q:OnOptionChanged("foreverMark", true)
+	assert(a.bars[1].shown and tbA.bars[1].shown, "re-enabling foreverMark restores bars immediately")
+
+	q.db.foreverMarkStyle = "ICON"
+	q:OnOptionChanged("foreverMarkStyle", "ICON")
+	assert(not a.bars[1].shown and not tbA.bars[1].shown, "switching to ICON hides bars")
 	markLog()
 	markLog()
 	print("  marks", a.Text.t, "|", b.Text.t)

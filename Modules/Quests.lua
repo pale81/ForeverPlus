@@ -23,7 +23,7 @@ local Quests = ns:NewModule("Quests", {
 		trackerPreview = true,
 		wowheadLink = true,
 		foreverMark = true,
-		foreverMarkStyle = "ICON",
+		foreverMarkStyle = "BAR",
 		foreverWatermark = true,
 		shareDone = false,
 		sharePartial = false,
@@ -1210,15 +1210,17 @@ end
 ---------------------------------------------------------------------------
 -- Forever quests: quests added by Forever carry IDs far above the classic
 -- ones (classic data ends at 9665, Forever's new quests start at 76156).
--- They get a star in front of the title or their own title colour, in the
--- quest log and in the tracker. Blizzard rebuilds both lists itself; an
--- option change shows with their next update (no forced refresh, which
--- would run Blizzard's list code from addon code).
+-- They get a blue accent bar on the left, a star in front of the title or
+-- their own title colour, in the quest log and in the tracker. Blizzard
+-- rebuilds both lists itself; text changes show with their next update (no
+-- forced refresh, which would run Blizzard's list code from addon code).
 ---------------------------------------------------------------------------
 local FOREVER_FIRST_QUEST = 10000
 local FOREVER_COLOR = CreateColor(0.35, 0.8, 1)
 local FOREVER_ICON = "|A:auctionhouse-icon-favorite:12:12|a "
 local FOREVER_CODE = "|cff59ccff"
+local FOREVER_BAR_WIDTH = 3
+local accentBars = setmetatable({}, { __mode = "k" })
 
 local function IsForeverQuest(questID)
 	return type(questID) == "number" and questID >= FOREVER_FIRST_QUEST
@@ -1226,6 +1228,36 @@ end
 
 local function MarkMode()
 	return Quests.db.foreverMark and Quests.db.foreverMarkStyle or nil
+end
+
+-- Own texture left of the quest title, keeping the difficulty colour intact.
+local function UpdateAccentBar(owner, anchor, offsetX, show)
+	local bar = accentBars[owner]
+	if not show then
+		if bar then
+			bar:Hide()
+		end
+		return
+	end
+	if not (owner and owner.CreateTexture and anchor) then
+		return
+	end
+	if not bar then
+		bar = owner:CreateTexture(nil, "ARTWORK")
+		bar:SetColorTexture(FOREVER_COLOR.r, FOREVER_COLOR.g, FOREVER_COLOR.b, 0.95)
+		bar:SetWidth(FOREVER_BAR_WIDTH)
+		accentBars[owner] = bar
+	end
+	bar:ClearAllPoints()
+	bar:SetPoint("TOPRIGHT", anchor, "TOPLEFT", offsetX, 1)
+	bar:SetPoint("BOTTOMRIGHT", anchor, "BOTTOMLEFT", offsetX, -1)
+	bar:Show()
+end
+
+local function HideAllAccentBars()
+	for _, bar in pairs(accentBars) do
+		bar:Hide()
+	end
 end
 
 local function MarkText(fontString)
@@ -1255,14 +1287,16 @@ local hookedBlocks = {}
 
 local function MarkTracker()
 	local mode = MarkMode()
-	if not mode or not (QuestObjectiveTracker and QuestObjectiveTracker.EnumerateActiveBlocks) then
+	if not (QuestObjectiveTracker and QuestObjectiveTracker.EnumerateActiveBlocks) then
 		return
 	end
 	QuestObjectiveTracker:EnumerateActiveBlocks(function(block)
-		if block.HeaderText and IsForeverQuest(block.poiQuestID or block.id) then
+		local isForever = block.HeaderText and IsForeverQuest(block.poiQuestID or block.id)
+		UpdateAccentBar(block, block.HeaderText, -4, mode == "BAR" and isForever)
+		if isForever then
 			if mode == "ICON" then
 				MarkText(block.HeaderText)
-			else
+			elseif mode == "COLOR" then
 				if not hookedBlocks[block] and block.UpdateHighlight then
 					hookedBlocks[block] = true
 					hooksecurefunc(block, "UpdateHighlight", ns.Measured("Quests: block highlight", RecolorBlock))
@@ -1357,15 +1391,17 @@ end
 
 local function MarkQuestLog()
 	local mode = MarkMode()
-	local pool = mode and QuestScrollFrame and QuestScrollFrame.titleFramePool
+	local pool = QuestScrollFrame and QuestScrollFrame.titleFramePool
 	if not pool then
 		return
 	end
 	for button in pool:EnumerateActive() do
-		if button.Text and IsForeverQuest(button.questID) then
+		local isForever = button.Text and IsForeverQuest(button.questID)
+		UpdateAccentBar(button, button.Text, -5, mode == "BAR" and isForever)
+		if isForever then
 			if mode == "ICON" then
 				MarkText(button.Text)
-			else
+			elseif mode == "COLOR" then
 				if not hookedTitles[button] then
 					hookedTitles[button] = true
 					button:HookScript("OnLeave", RecolorTitle)
@@ -1514,6 +1550,13 @@ end
 function Quests:OnOptionChanged(key, value)
 	if key == "foreverWatermark" then
 		UpdateWatermark()
+	elseif key == "foreverMark" or key == "foreverMarkStyle" then
+		if MarkMode() == "BAR" then
+			MarkTracker()
+			MarkQuestLog()
+		else
+			HideAllAccentBars()
+		end
 	elseif key == "lootSparkle" then
 		Quests.ApplySparkle()
 	end
@@ -1605,7 +1648,7 @@ Quests.options = {
 	{ type = "header", name = L.QUESTS_FOREVER_HEADER },
 	{ key = "foreverMark", type = "toggle", name = L.QUESTS_FOREVER_MARK, desc = L.QUESTS_FOREVER_MARK_DESC },
 	{ key = "foreverMarkStyle", type = "dropdown", name = L.QUESTS_FOREVER_STYLE, parent = "foreverMark", values = {
-		{ "ICON", L.QUESTS_FOREVER_STYLE_ICON }, { "COLOR", L.QUESTS_FOREVER_STYLE_COLOR },
+		{ "BAR", L.QUESTS_FOREVER_STYLE_BAR }, { "ICON", L.QUESTS_FOREVER_STYLE_ICON }, { "COLOR", L.QUESTS_FOREVER_STYLE_COLOR },
 	} },
 	{ key = "foreverWatermark", type = "toggle", name = L.QUESTS_FOREVER_WATERMARK, desc = L.QUESTS_FOREVER_WATERMARK_DESC, new = true },
 	{ key = "lootSparkle", type = "toggle", name = L.QUESTS_LOOT_SPARKLE, desc = L.QUESTS_LOOT_SPARKLE_DESC },

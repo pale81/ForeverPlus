@@ -98,6 +98,8 @@ Modules\Library.lua
 Modules\Innkeepers.lua
 Modules\Companion.lua
 Modules\Wanderlust.lua
+Modules\WanderlustSoftHide.lua
+Modules\WanderlustLease.lua
 Modules\EditLayouts.lua
 Modules\Profiles.lua
 Modules\LootSources.lua

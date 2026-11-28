@@ -170,6 +170,7 @@ function ns:GetModule(name)
 	if name == "Teleports" then return self.teleports end
 	if name == "Dialog" then return dialogModule end
 	if name == "QoL" then return qolModule end
+	if name == "Wanderlust" then return self.module end
 	assert(name == "Tooltip")
 	return tooltip
 end
@@ -224,7 +225,6 @@ local names = { [7620] = "Fishing", [8613] = "Skinning" }
 local recipeReads, bookReads = 0, 0
 function ns.Secret(value) return rawequal(value, secret) end
 function ns.Number(value, fallback) return type(value) == "number" and value or fallback end
-local chunk = assert(loadfile(root .. "/Modules/Wanderlust.lua"))
 local env = setmetatable({
 	_G = globals,
 	UIParent = ui,
@@ -335,8 +335,7 @@ local env = setmetatable({
 LoadModuleFiles("Modules/Chat.lua", env, "ForeverPlus", ns)
 local teleportChunk = assert(loadfile(root .. "/Modules/Teleports.lua"))
 setfenv(teleportChunk, env)("ForeverPlus", ns)
-setfenv(chunk, env)
-chunk("ForeverPlus", ns)
+LoadModuleFiles("Modules/Wanderlust.lua", env, "ForeverPlus", ns)
 local module = ns.module
 local function Enable(enabled)
 	module.db.enabled = enabled

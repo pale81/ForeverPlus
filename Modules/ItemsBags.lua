@@ -100,22 +100,57 @@ local function UpdateButton(button, excludedBags)
 	end
 end
 
+-- Buttons whose weighing ran out of budget (frame -> list) and the frames whose follow-up timer waits.
+local deferredButtons, weighTimerQueued = {}, {}
+local ContinueWeighing
+
+-- After a pass: the buttons over budget are weighed a moment later, in one timer per frame.
+local function FinishWeighing(frame, deferred)
+	P.weighActive, P.weighDeferred = false, false
+	deferredButtons[frame] = deferred[1] and deferred or nil
+	if deferred[1] and not weighTimerQueued[frame] then
+		weighTimerQueued[frame] = true
+		ns.After("Items: UpdateContainerFrame (timer)", 0.05, function()
+			ContinueWeighing(frame)
+		end)
+	end
+end
+
 local function UpdateContainerFrame(frame)
 	if not frame:IsShown() then
 		return
 	end
-	local excludedBags = {}
+	local excludedBags, deferred = {}, {}
+	wipe(P.partnerCache)
 	P.weighStart, P.weighDone, P.weighActive = debugprofilestop(), 0, true
 	for _, button in frame:EnumerateValidItems() do
-		UpdateButton(button, excludedBags)
-	end
-	P.weighActive = false
-	if P.weighDeferred then
 		P.weighDeferred = false
-		ns.After("Items: UpdateContainerFrame (timer)", 0.05, function()
-			UpdateContainerFrame(frame)
-		end)
+		UpdateButton(button, excludedBags)
+		if P.weighDeferred then
+			deferred[#deferred + 1] = button
+		end
 	end
+	FinishWeighing(frame, deferred)
+end
+
+-- Weighs only the buttons that were over budget in the last pass.
+ContinueWeighing = function(frame)
+	weighTimerQueued[frame] = nil
+	local buttons = deferredButtons[frame]
+	deferredButtons[frame] = nil
+	if not buttons or not frame:IsShown() then
+		return
+	end
+	local excludedBags, deferred = {}, {}
+	P.weighStart, P.weighDone, P.weighActive = debugprofilestop(), 0, true
+	for _, button in ipairs(buttons) do
+		P.weighDeferred = false
+		UpdateButton(button, excludedBags)
+		if P.weighDeferred then
+			deferred[#deferred + 1] = button
+		end
+	end
+	FinishWeighing(frame, deferred)
 end
 
 local function UpdateAllBags()
@@ -500,22 +535,21 @@ local function HookBagFrameMenu(frame)
 end
 
 local function PostUpdateItems(frame)
-	local excludedBags = {}
+	local excludedBags, deferred = {}, {}
+	wipe(P.partnerCache)
 	P.weighStart, P.weighDone, P.weighActive = debugprofilestop(), 0, true
 	for _, button in frame:EnumerateValidItems() do
 		if not hookedButtons[button] then
 			hookedButtons[button] = true
 			button:HookScript("OnMouseUp", OnItemMouseUp)
 		end
-		UpdateButton(button, excludedBags)
-	end
-	P.weighActive = false
-	if P.weighDeferred then
 		P.weighDeferred = false
-		ns.After("Items: PostUpdateItems (timer)", 0.05, function()
-			UpdateContainerFrame(frame)
-		end)
+		UpdateButton(button, excludedBags)
+		if P.weighDeferred then
+			deferred[#deferred + 1] = button
+		end
 	end
+	FinishWeighing(frame, deferred)
 end
 
 -- For the Items*.lua files loaded after this one.

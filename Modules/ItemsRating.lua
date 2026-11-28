@@ -427,12 +427,17 @@ local function EquippedScore(invSlot)
 	return value, bonus
 end
 
+-- Results that depend on the bag partner, kept while the bag frames weigh (P.weighActive) until the next full bag
+-- update empties it, so the passes for the items over budget do not weigh them again and again.
+P.partnerCache = {}
+
 -- Everything that depends on what is worn or on the stat weights.
 local function ClearWeighCaches()
 	wipe(upgradeCache)
 	wipe(linkUpgradeCache)
 	wipe(scoreCache)
 	wipe(equippedCache)
+	wipe(P.partnerCache)
 end
 
 local function IsTwoHand(link)
@@ -583,6 +588,9 @@ P.weighStart, P.weighDone, P.weighDeferred, P.weighActive = 0, 0, false, false
 
 local function BagComparisonState(bag, slot, link)
 	local cached = upgradeCache[link]
+	if cached == nil and P.weighActive then
+		cached = P.partnerCache[link]
+	end
 	if cached ~= nil then
 		return cached
 	end
@@ -603,6 +611,8 @@ local function BagComparisonState(bag, slot, link)
 	end
 	if not partnerDependent then
 		upgradeCache[link] = result
+	elseif P.weighActive then
+		P.partnerCache[link] = result
 	end
 	return result
 end

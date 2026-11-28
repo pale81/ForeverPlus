@@ -48,6 +48,32 @@ def sub_code(line, fn):
     return "".join(out)
 
 
+def rename_in_code(line, pattern, repl):
+    """Replaces pattern in the code of a line, but not table keys (`{ x = ...`, `, x = ...` inside braces)."""
+    out, pos, depth = [], 0, 0
+
+    def code(segment):
+        nonlocal depth
+        result, last = [], 0
+        for m in pattern.finditer(segment):
+            before = segment[last:m.start()]
+            depth_here = depth + before.count("{") - before.count("}")
+            is_key = depth_here > 0 and re.match(r"\s*=(?!=)", segment[m.end():])
+            result.append(before + (m.group(0) if is_key else m.expand(repl)))
+            depth, last = depth_here, m.end()
+        tail = segment[last:]
+        depth += tail.count("{") - tail.count("}")
+        result.append(tail)
+        return "".join(result)
+
+    for m in STRINGS.finditer(line):
+        out.append(code(line[pos:m.start()]))
+        out.append(m.group(0))
+        pos = m.end()
+    out.append(code(line[pos:]))
+    return "".join(out)
+
+
 def code_only(line):
     """The code of a line without strings and comments."""
     return STRINGS.sub(lambda m: "" if m.group(0).startswith("--") else '""', line)
@@ -240,7 +266,7 @@ def split(args):
                 keep = [v for v in vars_ if v not in mutable]
                 rest = line[m.end(3):] if m.group(3) == "=" else ""
                 if m.group(1):
-                    line = sub_code(line.replace("local function ", "function ", 1), lambda s: line_re.sub(r"P.\1", s))
+                    line = rename_in_code(line.replace("local function ", "function ", 1), line_re, r"P.\1")
                 elif rest and keep:
                     code, comment = (rest.split("--", 1) + [None])[:2]
                     values = [v.strip() for v in code.split(",")]
@@ -259,7 +285,7 @@ def split(args):
                 else:
                     continue
             elif not field_re.match(line):
-                line = sub_code(line, lambda s: line_re.sub(r"P.\1", s))
+                line = rename_in_code(line, line_re, r"P.\1")
             new.append(line)
         chunks[k] = new
 

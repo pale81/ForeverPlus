@@ -21,6 +21,9 @@ Chronicle.MAX_ENTRIES = 2000 -- the oldest go first; a long life stays readable 
 -- Room on a page in lines: a day heading takes two, an entry one (longer ones wrap, the page then scrolls).
 -- The first page carries the title.
 local PAGE_LINES, FIRST_PAGE_LINES, HEADING_LINES = 12, 9, 2
+-- A new day below entries gets some room above its heading (a line break inside the heading: a break followed by
+-- text makes a line, as in the books; a block-level break is not used).
+local GAP_LINES = 1
 
 local function Text(value)
 	return type(value) == "string" and not ns.Secret(value) and value ~= "" and value or nil
@@ -127,16 +130,19 @@ function Chronicle.Pages(entries)
 		end
 		body, used = {}, 0
 	end
+	local function HeadingLines()
+		return HEADING_LINES + (used > 0 and GAP_LINES or 0)
+	end
 	local function Heading(t)
-		body[#body + 1] = "<h3>" .. Escape(date(L.CHRONICLE_DATE, t)) .. "</h3>"
-		used = used + HEADING_LINES
+		body[#body + 1] = "<h3>" .. (used > 0 and "<br/>" or "") .. Escape(date(L.CHRONICLE_DATE, t)) .. "</h3>"
+		used = used + HeadingLines()
 	end
 	for _, entry in ipairs(entries) do
 		local line = Chronicle.Line(entry)
 		if line then
 			local entryDay = date("%Y-%m-%d", entry.t or 0)
 			local newDay = entryDay ~= day
-			if used + (newDay and HEADING_LINES or 0) + 1 > Room() then
+			if used + (newDay and HeadingLines() or 0) + 1 > Room() then
 				Finish()
 			end
 			if newDay or used == 0 then

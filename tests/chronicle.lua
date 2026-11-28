@@ -159,6 +159,19 @@ end
 assert(total == 31, "every entry is on a page")
 assert(pages[#pages]:find("A &lt;b&gt; &amp; c", 1, true), "text is escaped")
 assert(#chronicle.Pages({}) == 0, "no entries: no pages")
+-- A new day below entries has room above its heading; a heading at the top of a page has none.
+local days = chronicle.Pages({
+	{ t = now, k = "level", v = 1, z = "A" },
+	{ t = now + 86400, k = "level", v = 2, z = "B" },
+})
+assert(#days == 1 and Count(days[1], "<h3><br/>") == 1 and days[1]:find("^<html><body><h3>%d"), "room above a new day only")
+local full = {}
+for index = 1, 5 do
+	full[index] = { t = now + index * 60, k = "level", v = index, z = "A" }
+end
+full[6] = { t = now + 86400, k = "level", v = 6, z = "B" } -- 2 + 5 + room 1 + heading 2 + entry 1 = 11 > 9
+local split = chronicle.Pages(full)
+assert(#split == 2 and Count(split[1], "<p>") == 5 and split[2]:find("^<html><body><h3>%d"), "the room counts on the page")
 assert(chronicle.LastSpread(1) == 1 and chronicle.LastSpread(2) == 1 and chronicle.LastSpread(3) == 3
 	and chronicle.LastSpread(4) == 3, "the last spread opens")
 

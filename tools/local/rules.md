@@ -13,6 +13,7 @@ Addon für WoW Forever (Client 1.60.x, Mainline-12-API, Spieltyp `camelot`). Lua
 - Spielmechanische Annahmen (Klasse, Volk, Zauber, Stufe, Forever-Abweichungen) vor dem Bau in `docs/wissen/` nachschlagen; fehlt etwas, belegen und dort ergänzen (Regeln in `docs/wissen/README.md`).
 - Taint-sicher: nur lesen, eigene Regionen hinzufügen, `hooksecurefunc`; Blizzards geschützte Funktionen nie anfassen.
 - Jede Funktion bekommt eine Option (Standard sinnvoll wählen). Verschiebbare Elemente starten gesperrt.
+- Einstellungen einer Funktion immer wenn möglich direkt bei der Funktion selbst zugänglich bzw. einstellbar machen (z. B. Kartenfunktionen wie erkundbare Zonen direkt an der Weltkarte, Minimap-Funktionen direkt an der Minimap usw.), statt sie nur im allgemeinen Einstellungsmenü unterzubringen.
 - Neue Optionen bekommen die NEU-Marke automatisch. Bestehende Optionsschlüssel beibehalten, damit gespeicherte Einstellungen und bereits ausgeblendete Marken erhalten bleiben.
 - Texte in `Locales/deDE.lua` und `Locales/enUS.lua`, immer beide. Keine Addon-Namen in Menüs außer aus Urheberrechtsgründen.
 - Neue Blizzard-Globale in `.luacheckrc` (`read_globals`).

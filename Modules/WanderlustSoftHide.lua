@@ -216,19 +216,24 @@ end
 
 local FADE_BUDGET_MS = 2 -- per rendered frame; the rest of the interface fades in the next frames
 
--- Fades the visible direct UIParent children from `first` on within the budget, then goes on in the next frame
--- while this soft-hide lasts. Fading every frame at once took 14 ms in one frame in game.
-local function FadeChildrenSlice(state, children, first)
+-- Fades the soft-hide list from `first` on within the budget, then goes on in the next frame while this soft-hide
+-- lasts. Entries up to `childCount` are the direct UIParent children (only visible, not excluded ones); the rest
+-- are the transient HUD frames, faded even while hidden so they stay transparent when they appear. Fading
+-- everything at once took 14 ms in one frame in game.
+local function FadeSlice(state, list, childCount, first)
 	local bagsFrame = state.bags and state.bags.frame
 	local excluded = BuildSoftExcluded()
-	local start, count, index = debugprofilestop(), #children, first
+	local start, count, index = debugprofilestop(), #list, first
 	while index <= count do
-		local child = children[index]
-		index = index + 1
-		if not excluded[child] and not state.minimap[child] and child ~= bagsFrame and state.extra[child] == nil
-			and CanFadeFrame(child) and WindowShown(child) then
-			RecordSoftFrameAndOverlays(state, child)
+		local frame = list[index]
+		if state.extra[frame] == nil and not state.minimap[frame] then
+			if index > childCount then
+				RecordSoftFrameAndOverlays(state, frame)
+			elseif not excluded[frame] and frame ~= bagsFrame and CanFadeFrame(frame) and WindowShown(frame) then
+				RecordSoftFrameAndOverlays(state, frame)
+			end
 		end
+		index = index + 1
 		if debugprofilestop() - start > FADE_BUDGET_MS then
 			break
 		end
@@ -237,15 +242,13 @@ local function FadeChildrenSlice(state, children, first)
 	if index <= count then
 		ns.After("Wanderlust: hide interface (frames)", 0, function()
 			if P.softHidden == state then
-				FadeChildrenSlice(state, children, index)
+				FadeSlice(state, list, childCount, index)
 			end
 		end)
 	end
 end
 
 -- The parts of hiding the interface, each in the measurement (`/fp messen`), to find a slow one.
-local MeasuredFadeChildren = ns.Measured("Wanderlust: hide interface (frames)", FadeChildrenSlice)
-
 local MeasuredMinimapEntries = ns.Measured("Wanderlust: hide interface (minimap)", function(state, qol)
 	RecordSoftEntry(state.minimap, MinimapCluster, qol)
 	RecordSoftEntry(state.minimap, Minimap, qol)
@@ -254,6 +257,14 @@ local MeasuredMinimapEntries = ns.Measured("Wanderlust: hide interface (minimap)
 	CollectIndependentOverlays(MinimapCluster, state.minimap, softVisited, qol, 2)
 	CollectIndependentOverlays(Minimap, state.minimap, softVisited, qol, 2)
 	wipe(softVisited)
+end)
+
+local MeasuredQoLSuppress = ns.Measured("Wanderlust: hide interface (mouseover)", function(qol)
+	qol.SetWanderlustSuppressed(true)
+end)
+
+local MeasuredPortraitHidden = ns.Measured("Wanderlust: hide interface (portrait)", function()
+	ns.PortraitModes.SetWanderlustHidden(true)
 end)
 
 local function SyncSoftChat()
@@ -326,7 +337,7 @@ local function EnterSoftHide()
 	P.EnsureUIHideHook()
 	local qol = QoLModule()
 	if qol and qol.SetWanderlustSuppressed then
-		qol.SetWanderlustSuppressed(true)
+		MeasuredQoLSuppress(qol)
 	end
 	local state = { frames = {}, extra = {}, minimap = {}, minimapShown = nil, bags = nil, bagsShown = nil }
 	P.softHidden = state
@@ -343,23 +354,29 @@ local function EnterSoftHide()
 		state.bags = { frame = BagsBar, restore = actual, show = shown }
 	end
 
-	if UIParent.GetChildren then
-		MeasuredFadeChildren(state, { UIParent:GetChildren() }, 1)
-	end
-
-	-- Also keep transient HUD frames (player portrait container, target/focus/castbar, buff bar, waypoint) transparent.
+	-- The visible UIParent children, then the transient HUD frames (player portrait container, target/focus/castbar,
+	-- buff bar, waypoint), fade from the next frame on in slices.
+	local list = UIParent.GetChildren and { UIParent:GetChildren() } or {}
+	local childCount = #list
 	for i = 1, #TRANSIENT_HUD_NAMES do
 		local frame = _G[TRANSIENT_HUD_NAMES[i]]
-		if CanFadeFrame(frame) and not state.minimap[frame] then
-			RecordSoftFrameAndOverlays(state, frame)
+		if CanFadeFrame(frame) then
+			list[#list + 1] = frame
 		end
 	end
 	local playerContainer = PlayerFrame and PlayerFrame.PlayerFrameContainer
-	if CanFadeFrame(playerContainer) and not state.minimap[playerContainer] then
-		RecordSoftFrameAndOverlays(state, playerContainer)
+	if CanFadeFrame(playerContainer) then
+		list[#list + 1] = playerContainer
+	end
+	if list[1] then
+		ns.After("Wanderlust: hide interface (frames)", 0, function()
+			if P.softHidden == state then
+				FadeSlice(state, list, childCount, 1)
+			end
+		end)
 	end
 	if ns.PortraitModes and ns.PortraitModes.SetWanderlustHidden then
-		ns.PortraitModes.SetWanderlustHidden(true)
+		MeasuredPortraitHidden()
 	end
 end
 

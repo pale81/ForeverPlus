@@ -692,6 +692,12 @@ end)()
 	assert(#queued == 1 and queued[1].name == "Helpers: refresh fishing presentation",
 		"multiple fishing channel events in one frame coalesce into a single deferred refresh")
 	queued[1].fn()
+	-- The soft-hide fades the HUD from the next frame on: run the timers it queued.
+	local index = 2
+	while queued[index] do
+		queued[index].fn()
+		index = index + 1
+	end
 	ns.After = savedAfter
 	assert(UIParent:IsShown() and visCalls == 0 and wanderlust.IsSoftHidden() and wanderlust.IsChatSoftHidden()
 		and hudFrame:GetAlpha() == 0 and not fakeMinimap.shown

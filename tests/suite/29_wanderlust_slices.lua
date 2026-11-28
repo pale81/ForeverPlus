@@ -1,8 +1,9 @@
--- Wanderlust: the soft-hide fades the interface frames a few at a time within a time budget per rendered frame,
--- the rest in the following frames; a soft-hide that ends early stops the remaining slices.
+-- Wanderlust: the soft-hide fades the interface frames from the next rendered frame on, a few at a time within a
+-- time budget per frame, the transient HUD frames included; a soft-hide that ends early stops the remaining slices.
 (function()
 	local P = ns.WanderlustPrivate
-	local saved = { children = UIParent.GetChildren, after = ns.After, clock = debugprofilestop, minimap = Minimap }
+	local saved = { children = UIParent.GetChildren, after = ns.After, clock = debugprofilestop, minimap = Minimap,
+		target = rawget(_G, "TargetFrame") }
 	local now = 0
 	debugprofilestop = function() return now end
 	local fakeMinimap = { shown = true }
@@ -25,6 +26,10 @@
 		children[i] = frame
 	end
 	UIParent.GetChildren = function() return unpack(children) end
+	-- A transient HUD frame that is hidden right now still fades, so it stays transparent when it appears.
+	local target = NewFrame("Frame")
+	target.shown, target.alpha = false, 1
+	TargetFrame = target
 	local timers = {}
 	ns.After = function(name, _, fn) timers[#timers + 1] = { name = name, fn = fn } end
 	local function Faded()
@@ -36,9 +41,11 @@
 	end
 
 	P.EnterSoftHide()
+	assert(Faded() == 0 and target.alpha == 1, "the frame of the hide timer fades nothing yet")
+	assert(#timers == 1 and timers[1].name == "Wanderlust: hide interface (frames)", "the fading starts in the next frame")
+	table.remove(timers, 1).fn()
 	local first = Faded()
-	assert(first > 0 and first < #children, "the first frame fades only part of the interface")
-	assert(#timers == 1 and timers[1].name == "Wanderlust: hide interface (frames)", "the rest waits for the next frame")
+	assert(first > 0 and first < #children and #timers == 1, "the first slice fades only part of the interface")
 	local slices = 0
 	while timers[1] and slices < #children do
 		local before = Faded()
@@ -47,8 +54,9 @@
 		slices = slices + 1
 	end
 	assert(Faded() == #children and not timers[1], "all interface frames are faded in the end")
+	assert(target.alpha == 0, "the hidden target frame is faded too")
 	P.ExitSoftHide()
-	assert(Faded() == 0 and children[1].alpha == 0.9, "leaving the soft-hide restores the alpha")
+	assert(Faded() == 0 and children[1].alpha == 0.9 and target.alpha == 1, "leaving the soft-hide restores the alpha")
 
 	-- A frame the angler mode already faded as an extra in the meantime stays with the angler mode.
 	timers = {}
@@ -73,5 +81,6 @@
 	assert(Faded() == 0, "the remaining slices stop with the soft-hide")
 
 	UIParent.GetChildren, ns.After, debugprofilestop, Minimap = saved.children, saved.after, saved.clock, saved.minimap
+	TargetFrame = saved.target
 	print("wanderlust soft-hide slices OK")
 end)()

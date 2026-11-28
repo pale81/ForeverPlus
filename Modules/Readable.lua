@@ -57,6 +57,9 @@ local STYLES = {
 local FONTS = { P = "QuestFont_Large", H1 = "Fancy32Font", H2 = "Fancy24Font",
 	H3 = "Fancy22Font" }
 local WHEEL_STEP = 40
+-- The game's book has an ornament in the middle of each page's lower edge: the page number stands above it
+-- (the text ends that much higher), not on it.
+local NUMBER_LIFT = 28
 
 -- What the text is printed on: an open book (several pages, or the game's large parchment) or a single plate
 -- of its material (parchment, stone, marble, bronze, silver; others on parchment).
@@ -509,9 +512,10 @@ local function Draw(look, material, pages, quest)
 		holder:SetShown(area ~= nil and page ~= nil)
 		if area and page then
 			local top = area[2] + (index == 1 and first and 70 or 0)
+			local bottom = area[4] + (gameBook and NUMBER_LIFT or 0)
 			holder:ClearAllPoints()
 			holder:SetPoint("TOPLEFT", area[1], -top)
-			holder:SetPoint("BOTTOMRIGHT", -area[3], area[4])
+			holder:SetPoint("BOTTOMRIGHT", -area[3], bottom)
 			holder.Scroll:SetAllPoints()
 			StyleText(holder.Text, style)
 			local font = ns.PlainFont(FONTS.P)
@@ -524,10 +528,18 @@ local function Draw(look, material, pages, quest)
 				tostring(file), Value(function() return size end), tostring(flags))
 			WatchPage(holder, L.READABLE_TRACE_PAGE:format(page.page))
 			SetPageText(holder, (quest or customView) and page.text or WithCreator(page.text), geometry.width - area[1] - area[3],
-				math.max(1, geometry.height - top - area[4]))
+				math.max(1, geometry.height - top - bottom))
 			local several = not quest and (look == "BOOK" or page.hasNext or page.page > 1)
 			holder.Number:SetText(several and L.READABLE_PAGE:format(page.page) or "")
 			holder.Number:SetTextColor(style.divider[1], style.divider[2], style.divider[3])
+			-- In the ink of the text: the plain text font, its shadow (none on parchment), not the game's dark shadow.
+			local numberFont = ns.PlainFont(FONTS.P)
+			if numberFont then
+				holder.Number:SetFontObject(numberFont)
+			end
+			holder.Number:SetShadowColor(unpack(style.shadow or { 0, 0, 0, 0 }))
+			holder.Number:ClearAllPoints()
+			holder.Number:SetPoint("TOP", holder, "BOTTOM", 0, gameBook and -6 or -12)
 			holder.Head:SetText(not first and title or "")
 			holder.Head:SetTextColor(style.divider[1], style.divider[2], style.divider[3])
 		end

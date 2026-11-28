@@ -563,7 +563,7 @@ end)()
 		if continent then setuv(continent, "continents", {}) end
 		if place then setuv(place, "positions", {}) end
 	end
-	for k in pairs({ entrances = 1, flightPoints = 1, inns = 1, places = 1 }) do wm.db[k] = true end
+	for k in pairs({ entrances = 1, flightPoints = 1, inns = 1, placeInfo = 1 }) do wm.db[k] = true end
 	wm:Apply()
 	local function active()
 		local list, frames = {}, uv(draw, "frames")
@@ -585,9 +585,9 @@ end)()
 	draw()
 	list = active()
 	count = kinds(list)
-	assert(count.entrance == 2 and count.flight == 2 and not count.inn and count.place == 1, "continent: zones' symbols, the capital, no inns")
+	assert(count.entrance == 2 and count.flight == 2 and not count.inn and count.place == 1, "continent: zones' symbols, the capital hover area, no inns")
 	for _, symbol in ipairs(list) do
-		if symbol.kind == "place" then assert(symbol.label == "Sturmwind" and symbol.x == 0.45, "capital on the continent") end
+		if symbol.kind == "place" then assert(symbol.hover and symbol.name == "Sturmwind" and symbol.x == 0.45, "capital hover area on the continent") end
 		if symbol.kind == "flight" and symbol.data.name == "Thor" then assert(math.abs(symbol.x - (0.4 + 0.566 * 0.1)) < 1e-9, "zone rect on continent") end
 		if symbol.kind == "entrance" and #symbol.data.names == 2 then
 			local k = {}
@@ -617,17 +617,17 @@ end)()
 	mapID = 1429
 	draw()
 	list = active()
-	local labels = {}
-	for _, symbol in ipairs(list) do if symbol.label then labels[symbol.label] = symbol end end
-	assert(labels.Goldhain and labels.Sturmwind and labels.Sturmwind.x == 0.2, "town and capital names on the zone map")
+	local hoverNames = {}
+	for _, symbol in ipairs(list) do if symbol.hover and symbol.name then hoverNames[symbol.name] = symbol end end
+	assert(hoverNames.Goldhain and hoverNames.Sturmwind and hoverNames.Sturmwind.x == 0.2, "town and capital hover areas on the zone map")
 	mapID = 1453
 	draw()
-	assert(kinds(active()).place == nil, "no capital name on its own city map")
-	wm.db.flightPoints, wm.db.inns, wm.db.places = false, false, false
+	assert(kinds(active()).place == nil, "no capital hover area on its own city map")
+	wm.db.flightPoints, wm.db.inns, wm.db.placeInfo = false, false, false
 	wm:OnOptionChanged("flightPoints", false)
 	mapID = 1436
 	draw()
-	assert(#active() == 1, "flight points and inns off")
+	assert(#active() == 1, "flight points, inns and place tooltips off")
 	local counts = S.Count(1436)
 	assert(counts.entrance == 1, "count")
 	-- Recipe vendors: round icons with their own click (waypoint).
@@ -884,92 +884,16 @@ assert(loadfile("quest_calendar.lua"))(ns, uv, setuv)
 	print("map discoveries OK")
 end)()
 ;(function()
-	-- Area info under Blizzard's top area label works independently of shown place names and placeInfo tooltips.
+	-- Place text labels and their options are removed; invisible hover areas always show tooltips on mouseover.
 	local wm, symbols = ns:GetModule("WorldMap"), ns.MapSymbols
-	local savedDB = {}
-	for _, key in ipairs({ "entrances", "flightPoints", "inns", "weaponMasters", "places", "placeInfo", "areaInfo",
-		"questStarts", "questTurnIns", "discoveries" }) do
-		savedDB[key] = wm.db[key]
-		wm.db[key] = false
-	end
 	local optByKey = {}
 	for _, opt in ipairs(wm.options) do
 		if opt.key then optByKey[opt.key] = opt end
 	end
-	assert(optByKey.placeInfo and not optByKey.placeInfo.parent, "placeInfo is not nested under places")
-	assert(optByKey.areaInfo and not optByKey.areaInfo.parent, "areaInfo is not nested under places/placeInfo")
+	assert(not optByKey.places and not optByKey.areaInfo and not optByKey.labelScale and not optByKey.labelsMovable,
+		"map place label options are removed")
+	assert(optByKey.placeInfo and not optByKey.placeInfo.parent, "placeInfo remains an independent option")
 
-	local savedWorldMap, savedLayer, savedAreaInfo = WorldMapFrame, ns.MapSymbolsPrivate.layer, C_Map.GetAreaInfo
-	local savedSecret, savedHook = rawget(_G, "issecretvalue"), hooksecurefunc
-	hooksecurefunc = function(object, method, callback)
-		if type(object) == "table" then
-			local orig = object[method]
-			object[method] = function(...)
-				orig(...)
-				callback(...)
-			end
-		end
-	end
-	local function mockText()
-		local fs, text = CreateFrame("Frame"), nil
-		fs.SetText = function(_, value) text = value end
-		fs.GetText = function() return text end
-		return fs
-	end
-	local label = {
-		CreateFontString = function() return mockText() end,
-		Name = mockText(),
-		Description = mockText(),
-		EvaluateLabels = function() end,
-	}
-	local canvas = CreateFrame("Frame")
-	canvas.GetWidth = function() return 1000 end
-	canvas.GetHeight = function() return 600 end
-	WorldMapFrame = CreateFrame("Frame")
-	WorldMapFrame.GetCanvas = function() return canvas end
-	WorldMapFrame.GetCanvasScale = function() return 1 end
-	WorldMapFrame.GetMapID = function() return 1436 end
-	WorldMapFrame.EnumeratePinsByTemplate = function() return function() end end
-	WorldMapFrame.dataProviders = { [{ Label = label }] = true }
-	ns.MapSymbolsPrivate.layer = nil
-	C_Map.GetAreaInfo = function(id) return id == 20 and "Moonbrook" or "" end
-	local refreshAreaTexts = uv(symbols.Refresh, "RefreshAreaTexts")
-	local updateAreaText = uv(refreshAreaTexts, "UpdateAreaText")
-	local areaTextFn = uv(updateAreaText, "AreaText")
-	local savedAreaTexts = uv(areaTextFn, "areaTexts")
-	setuv(areaTextFn, "areaTexts", nil)
-
-	wm.db.areaInfo = true
-	wm:Apply()
-	assert(ns.MapSymbolsPrivate.layer ~= nil and label.fpInfo ~= nil, "areaInfo alone sets up MapSymbols and hooks AreaLabel")
-	label.Name:SetText("Moonbrook")
-	label:EvaluateLabels()
-	assert(type(label.fpInfo:GetText()) == "string" and label.fpInfo:GetText():find("Defias", 1, true) ~= nil,
-		"areaInfo displays place text even when places and placeInfo are off")
-
-	wm.db.areaInfo = false
-	wm:Apply()
-	assert(label.fpInfo:GetText() == "", "toggling areaInfo off clears the displayed text immediately")
-
-	wm.db.areaInfo = true
-	wm:Apply()
-	assert(label.fpInfo:GetText():find("Defias", 1, true) ~= nil, "toggling areaInfo back on restores text immediately")
-
-	_G.issecretvalue = function(value) return value == "SECRET_AREA" end
-	label.Name:SetText("SECRET_AREA")
-	label:EvaluateLabels()
-	assert(label.fpInfo:GetText() == "", "secret area names are ignored safely")
-
-	_G.issecretvalue, hooksecurefunc = savedSecret, savedHook
-	setuv(areaTextFn, "areaTexts", savedAreaTexts)
-	C_Map.GetAreaInfo = savedAreaInfo
-	WorldMapFrame, ns.MapSymbolsPrivate.layer = savedWorldMap, savedLayer
-	for key, value in pairs(savedDB) do wm.db[key] = value end
-	print("world map area info independence OK")
-end)()
-;(function()
-	-- Every shipped place in Data/Places.lua has a PlaceInfo text; invisible hover areas work when places=false and placeInfo=true.
-	local wm, symbols = ns:GetModule("WorldMap"), ns.MapSymbols
 	local origPlacesEnv = {}
 	assert(loadfile(root .. "/Data/Places.lua"))("ForeverPlus", origPlacesEnv)
 	for _, place in ipairs(origPlacesEnv.Places) do
@@ -979,8 +903,8 @@ end)()
 	end
 
 	local savedDB = {}
-	for _, key in ipairs({ "entrances", "flightPoints", "inns", "weaponMasters", "places", "placeInfo", "areaInfo",
-		"labelsMovable", "questStarts", "questTurnIns", "discoveries" }) do
+	for _, key in ipairs({ "entrances", "flightPoints", "inns", "weaponMasters", "placeInfo",
+		"questStarts", "questTurnIns", "discoveries" }) do
 		savedDB[key] = wm.db[key]
 		wm.db[key] = false
 	end
@@ -989,26 +913,35 @@ end)()
 	local savedArtID, savedArtLayers, savedOverlays = C_Map.GetMapArtID, C_Map.GetMapArtLayers, ns.MapOverlayAreas
 	local savedMapTicker = C_Timer.NewTicker
 	C_Timer.NewTicker = function(_, fn) local t = { Cancel = function(self) self.dead = true end } repeat fn(t) until t.dead return t end
-	ns.Places = { { 0, -11017.1, 1510.2, 20, "Moonbrook", "town", 1436 } }
+	ns.Places = {
+		{ 0, -11017.1, 1510.2, 20, "Moonbrook", "town", 1436 },
+		{ 0, -6134.3, 383.8, 77, "Anvilmar", "town", 1426 },
+	}
 	C_Map.GetMapInfo = function() return { mapType = 3 } end
 	C_Map.GetWorldPosFromMapPos = function() return 0, CreateVector2D(0, 0) end
 	C_Map.GetMapPosFromWorldPos = function(_, _, override)
 		if override == 1436 then return 1436, CreateVector2D(0.44, 0.44) end
+		if override == 1426 then return 1426, CreateVector2D(0.28, 0.72) end
 		return override or 1415, CreateVector2D(1.5, 1.5)
 	end
 	C_Map.GetAreaInfo = function(id)
 		if id == 20 then return "Moonbrook" end
+		if id == 77 then return "Anvilmar" end
 		if id == 2268 then return "Light's Hope Chapel" end
 		return ""
 	end
-	C_Map.GetMapArtID = function(id) return id == 1423 and 99901 or 99902 end
+	C_Map.GetMapArtID = function(id)
+		if id == 1423 then return 99901 end
+		if id == 1436 then return 99902 end
+		return 99903
+	end
 	C_Map.GetMapArtLayers = function() return { { layerWidth = 1000, layerHeight = 668 } } end
 	ns.MapOverlayAreas = { [99901] = "700,400,800,500,2268", [99902] = "390,370,495,505,20" }
 	for _, source in ipairs(uv(uv(symbols.Count, "Collect"), "sources")) do
-		local continent, place, cache = uv(source, "Continent"), uv(source, "PlacePosition"), uv(source, "overlayAreaCache")
+		local continent, place, overlayFn = uv(source, "Continent"), uv(source, "PlacePosition"), uv(source, "OverlayAreasForArt")
 		if continent then setuv(continent, "continents", {}) end
 		if place then setuv(place, "positions", {}) end
-		if cache then setuv(source, "overlayAreaCache", {}) end
+		if overlayFn then setuv(overlayFn, "overlayAreaCache", {}) end
 	end
 
 	local canvas = CreateFrame("Frame")
@@ -1017,63 +950,66 @@ end)()
 	local currentMap = 1436
 	WorldMapFrame = CreateFrame("Frame")
 	WorldMapFrame.GetCanvas = function() return canvas end
-	WorldMapFrame.GetCanvasScale = function() return 1 end
+	WorldMapFrame.GetCanvasScale = function() return 2 end
 	WorldMapFrame.GetMapID = function() return currentMap end
 	WorldMapFrame.EnumeratePinsByTemplate = function() return function() end end
 	ns.MapSymbolsPrivate.layer = nil
 
-	-- Track Show/Hide/Alpha/Size/Mouse on pooled frames created by MapSymbolsFrames.
 	local draw = uv(symbols.Refresh, "Draw")
 	local pool = uv(draw, "frames")
 	local savedPoolCount = #pool
 	local setupFn = uv(uv(draw, "PlaceSymbol"), "Setup")
+	local onEnterFn = uv(uv(uv(draw, "PlaceSymbol"), "Acquire"), "OnEnter")
+
 	wm.db.placeInfo = true
 	wm:Apply()
 	assert(ns.MapSymbolsPrivate.layer ~= nil, "placeInfo alone sets up MapSymbols")
-	assert(ns.MapSymbolsPrivate.used == 1, "one invisible hover frame on Westfall, no duplicate from MapOverlayAreas")
+	assert(ns.MapSymbolsPrivate.used == 1, "one invisible HitRect hover frame on Westfall, no duplicate from Places")
 	local sym = pool[1].symbol
-	assert(sym.hiddenLabel == true and sym.label == "Moonbrook" and type(sym.tooltip) == "function",
-		"hidden hover symbol carries tooltip when places=false")
+	assert(sym.hover == true and sym.rect and sym.name == "Moonbrook" and type(sym.tooltip) == "function",
+		"zone place uses invisible HitRect hover area with tooltip")
 	local lines = {}
 	sym.tooltip({ AddLine = function(_, line) lines[#lines + 1] = line end })
 	assert(lines[1] == "Moonbrook" and lines[2]:find("Defias", 1, true), "tooltip text matches place info")
 
-	-- Verify visual hiding vs movable semi-transparent reveal directly via Setup on a tracked mock frame.
+	-- Verify Setup and PositionOne for rect-based hover frame and cursor tooltip anchoring.
 	local state = {}
 	local mockFrame = {
 		Icon = { Hide = function() state.iconHidden = true end },
-		Label = {
-			SetFontObject = function() end,
-			SetText = function() end,
-			SetScale = function() end,
-			GetStringWidth = function() return 12 end,
-			GetStringHeight = function() return 10 end,
-			SetAlpha = function(_, a) state.alpha = a end,
-			Show = function() state.labelShown = true end,
-			Hide = function() state.labelShown = false end,
-		},
-		SetFrameLevel = function() end,
+		SetFrameLevel = function(_, lvl) state.level = lvl end,
+		SetScale = function(_, s) state.scale = s end,
 		SetSize = function(_, w, h) state.w, state.h = w, h end,
+		ClearAllPoints = function() end,
+		SetPoint = function(_, pt, _, rel, x, y) state.pt, state.rel, state.x, state.y = pt, rel, x, y end,
 		EnableMouse = function(_, on) state.mouse = on end,
 		SetMouseClickEnabled = function(_, on) state.clicks = on end,
-		RegisterForDrag = function(_, btn) state.drag = btn end,
 	}
-	wm.db.labelsMovable = false
 	setupFn(mockFrame, sym)
-	assert(state.labelShown == false and state.mouse == true and state.clicks == false and state.w >= 44 and state.h >= 20,
-		"hidden hover area hides text, passes clicks through, and keeps minimum hit box")
-	wm.db.labelsMovable = true
-	setupFn(mockFrame, sym)
-	assert(state.labelShown == true and state.alpha == 0.55 and state.clicks == true and state.drag == "LeftButton",
-		"movable mode reveals hidden hover areas semi-transparently for positioning")
+	ns.MapSymbolsPrivate.PositionOne(mockFrame, canvas, 0.5, 1000, 600)
+	assert(state.iconHidden and state.mouse == true and state.clicks == false and state.scale == 1
+		and math.abs(state.w - 105) < 1e-6 and math.abs(state.x - 390) < 1e-6,
+		"HitRect hover frame locks to map art coordinates without intercepting clicks")
 
-	-- AreaInfo landmarks (not in Places) get invisible hover areas on zone maps via MapOverlayAreas.
+	local savedOwner, savedShow, ownerAnchor = GameTooltip.SetOwner, GameTooltip.Show, nil
+	GameTooltip.SetOwner = function(_, _, anchor) ownerAnchor = anchor end
+	GameTooltip.Show = function() end
+	onEnterFn(mockFrame)
+	assert(ownerAnchor == "ANCHOR_CURSOR_RIGHT", "invisible hover areas anchor tooltips at the cursor")
+	GameTooltip.SetOwner, GameTooltip.Show = savedOwner, savedShow
+
+	-- AreaInfo landmarks (not in Places) get HitRect hover areas on zone maps.
 	currentMap = 1423
-	wm.db.labelsMovable = false
 	draw()
-	assert(ns.MapSymbolsPrivate.used == 1 and pool[1].symbol.hiddenLabel == true
-		and pool[1].symbol.label == "Light's Hope Chapel",
-		"AreaInfo landmark gets invisible hover tooltip from MapOverlayAreas")
+	assert(ns.MapSymbolsPrivate.used == 1 and pool[1].symbol.hover == true and pool[1].symbol.rect
+		and pool[1].symbol.name == "Light's Hope Chapel",
+		"AreaInfo landmark gets invisible HitRect hover tooltip from MapOverlayAreas")
+
+	-- Places without a MapOverlayAreas HitRect fall back to a point-centered hover box.
+	currentMap = 1426
+	draw()
+	assert(ns.MapSymbolsPrivate.used == 1 and pool[1].symbol.hover == true and not pool[1].symbol.rect
+		and pool[1].symbol.name == "Anvilmar" and pool[1].symbol.width == 48 and pool[1].symbol.height == 24,
+		"place without MapOverlayAreas falls back to invisible point hover box")
 
 	for i = savedPoolCount + 1, #pool do pool[i] = nil end
 	ns.Places, WorldMapFrame, ns.MapSymbolsPrivate.layer = savedPlaces, savedWorldMap, savedLayer

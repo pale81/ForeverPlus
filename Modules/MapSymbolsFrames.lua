@@ -1,6 +1,5 @@
--- Symbols and names on the world map: Frames
+-- Symbols and invisible place hover areas on the world map: Frames
 local _, ns = ...
-local L = ns.L
 local P = ns.MapSymbolsPrivate
 local BuildEntrances, BuildNpcs, BuildQuestStarts = P.BuildEntrances, P.BuildNpcs, P.BuildQuestStarts
 local Options, QuestCalendar, ROUND_MASK, Symbols = P.Options, P.QuestCalendar, P.ROUND_MASK, P.Symbols
@@ -11,19 +10,11 @@ local frames, sources = P.frames, P.sources
 ---------------------------------------------------------------------------
 local function OnEnter(frame)
 	local tooltip = frame.symbol.tooltip
-	local movable = frame.offsetKey and Options().labelsMovable
-	if not (tooltip or movable) then
+	if not tooltip then
 		return
 	end
-	GameTooltip:SetOwner(frame, "ANCHOR_RIGHT")
-	if tooltip then
-		tooltip(GameTooltip, frame.symbol)
-	else
-		GameTooltip_SetTitle(GameTooltip, frame.symbol.label)
-	end
-	if movable then
-		GameTooltip_AddInstructionLine(GameTooltip, L.WORLDMAP_LABEL_DRAG)
-	end
+	GameTooltip:SetOwner(frame, frame.symbol.hover and "ANCHOR_CURSOR_RIGHT" or "ANCHOR_RIGHT")
+	tooltip(GameTooltip, frame.symbol)
 	GameTooltip:Show()
 end
 
@@ -31,52 +22,6 @@ local function OnMouseUp(frame, button)
 	if frame.symbol.click then
 		frame.symbol.click(frame.symbol, button)
 	end
-end
-
--- Names can be dragged while "movable" is on (WorldMap option); the place is kept per map and name.
-local function DragUpdate(frame)
-	local drag = frame.drag
-	local canvas = WorldMapFrame:GetCanvas()
-	local scale, width, height = ns.Number(canvas:GetEffectiveScale(), 0), canvas:GetWidth(), canvas:GetHeight()
-	if not drag or scale <= 0 or width <= 0 or height <= 0 then
-		return
-	end
-	local cx, cy = GetCursorPosition()
-	frame.ox = drag.ox + (cx - drag.cx) / scale / width
-	frame.oy = drag.oy - (cy - drag.cy) / scale / height
-	P.PositionOne(frame)
-end
-
-local function DragStart(frame)
-	if not (frame.offsetKey and Options().labelsMovable) then
-		return
-	end
-	local cx, cy = GetCursorPosition()
-	frame.drag = { cx = cx, cy = cy, ox = ns.Number(frame.ox, 0), oy = ns.Number(frame.oy, 0) }
-	GameTooltip:Hide()
-	ns.SetUpdate(frame, "Map names: drag", DragUpdate)
-end
-
-local function DragStop(frame)
-	ns.SetUpdate(frame, "Map names: drag", nil)
-	if not frame.drag then
-		return
-	end
-	frame.drag = nil
-	local db = Options()
-	db.labelOffsets = db.labelOffsets or {}
-	local ox, oy = ns.Number(frame.ox, 0), ns.Number(frame.oy, 0)
-	if math.abs(ox) < 0.0005 and math.abs(oy) < 0.0005 then
-		db.labelOffsets[frame.offsetKey] = nil
-	else
-		db.labelOffsets[frame.offsetKey] = { math.floor(ox * 10000 + 0.5) / 10000, math.floor(oy * 10000 + 0.5) / 10000 }
-	end
-end
-
--- All moved names back to their places.
-function Symbols.ResetNames()
-	Options().labelOffsets = {}
-	Symbols.Refresh()
 end
 
 local function Acquire()
@@ -89,13 +34,9 @@ local function Acquire()
 		frame.Mask = frame:CreateMaskTexture()
 		frame.Mask:SetTexture(ROUND_MASK, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
 		frame.Mask:SetAllPoints(frame.Icon)
-		frame.Label = frame:CreateFontString(nil, "OVERLAY")
-		frame.Label:SetPoint("CENTER")
 		frame:SetScript("OnEnter", OnEnter)
 		frame:SetScript("OnLeave", GameTooltip_Hide)
 		frame:SetScript("OnMouseUp", OnMouseUp)
-		frame:SetScript("OnDragStart", DragStart)
-		frame:SetScript("OnDragStop", DragStop)
 		frames[P.used] = frame
 	end
 	frame:SetFrameLevel(P.layer:GetFrameLevel() + 1)
@@ -108,48 +49,17 @@ local function Setup(frame, symbol)
 	-- Like Blizzard's pins: hovering a symbol still counts as hovering the map
 	-- (coordinates, zone highlight).
 	frame.owningMap = WorldMapFrame
-	if symbol.label then
+	if symbol.hover then
 		frame.Icon:Hide()
-		frame.Label:SetFontObject(symbol.font)
-		frame.Label:SetText(symbol.label)
-		frame.Label:Show()
-		-- Names have their own size and lie behind all symbols (they would cover everything else).
-		local db = Options()
-		local movable = db.labelsMovable and true or false
-		local scale = (db.labelScale or 100) / 100
+		-- Invisible hover areas sit behind all symbols so pins always win.
 		frame:SetFrameLevel(P.layer:GetFrameLevel())
-		frame.Label:SetScale(scale)
-		local width = ns.Number(frame.Label:GetStringWidth(), 0) * scale
-		local height = ns.Number(frame.Label:GetStringHeight(), 0) * scale
-		if symbol.hiddenLabel then
-			width = math.max(width, 44)
-			height = math.max(height, 20)
-			if movable then
-				frame.Label:SetAlpha(0.55)
-			else
-				frame.Label:SetAlpha(1)
-				frame.Label:Hide()
-			end
-		else
-			frame.Label:SetAlpha(1)
+		if not symbol.rect then
+			frame:SetSize(symbol.width or 48, symbol.height or 24)
 		end
-		frame:SetSize(width, height)
-		-- A name (or invisible hover area) with a text shows it on hover; clicks still reach the map, except while movable.
-		frame.offsetKey = tostring(P.currentMap) .. ":" .. symbol.label
-		local offset = db.labelOffsets and db.labelOffsets[frame.offsetKey]
-		frame.ox, frame.oy = offset and ns.Number(offset[1]), offset and ns.Number(offset[2])
-		frame:EnableMouse(movable or symbol.tooltip ~= nil)
-		frame:SetMouseClickEnabled(movable)
-		if movable then
-			frame:RegisterForDrag("LeftButton")
-		else
-			frame:RegisterForDrag()
-		end
+		frame:EnableMouse(symbol.tooltip ~= nil)
+		frame:SetMouseClickEnabled(false)
 		return
 	end
-	frame.offsetKey, frame.ox, frame.oy = nil, nil, nil
-	frame:RegisterForDrag()
-	frame.Label:Hide()
 	frame.Icon:Show()
 	if symbol.atlas then
 		if frame.fpAtlas ~= symbol.atlas then
@@ -179,16 +89,24 @@ local function Setup(frame, symbol)
 	frame:SetMouseClickEnabled(symbol.click ~= nil)
 end
 
--- Position in the canvas; the symbols keep their size while zooming. Names can be moved by the player
--- (offset in parts of the canvas, so it stays with the name while zooming).
+-- Position in the canvas: icons keep their screen size while zooming;
+-- area hover rects stay locked to the underlying map artwork.
 function P.PositionOne(frame, canvas, scale, width, height)
 	canvas = canvas or WorldMapFrame:GetCanvas()
-	scale = scale or 1 / ns.Number(WorldMapFrame:GetCanvasScale(), 1)
 	width = width or canvas:GetWidth()
 	height = height or canvas:GetHeight()
+	local rect = frame.symbol and frame.symbol.rect
+	if rect then
+		frame:SetScale(1)
+		frame:SetSize(width * (rect[3] - rect[1]), height * (rect[4] - rect[2]))
+		frame:ClearAllPoints()
+		frame:SetPoint("TOPLEFT", canvas, "TOPLEFT", width * rect[1], -height * rect[2])
+		return
+	end
+	scale = scale or 1 / ns.Number(WorldMapFrame:GetCanvasScale(), 1)
 	frame:SetScale(scale)
 	frame:ClearAllPoints()
-	frame:SetPoint("CENTER", canvas, "TOPLEFT", width * (frame.x + ns.Number(frame.ox, 0)) / scale, -height * (frame.y + ns.Number(frame.oy, 0)) / scale)
+	frame:SetPoint("CENTER", canvas, "TOPLEFT", width * frame.x / scale, -height * frame.y / scale)
 end
 
 local function Position()
@@ -305,15 +223,10 @@ end
 
 -- Data on first use (the map open with an option on); the NPCs arrive a few
 -- frames later and are drawn then.
-local RefreshAreaTexts
-
 function Symbols.Refresh()
 	if not (P.layer and WorldMapFrame:IsShown()) then
 		StopCalendarTimer()
 		Draw()
-		if RefreshAreaTexts then
-			RefreshAreaTexts()
-		end
 		return
 	end
 	local db = Options()
@@ -328,76 +241,13 @@ function Symbols.Refresh()
 		BuildQuestStarts(lib, Draw)
 	end
 	Draw()
-	if RefreshAreaTexts then
-		RefreshAreaTexts()
-	end
 	CheckCalendarWhileShown()
-end
-
--- The text of an area (Data/PlaceInfo.lua) under the name that the map shows while the mouse is over it.
-local areaTexts -- localized area name -> { de, en }
-
-local function AreaText(name)
-	if not areaTexts then
-		areaTexts = {}
-		for _, source in ipairs({ ns.PlaceInfo or {}, ns.AreaInfo or {} }) do
-			for id, info in pairs(source) do
-				local areaName = C_Map.GetAreaInfo(id)
-				if type(areaName) == "string" and areaName ~= "" and not ns.Secret(areaName) then
-					areaTexts[areaName] = info
-				end
-			end
-		end
-	end
-	local info = areaTexts[name]
-	return info and ns.PlaceText(GetLocale() == "deDE" and info.de or info.en)
-end
-
-local function UpdateAreaText(label)
-	local db = Options()
-	local name = db.areaInfo and label.Name:GetText() or nil
-	if name == label.fpName then
-		return
-	end
-	label.fpName = name
-	local text
-	if type(name) == "string" and not ns.Secret(name) then
-		text = AreaText((name:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("%s*%(%d+%-?%d*%)$", "")))
-	end
-	label.fpInfo:SetText(text or "")
-end
-
--- The area label of the map is Blizzard's; our line is added below it.
-local function HookAreaLabel()
-	for provider in pairs(WorldMapFrame and WorldMapFrame.dataProviders or {}) do
-		local label = type(provider) == "table" and provider.Label
-		if label and label.EvaluateLabels and label.Description and not label.fpInfo then
-			local line = label:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
-			line:SetPoint("TOP", label.Description, "BOTTOM", 0, -6)
-			line:SetWidth(560)
-			line:SetJustifyH("CENTER")
-			line:SetShadowOffset(1, -1)
-			label.fpInfo = line
-			hooksecurefunc(label, "EvaluateLabels", ns.Measured("Map: area text", UpdateAreaText))
-		end
-	end
-end
-
-RefreshAreaTexts = function()
-	HookAreaLabel()
-	for provider in pairs(WorldMapFrame and WorldMapFrame.dataProviders or {}) do
-		local label = type(provider) == "table" and provider.Label
-		if label and label.fpInfo then
-			UpdateAreaText(label)
-		end
-	end
 end
 
 function Symbols.Setup()
 	if P.layer or not (WorldMapFrame and WorldMapFrame.GetCanvas) then
 		return
 	end
-	HookAreaLabel()
 	local canvas = WorldMapFrame:GetCanvas()
 	P.layer = CreateFrame("Frame", nil, canvas)
 	P.layer:SetAllPoints(canvas)
@@ -433,7 +283,6 @@ function Symbols.Setup()
 		end
 	end
 	WorldMapFrame:HookScript("OnShow", QueueRefresh)
-	WorldMapFrame:HookScript("OnShow", ns.Measured("Map symbols: area label", HookAreaLabel))
 	WorldMapFrame:HookScript("OnHide", ns.Measured("Map symbols: stop calendar timer", StopCalendarTimer))
 	local events = CreateFrame("Frame")
 	events:RegisterEvent("QUEST_LOG_UPDATE")

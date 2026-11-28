@@ -398,14 +398,10 @@ end)()
 		"zone levels and world map coordinates are directly in the map filter menu")
 	local discoveryWaypoint = setters[ns.L.WORLDMAP_DISCOVERY_WAYPOINT]
 	local discoveryReset = setters[ns.L.WORLDMAP_DISCOVERY_RESET]
-	local labelsReset = setters[ns.L.WORLDMAP_LABELS_RESET_MENU]
 	assert(discoveryWaypoint and discoveryWaypoint.parent == ns.L.WORLDMAP_DISCOVERIES_MENU
 		and discoveryReset and discoveryReset.parent == ns.L.WORLDMAP_DISCOVERIES_MENU
 		and discoveryReset.set == ns.MapSymbols.ResetDiscoveryMarks,
 		"discovery waypoint toggle and reset action are in the Secrets submenu")
-	assert(labelsReset and labelsReset.parent == ns.L.WORLDMAP_LABELS_MOVABLE
-		and labelsReset.set == ns.MapSymbols.ResetNames,
-		"reset moved place names is in the movable labels submenu")
 	local discoveries, books = setters[ns.L.WORLDMAP_DISCOVERIES], setters[ns.L.LIBRARY_SYMBOLS]
 	assert(discoveries and books and discoveries.parent == ns.L.WORLDMAP_DISCOVERIES_MENU and books.parent == ns.L.WORLDMAP_DISCOVERIES_MENU,
 		"discoveries and books are in the Secrets submenu")

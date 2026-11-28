@@ -20,13 +20,8 @@ local WorldMap = ns:NewModule("WorldMap", {
 		flightPoints = true,
 		inns = true,
 		weaponMasters = true,
-		places = true,
 		placeInfo = true,
-		areaInfo = true,
 		symbolScale = 100,
-		labelScale = 100,
-		labelsMovable = false,
-		labelOffsets = {}, -- "map:name" -> { dx, dy } in parts of the canvas
 		questStarts = true,
 		questTurnIns = true,
 		discoveries = false,
@@ -470,7 +465,7 @@ function WorldMap:Apply()
 		Draw()
 	end
 	local db = self.db
-	if (db.entrances or db.flightPoints or db.inns or db.weaponMasters or db.places or db.placeInfo or db.areaInfo or db.questStarts or db.questTurnIns or db.discoveries)
+	if (db.entrances or db.flightPoints or db.inns or db.weaponMasters or db.placeInfo or db.questStarts or db.questTurnIns or db.discoveries)
 		and WorldMapFrame then
 		ns.MapSymbols.Setup()
 	end
@@ -544,9 +539,7 @@ ns.AddMapFilterEntry(function(root)
 	ns.CreateOptionCheckbox(root, L.WORLDMAP_FLIGHTS, "WorldMap", "flightPoints", L.WORLDMAP_FLIGHTS_DESC)
 	ns.CreateOptionCheckbox(root, L.WORLDMAP_INNS, "WorldMap", "inns", L.WORLDMAP_INNS_DESC)
 	ns.CreateOptionCheckbox(root, L.WORLDMAP_WEAPONS, "WorldMap", "weaponMasters", L.WORLDMAP_WEAPONS_DESC)
-	ns.CreateOptionCheckbox(root, L.WORLDMAP_PLACES, "WorldMap", "places", L.WORLDMAP_PLACES_DESC)
 	ns.CreateOptionCheckbox(root, L.WORLDMAP_PLACE_INFO, "WorldMap", "placeInfo", L.WORLDMAP_PLACE_INFO_DESC)
-	ns.CreateOptionCheckbox(root, L.WORLDMAP_AREA_INFO, "WorldMap", "areaInfo", L.WORLDMAP_AREA_INFO_DESC)
 	ns.CreateOptionCheckbox(root, L.WORLDMAP_QUEST_STARTS, "WorldMap", "questStarts", L.WORLDMAP_QUEST_STARTS_DESC)
 	ns.CreateOptionCheckbox(root, L.WORLDMAP_QUEST_TURN_INS, "WorldMap", "questTurnIns", L.WORLDMAP_QUEST_TURN_INS_DESC)
 	local discoveries = root:CreateButton(L.WORLDMAP_DISCOVERIES_MENU)
@@ -557,15 +550,6 @@ ns.AddMapFilterEntry(function(root)
 	ns.CreateOptionCheckbox(root, L.WORLDMAP_ZONE_LEVELS, "WorldMap", "zoneLevels", L.WORLDMAP_ZONE_LEVELS_DESC)
 	ns.CreateOptionCheckbox(root, L.MINIMAP_WORLDMAP_COORDS, "Minimap", "worldMapCoords", L.MINIMAP_WORLDMAP_COORDS_DESC)
 	ns.CreateSizeMenu(root, L.WORLDMAP_SYMBOL_SCALE, "WorldMap", "symbolScale")
-	ns.CreateSizeMenu(root, L.WORLDMAP_LABEL_SCALE, "WorldMap", "labelScale")
-	local movable = ns.CreateOptionCheckbox(root, L.WORLDMAP_LABELS_MOVABLE, "WorldMap", "labelsMovable", L.WORLDMAP_LABELS_MOVABLE_DESC)
-	local resetNames = movable and movable:CreateButton(L.WORLDMAP_LABELS_RESET_MENU, ns.MapSymbols.ResetNames)
-	if resetNames and resetNames.SetTooltip then
-		resetNames:SetTooltip(function(tip)
-			GameTooltip_SetTitle(tip, L.WORLDMAP_LABELS_RESET)
-			GameTooltip_AddNormalLine(tip, L.WORLDMAP_LABELS_RESET_DESC)
-		end)
-	end
 end)
 
 -- The section of the map's filter menu (Blizzard's "Show" menu): a title and
@@ -729,9 +713,7 @@ WorldMap.options = {
 	{ key = "flightPoints", type = "toggle", name = L.WORLDMAP_FLIGHTS, desc = L.WORLDMAP_FLIGHTS_DESC },
 	{ key = "inns", type = "toggle", name = L.WORLDMAP_INNS, desc = L.WORLDMAP_INNS_DESC },
 	{ key = "weaponMasters", type = "toggle", name = L.WORLDMAP_WEAPONS, desc = L.WORLDMAP_WEAPONS_DESC, new = true },
-	{ key = "places", type = "toggle", name = L.WORLDMAP_PLACES, desc = L.WORLDMAP_PLACES_DESC },
 	{ key = "placeInfo", type = "toggle", name = L.WORLDMAP_PLACE_INFO, desc = L.WORLDMAP_PLACE_INFO_DESC, new = true },
-	{ key = "areaInfo", type = "toggle", name = L.WORLDMAP_AREA_INFO, desc = L.WORLDMAP_AREA_INFO_DESC, new = true },
 	{ key = "questStarts", type = "toggle", name = L.WORLDMAP_QUEST_STARTS, desc = L.WORLDMAP_QUEST_STARTS_DESC },
 	{ key = "questTurnIns", type = "toggle", name = L.WORLDMAP_QUEST_TURN_INS, desc = L.WORLDMAP_QUEST_TURN_INS_DESC, new = true },
 	{ key = "discoveries", type = "toggle", name = L.WORLDMAP_DISCOVERIES, desc = L.WORLDMAP_DISCOVERIES_DESC, new = true },
@@ -741,14 +723,6 @@ WorldMap.options = {
 	end },
 	{ key = "zoneLevels", type = "toggle", name = L.WORLDMAP_ZONE_LEVELS, desc = L.WORLDMAP_ZONE_LEVELS_DESC, new = true },
 	{ key = "symbolScale", type = "slider", name = L.WORLDMAP_SYMBOL_SCALE, desc = L.WORLDMAP_SYMBOL_SCALE_DESC, min = 50, max = 200, step = 5, new = true,
-		format = function(value)
-			return ("%d %%"):format(value)
-		end },
-	{ key = "labelsMovable", type = "toggle", name = L.WORLDMAP_LABELS_MOVABLE, desc = L.WORLDMAP_LABELS_MOVABLE_DESC, new = true },
-	{ type = "button", name = L.WORLDMAP_LABELS_RESET, text = L.WORLDMAP_LABELS_RESET_TEXT, desc = L.WORLDMAP_LABELS_RESET_DESC, func = function()
-		ns.MapSymbols.ResetNames()
-	end },
-	{ key = "labelScale", type = "slider", name = L.WORLDMAP_LABEL_SCALE, desc = L.WORLDMAP_LABEL_SCALE_DESC, min = 50, max = 200, step = 5, new = true,
 		format = function(value)
 			return ("%d %%"):format(value)
 		end },

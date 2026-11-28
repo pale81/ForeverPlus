@@ -387,6 +387,45 @@ local function UpdateSample()
 	Refresh()
 end
 
+local LIVE_EVENTS = {
+	"PLAYER_EQUIPMENT_CHANGED", "SPELLS_CHANGED", "ACTIVE_TALENT_GROUP_CHANGED",
+	"PLAYER_SPECIALIZATION_CHANGED", "TRAIT_CONFIG_UPDATED", "TRAIT_TREE_CURRENCY_INFO_UPDATED",
+	"SPELL_POWER_CHANGED", "GROUP_ROSTER_UPDATE", "PLAYER_REGEN_ENABLED",
+}
+local LIVE_UNIT_EVENTS = { "UNIT_INVENTORY_CHANGED", "UNIT_AURA", "UNIT_STATS", "UNIT_ATTACK_POWER" }
+local livePending = false
+
+local function QueueLiveRefresh()
+	if livePending or not (window and window:IsShown()) or InCombatLockdown() then
+		return
+	end
+	livePending = true
+	ns.After("DPSSim: live refresh", 0.08, function()
+		livePending = false
+		if window and window:IsShown() and not InCombatLockdown() then
+			if ns.BuffAdvisor then ns.BuffAdvisor.Invalidate() end
+			UpdateSample()
+		end
+	end)
+end
+
+local function SetLiveWatch(frame, active)
+	if active then
+		for _, event in ipairs(LIVE_EVENTS) do
+			if not C_EventUtils or not C_EventUtils.IsEventValid or C_EventUtils.IsEventValid(event) then
+				frame:RegisterEvent(event)
+			end
+		end
+		for _, event in ipairs(LIVE_UNIT_EVENTS) do
+			if not C_EventUtils or not C_EventUtils.IsEventValid or C_EventUtils.IsEventValid(event) then
+				frame:RegisterUnitEvent(event, "player")
+			end
+		end
+	else
+		frame:UnregisterAllEvents()
+	end
+end
+
 local function MakeLabel(frame, font, y)
 	local label = frame:CreateFontString(nil, "ARTWORK", font)
 	label:SetPoint("TOPLEFT", 16, y)
@@ -444,14 +483,48 @@ local function CreateWindow()
 	divider:SetPoint("TOPLEFT", 16, ADVISOR_TOP + 6)
 	divider:SetPoint("TOPRIGHT", -16, ADVISOR_TOP + 6)
 	frame.advisorTitle = MakeLabel(frame, "GameFontNormal", ADVISOR_TOP - 4)
-	frame.advisorTitle:SetPoint("RIGHT", -196, 0)
-	frame.context = MakeButton(frame, "", 172, 344, ADVISOR_TOP - 1, function()
+	frame.advisorTitle:SetPoint("RIGHT", -224, 0)
+	frame.context = MakeButton(frame, "", 166, 322, ADVISOR_TOP - 1, function()
 		Sim.cdb.context = CONTEXT_PRESETS[Sim.cdb.context] or "solo"
 		if ns.BuffAdvisor then ns.BuffAdvisor.NotifySettingsChanged() end
 		Refresh()
 	end)
+	local refreshBtn = CreateFrame("Button", nil, frame)
+	refreshBtn:SetSize(22, 22)
+	refreshBtn:SetPoint("LEFT", frame.context, "RIGHT", 6, 0)
+	refreshBtn.icon = refreshBtn:CreateTexture(nil, "ARTWORK")
+	refreshBtn.icon:SetSize(18, 18)
+	refreshBtn.icon:SetPoint("CENTER")
+	if C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo("uitools-icon-refresh") then
+		refreshBtn.icon:SetAtlas("uitools-icon-refresh")
+	else
+		refreshBtn.icon:SetTexture([[Interface\Buttons\UI-RefreshButton]])
+	end
+	refreshBtn.icon:SetVertexColor(0.82, 0.82, 0.82)
+	refreshBtn:SetScript("OnEnter", function(self)
+		self.icon:SetVertexColor(1, 1, 1)
+		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		GameTooltip:SetText(L.BUFFADV_REFRESH)
+		GameTooltip:Show()
+	end)
+	refreshBtn:SetScript("OnLeave", function(self)
+		self.icon:SetVertexColor(0.82, 0.82, 0.82)
+		GameTooltip_Hide()
+	end)
+	refreshBtn:SetScript("OnClick", ns.Measured("DPSSim: refresh advisor", function()
+		if ns.BuffAdvisor then ns.BuffAdvisor.Invalidate() end
+		UpdateSample()
+	end))
+	frame.refresh = refreshBtn
 	frame.advisorNote = MakeLabel(frame, "GameFontHighlightSmall", ADVISOR_TOP - 34)
 	frame.advisorRows = {}
+	frame:SetScript("OnEvent", ns.Measured("DPSSim: live event", QueueLiveRefresh))
+	frame:HookScript("OnShow", ns.Measured("DPSSim: live watch on", function(self)
+		SetLiveWatch(self, true)
+	end))
+	frame:HookScript("OnHide", ns.Measured("DPSSim: live watch off", function(self)
+		SetLiveWatch(self, false)
+	end))
 	return frame
 end
 

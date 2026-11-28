@@ -30,7 +30,7 @@ Fenster und ForeverPlus-Anzeigen wie Koordinaten oder FPS/MS sind anfangs gesper
 
 ## Funktionen
 
-**DPS-Simulator & Buff-Rangliste:** `/fp dps` oder **Kampf → DPS-Simulator** schätzt automatische Nahkampfangriffe (inkl. Referenzlauf und Rüstungsabzug 0/15/30/45 %) und zeigt für **Paladin** und **Schamane** direkt eine ausrüstungs- und talentabhängige Rangliste der gelernten Buffs, Auren, Siegel, Waffenbuffs, Schilde und Buff-Totems (mit umschaltbarem Kontext `Auto` / `Solo` / `Gruppe`). Aktive Buffs derselben Kategorie (z. B. *Segen der Könige* oder *Felsbeißer*) werden vor dem Vergleich aus der Basis herausgerechnet, sodass alle Alternativen ohne manuelles Umbuffen verglichen werden können. Im Spiel ungeprüft.
+**DPS-Simulator & Buff-Rangliste:** `/fp dps` oder **Kampf → DPS-Simulator** schätzt automatische Nahkampfangriffe (inkl. Referenzlauf und Rüstungsabzug 0/15/30/45 %) und zeigt für **Paladin** und **Schamane** direkt eine ausrüstungs- und talentabhängige Rangliste der gelernten Buffs, Auren, Siegel, Waffenbuffs, Schilde und Buff-Totems (mit umschaltbarem Kontext `Auto` / `Solo` / `Gruppe`, automatischer Live-Aktualisierung bei Waffen-, Ausrüstungs-, Buff- und Talentwechseln sowie manuellem Aktualisieren-Knopf). Aktive Buffs derselben Kategorie (z. B. *Segen der Könige* oder *Felsbeißer*) werden vor dem Vergleich aus der Basis herausgerechnet, sodass alle Alternativen ohne manuelles Umbuffen verglichen werden können. Im Spiel ungeprüft.
 
 | Bereich | Funktion | Option |
 |---|---|---|

@@ -54,10 +54,16 @@ local function RunBuffAdvisorTests()
 		[10497] = "Mana Spring Totem", [10463] = "Healing Stream Totem",
 	}
 	local spellDescs = {
-		[16316] = "Increases melee attack power by 654.",
-		[16342] = "Each hit causes 40 to 134 additional Fire damage.",
-		[16356] = "A chance of causing 206 additional Frost damage.",
-		[16362] = "A 20% chance of granting you 2 extra attacks with 333 extra melee attack power.",
+		-- German-style tooltips with leading range/duration/target numbers must never corrupt DB2 values.
+		[25291] = "Belegt 1 befreundetes Ziel 10 Min. lang mit einem Segen, der die AP um 133 erhöht.",
+		[25290] = "Belegt 1 befreundetes Ziel 10 Min. lang mit 40 Mana alle 5 Sek.",
+		[10293] = "Gewährt Gruppenmitgliedern innerhalb von 30 Metern 735 zusätzliche Rüstung.",
+		[10301] = "Fügt jedem Gegner innerhalb von 30 Metern 20 Heiligschaden zu.",
+		[1311656] = "Füllt Euch 30 Sek. lang mit Zorn und verursacht 9 Heiligschaden.",
+		[16316] = "Erhöht die Nahkampfangriffskraft 60 Min. lang um 554.",
+		[16342] = "Jeder Treffer verursacht zusätzlichen Feuerschaden. Hält 60 Min. lang an.",
+		[16356] = "Verlangsamt um 25% und verursacht 158 Frostschaden.",
+		[16362] = "Eine Chance von 20% auf 2 zusätzliche Angriffe mit 333 AP.",
 	}
 	local oldStatWeights = ns.StatWeights
 	local weightsByClass = {
@@ -199,8 +205,8 @@ local function RunBuffAdvisorTests()
 	advisor.Invalidate()
 	local wfUnbuffed = advisor.Best("imbues", 30, "solo", true)
 	assert(wfUnbuffed and wfUnbuffed.key == "wind", "slow high-damage 2H Shaman prefers Windfury Weapon")
-	-- Apply Rockbiter R7 (+654 AP -> +654/14 * 3.5 = +163.5 avg weapon damage) and verify Windfury DPS stays identical.
-	mainEnchant, low, high = 1664, 420 + 163.5, 480 + 163.5
+	-- Apply Rockbiter R7 (+554 AP -> +554/14 * 3.5 = +138.5 avg weapon damage) and verify Windfury DPS stays identical.
+	mainEnchant, low, high = 1664, 420 + 138.5, 480 + 138.5
 	advisor.Invalidate()
 	local wfWithRock = advisor.Best("imbues", 30, "solo", true)
 	assert(wfWithRock and wfWithRock.key == "wind" and math.abs(wfWithRock.dps - wfUnbuffed.dps) < 0.05,
@@ -315,15 +321,34 @@ local function RunBuffAdvisorTests()
 	visuals.db.paladinRecommendations = savedPalOpt
 	visuals:OnOptionChanged("paladinRecommendations")
 
-	-- /fp dps window integrates BuffAdvisor rankings and context toggle.
+	-- /fp dps window integrates BuffAdvisor rankings, context toggle, refresh icon and live equipment updates.
 	local savedContext = sim.cdb.context
 	sim.cdb.context = "auto"
 	sim.Open()
 	local panel = ForeverPlusDPSSimWindow
-	assert(panel and panel.advisorTitle and panel.context and #panel.advisorRows > 0,
-		"DPSSim window renders BuffAdvisor rows and context button")
+	assert(panel and panel.advisorTitle and panel.context and panel.refresh and #panel.advisorRows > 0,
+		"DPSSim window renders BuffAdvisor rows, context button and refresh button")
 	panel.context:GetScript("OnClick")(panel.context)
 	assert(sim.cdb.context == "solo", "context button cycles auto -> solo")
+	-- Verify DB2 values were NOT corrupted by German tooltip range/duration numbers (1 target / 30m / 30s).
+	local evalPala = advisor.Evaluate(30, "solo", true)
+	local mightEntry, devoEntry, retEntry
+	for _, g in ipairs(evalPala.groups) do
+		for _, e in ipairs(g.entries) do
+			if e.key == "might" then mightEntry = e end
+			if e.key == "devotion" then devoEntry = e end
+			if e.key == "retribution" then retEntry = e end
+		end
+	end
+	assert(mightEntry and mightEntry.metric:find("+133 AP", 1, true), "Might uses exact Forever AP (133), never tooltip '1'")
+	assert(devoEntry and devoEntry.metric:find("+735", 1, true), "Devotion uses exact Forever armor (735), never '30' yards")
+	assert(retEntry and math.abs(retEntry.dps - 9.0) < 0.05, "Retribution uses exact damage (20 * 0.45 = 9.0), never '30' yards")
+	-- Live update on PLAYER_EQUIPMENT_CHANGED recalculates automatically while the window is open.
+	stats = { 50, 30, 45, 35, 30 }
+	panel:GetScript("OnEvent")(panel, "PLAYER_EQUIPMENT_CHANGED")
+	assert(advisor.Best("blessings", 30, "solo", true).key == "might",
+		"equipment change event live-refreshes advisor while window is open")
+	panel.refresh:GetScript("OnClick")(panel.refresh)
 	sim.cdb.context = savedContext
 
 	visuals.db.shamanRecommendations = savedShamanOpt

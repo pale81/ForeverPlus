@@ -11,13 +11,13 @@ ns.BuffAdvisor = Advisor
 local IMBUE_LIST = {
 	{ kind = "rock", enchants = { 29, 6, 1, 503, 1663, 683, 1664 },
 		spells = { 8017, 8018, 8019, 10399, 16314, 16315, 16316 },
-		values = { 50, 79, 118, 178, 254, 459, 654 } },
+		values = { 29, 58, 88, 129, 211, 393, 554 } },
 	{ kind = "fire", enchants = { 5, 4, 3, 523, 1665, 1666 },
 		spells = { 8024, 8027, 8030, 16339, 16341, 16342 },
-		values = { 20, 32, 46, 70, 97, 134 } },
+		values = { 13.04, 19.16, 28.64, 45.76, 75.04, 99.92 } },
 	{ kind = "frost", enchants = { 2, 12, 524, 1667, 1668 },
 		spells = { 8033, 8038, 10456, 16355, 16356 },
-		values = { 32, 60, 102, 146, 206 } },
+		values = { 32, 48, 77, 127, 158 } },
 	{ kind = "wind", enchants = { 283, 284, 525, 1669 },
 		spells = { 8232, 8235, 10486, 16362 },
 		values = { 46, 119, 249, 333 } },
@@ -57,8 +57,9 @@ local PALADIN_SPELLS = {
 		[20289] = 541, [20290] = 785, [20291] = 1082, [20292] = 1407, [20293] = 1786 },
 	sealCommand = { 20375, 20915, 20918, 20919, 20920 },
 	sealFury = { 1311649, 1311656, 20163, 20419, 20421, 20422, 20423 },
-	sealFuryBP = { [1311649] = 194, [1311656] = 317, [20163] = 487, [20419] = 707,
-		[20421] = 974, [20422] = 1266, [20423] = 1607 },
+	-- Triggered per-hit Holy damage (Forever 1.60.1.71037: 1311647, 1311654, 20231, 20415-20418).
+	sealFuryDmg = { [1311649] = 6, [1311656] = 9, [20163] = 14, [20419] = 19,
+		[20421] = 25, [20422] = 32, [20423] = 35 },
 	sealCrusader = { 21082, 20162, 20305, 20306, 20307, 20308 },
 	sealWisdom = { 20166, 20356, 20357 },
 	sealWisdomMana = { [20166] = 30, [20356] = 60, [20357] = 90 },
@@ -68,7 +69,8 @@ local PALADIN_SPELLS = {
 
 local SHAMAN_SPELLS = {
 	lightningShield = { 324, 325, 905, 945, 8134, 10431, 10432 },
-	lightningShieldDmg = { [324] = 13, [325] = 29, [905] = 51, [945] = 80, [8134] = 114, [10431] = 154, [10432] = 198 },
+	-- Triggered orb damage (Forever 1.60.1.71037: 26364-26370, 26363).
+	lightningShieldDmg = { [324] = 13, [325] = 24, [905] = 40, [945] = 64, [8134] = 96, [10431] = 134, [10432] = 178 },
 	waterShield = { 408510 },
 	waterShieldTalent = 409941,
 	strengthOfEarth = { 8075, 8160, 8161, 10442, 25361 },
@@ -101,18 +103,6 @@ local SOC_PPM, SOC_WEAPON_MULT = 7, 0.70
 
 local function PlainString(value)
 	return type(value) == "string" and not ns.Secret(value) and value ~= "" and value or nil
-end
-
-local function SpellNumbers(spellID)
-	local desc = C_Spell and C_Spell.GetSpellDescription and PlainString(C_Spell.GetSpellDescription(spellID))
-	local values = {}
-	if desc and not desc:find("$", 1, true) then
-		for num in desc:gmatch("%d+") do
-			values[#values + 1] = tonumber(num)
-			if #values == 4 then break end
-		end
-	end
-	return values
 end
 
 local function IsKnownSpell(spellID)
@@ -333,11 +323,6 @@ local function SpellLabel(spellID)
 	return name or ("#" .. tostring(spellID)), not ns.Secret(icon) and icon or nil
 end
 
-local function FirstDescValue(spellID, fallback)
-	local nums = SpellNumbers(spellID)
-	return nums[1] or fallback or 0
-end
-
 local function EvaluatePaladin(state)
 	local w, isHoly, isProt = state.weights, state.tree == 1, state.tree == 2
 	local groups = {}
@@ -348,7 +333,7 @@ local function EvaluatePaladin(state)
 	local kingsDiv = hasKings and 1.10 or 1.0
 	local mightID = HighestKnown(PALADIN_SPELLS.might, PALADIN_SPELLS.greaterMight)
 	if mightID then
-		local ap = FirstDescValue(mightID, PALADIN_SPELLS.mightValues[mightID])
+		local ap = PALADIN_SPELLS.mightValues[mightID] or 14
 		local score = ap * (w.AP or 0)
 		local name, icon = SpellLabel(mightID)
 		blessings[#blessings + 1] = {
@@ -376,7 +361,7 @@ local function EvaluatePaladin(state)
 	end
 	local wisdomID = HighestKnown(PALADIN_SPELLS.wisdom, PALADIN_SPELLS.greaterWisdom)
 	if wisdomID then
-		local mp5 = FirstDescValue(wisdomID, PALADIN_SPELLS.wisdomValues[wisdomID])
+		local mp5 = PALADIN_SPELLS.wisdomValues[wisdomID] or 12
 		local score = mp5 * (isHoly and math.max(w.MP5 or 0.5, 1.1) or (w.MP5 or 0.15))
 		local name, icon = SpellLabel(wisdomID)
 		blessings[#blessings + 1] = {
@@ -438,9 +423,7 @@ local function EvaluatePaladin(state)
 	if sofID then
 		local dps = 0
 		if state.hasWeapon then
-			local bp = PALADIN_SPELLS.sealFuryBP[sofID] or 194
-			local descDmg = FirstDescValue(sofID, nil)
-			local baseHit = (descDmg and descDmg > 0 and descDmg < 1500) and descDmg or (bp * 0.90 * sealBaseSpeed / 100)
+			local baseHit = PALADIN_SPELLS.sealFuryDmg[sofID] or 6
 			dps = (baseHit + state.holySP * 0.09 * sealBaseSpeed / 3.0) * impSealsMult / sealSpeed
 		end
 		local shieldBonus = (isProt and (state.hasShield or not state.hasWeapon)) and 1000 or (state.hasShield and dps * 0.35 or 0)
@@ -489,7 +472,7 @@ local function EvaluatePaladin(state)
 	local auras = {}
 	local retID = HighestKnown(PALADIN_SPELLS.retribution)
 	if retID then
-		local dmg = FirstDescValue(retID, PALADIN_SPELLS.retributionValues[retID])
+		local dmg = PALADIN_SPELLS.retributionValues[retID] or 5
 		local hitRate = isProt and 0.65 or (state.context == "solo" and 0.45 or 0)
 		local dps = dmg * hitRate
 		local score = dps > 0 and (dps * 14 * (w.AP or 0.8)) or 0
@@ -506,7 +489,7 @@ local function EvaluatePaladin(state)
 	end
 	local devoID = HighestKnown(PALADIN_SPELLS.devotion)
 	if devoID then
-		local bonusArmor = FirstDescValue(devoID, PALADIN_SPELLS.devotionValues[devoID])
+		local bonusArmor = PALADIN_SPELLS.devotionValues[devoID] or 55
 		local score = bonusArmor * (w.ARMOR or 0.01) + (isProt and 100 or 0)
 		local name, icon = SpellLabel(devoID)
 		auras[#auras + 1] = {
@@ -536,37 +519,31 @@ local function EvaluatePaladin(state)
 	return { class = "PALADIN", specName = state.specName, context = state.context, groups = groups }
 end
 
-local function ShamanImbueDPS(kind, spellID, rank, state, baseDamage, elemRank, hasStormstrike)
+local function ShamanImbueDPS(kind, rank, state, baseDamage, elemRank, hasStormstrike)
 	if not state.hasWeapon then return 0 end
-	local nums = SpellNumbers(spellID)
 	local group
 	for _, entry in ipairs(IMBUE_LIST) do
 		if entry.kind == kind then group = entry break end
 	end
-	local fallback = group and group.values[rank] or 0
+	local val = group and group.values[rank] or 0
 	local speed, baseSpeed, mult = state.speed, state.baseSpeed, state.dmgMult
 	if kind == "rock" then
-		local rockAP = (nums[1] and nums[1] > 0) and nums[1] or (fallback * (1 + ROCK_TALENT_STEP * elemRank))
+		local rockAP = val * (1 + ROCK_TALENT_STEP * elemRank)
 		return (rockAP / 14 * baseSpeed * mult / speed) * (1 + state.crit) * state.armorFactor
 	elseif kind == "fire" then
-		local upper = (nums[2] and nums[1] and nums[2] >= nums[1]) and nums[2] or fallback
-		local perHit = math.max(0, upper * baseSpeed / 4 + FIRE_COEFF * state.fireSP) * (1 + 0.05 * elemRank)
+		local perHit = math.max(0, val * baseSpeed / 4 + FIRE_COEFF * state.fireSP) * (1 + 0.05 * elemRank)
 		local ss = hasStormstrike and (STORMSTRIKE_PER_MIN / 60 * perHit) or 0
 		return (perHit / speed + ss) * (1 + state.spellCrit[3] / 2)
 	elseif kind == "frost" then
-		local base = (nums[1] and nums[1] > 0) and nums[1] or fallback
-		local perHit = math.max(0, base + FROST_COEFF * state.frostSP) * (1 + 0.05 * elemRank)
+		local perHit = math.max(0, val + FROST_COEFF * state.frostSP) * (1 + 0.05 * elemRank)
 		return perHit * (1 + state.spellCrit[5] / 2) * math.min(1, FROST_PPM * baseSpeed / 60) / speed
 	elseif kind == "wind" then
-		local chance = (nums[1] and nums[1] <= 100) and (nums[1] / 100) or 0.20
-		local attacks = (nums[2] and nums[2] >= 1 and nums[2] <= 5) and nums[2] or 2
-		local bonusAP = (nums[3] and nums[3] > 0) and nums[3] or fallback
-		local extraAP = bonusAP * (1 + (WIND_TALENT_BONUS[elemRank] or 0))
+		local extraAP = val * (1 + (WIND_TALENT_BONUS[elemRank] or 0))
 		local skipped = math.max(0, math.ceil(WIND_COOLDOWN / speed - 1e-6) - 1)
-		local activations = chance / ((1 + chance * skipped) * speed)
+		local activations = 0.20 / ((1 + 0.20 * skipped) * speed)
 		local perAttack = baseDamage + extraAP / 14 * baseSpeed * mult
-		local ss = hasStormstrike and (STORMSTRIKE_PER_MIN / 60 * chance * attacks * perAttack) or 0
-		return (activations * attacks * perAttack + ss) * (1 + state.crit) * state.armorFactor
+		local ss = hasStormstrike and (STORMSTRIKE_PER_MIN / 60 * 0.20 * 2 * perAttack) or 0
+		return (activations * 2 * perAttack + ss) * (1 + state.crit) * state.armorFactor
 	end
 	return 0
 end
@@ -581,16 +558,14 @@ local function EvaluateShaman(state)
 	-- 1. Weapon imbues compared simultaneously on neutral weapon damage.
 	local baseDamage = state.avgDamage
 	if state.hasWeapon and activeImbue and activeImbue.kind == "rock" then
-		local nums = SpellNumbers(activeImbue.spellID)
-		local fallback = IMBUE_LIST[1].values[activeImbue.rank] or 0
-		local rockAP = (nums[1] and nums[1] > 0) and nums[1] or (fallback * (1 + ROCK_TALENT_STEP * elemRank))
+		local rockAP = (IMBUE_LIST[1].values[activeImbue.rank] or 0) * (1 + ROCK_TALENT_STEP * elemRank)
 		baseDamage = math.max(1, baseDamage - rockAP / 14 * state.baseSpeed * state.dmgMult)
 	end
 	local imbues = {}
 	for index, group in ipairs(IMBUE_LIST) do
 		local id, rank = HighestKnown(group.spells)
 		if id then
-			local dps = ShamanImbueDPS(group.kind, id, rank, state, baseDamage, elemRank, hasStormstrike)
+			local dps = ShamanImbueDPS(group.kind, rank, state, baseDamage, elemRank, hasStormstrike)
 			local name, icon = SpellLabel(id)
 			imbues[#imbues + 1] = {
 				key = group.kind, spellID = id, name = name, icon = icon,
@@ -613,7 +588,7 @@ local function EvaluateShaman(state)
 	local lsID = HighestKnown(SHAMAN_SPELLS.lightningShield)
 	if lsID then
 		local impLS = 1 + 0.05 * math.min(3, state.talents[TALENT_IDS.IMP_LIGHTNING_SHIELD] or 0)
-		local baseDmg = FirstDescValue(lsID, SHAMAN_SPELLS.lightningShieldDmg[lsID])
+		local baseDmg = SHAMAN_SPELLS.lightningShieldDmg[lsID] or 13
 		local dps = (baseDmg + 0.267 * state.natureSP) * impLS * (state.context == "solo" and 0.28 or 0.05)
 		local score = isResto and (dps * 0.2) or (dps * 14 * math.max(w.AP or 0.6, w.SP or 0.6))
 		local name, icon = SpellLabel(lsID)

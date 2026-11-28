@@ -214,19 +214,37 @@ local function RestoreFishingExtras(state)
 	wipe(state.extra)
 end
 
-local function FadeUIParentChildren(state, excluded, ...)
+local FADE_BUDGET_MS = 2 -- per rendered frame; the rest of the interface fades in the next frames
+
+-- Fades the visible direct UIParent children from `first` on within the budget, then goes on in the next frame
+-- while this soft-hide lasts. Fading every frame at once took 14 ms in one frame in game.
+local function FadeChildrenSlice(state, children, first)
 	local bagsFrame = state.bags and state.bags.frame
-	for i = 1, select("#", ...) do
-		local child = select(i, ...)
-		if not excluded[child] and not state.minimap[child] and child ~= bagsFrame
+	local excluded = BuildSoftExcluded()
+	local start, count, index = debugprofilestop(), #children, first
+	while index <= count do
+		local child = children[index]
+		index = index + 1
+		if not excluded[child] and not state.minimap[child] and child ~= bagsFrame and state.extra[child] == nil
 			and CanFadeFrame(child) and WindowShown(child) then
 			RecordSoftFrameAndOverlays(state, child)
 		end
+		if debugprofilestop() - start > FADE_BUDGET_MS then
+			break
+		end
+	end
+	wipe(softExcluded)
+	if index <= count then
+		ns.After("Wanderlust: hide interface (frames)", 0, function()
+			if P.softHidden == state then
+				FadeChildrenSlice(state, children, index)
+			end
+		end)
 	end
 end
 
 -- The parts of hiding the interface, each in the measurement (`/fp messen`), to find a slow one.
-local MeasuredFadeChildren = ns.Measured("Wanderlust: hide interface (frames)", FadeUIParentChildren)
+local MeasuredFadeChildren = ns.Measured("Wanderlust: hide interface (frames)", FadeChildrenSlice)
 
 local MeasuredMinimapEntries = ns.Measured("Wanderlust: hide interface (minimap)", function(state, qol)
 	RecordSoftEntry(state.minimap, MinimapCluster, qol)
@@ -325,11 +343,9 @@ local function EnterSoftHide()
 		state.bags = { frame = BagsBar, restore = actual, show = shown }
 	end
 
-	local excluded = BuildSoftExcluded()
 	if UIParent.GetChildren then
-		MeasuredFadeChildren(state, excluded, UIParent:GetChildren())
+		MeasuredFadeChildren(state, { UIParent:GetChildren() }, 1)
 	end
-	wipe(softExcluded)
 
 	-- Also keep transient HUD frames (player portrait container, target/focus/castbar, buff bar, waypoint) transparent.
 	for i = 1, #TRANSIENT_HUD_NAMES do

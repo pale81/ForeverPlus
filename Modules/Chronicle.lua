@@ -189,7 +189,8 @@ end
 -- opens the chronicle instead (the zone counts as seen).
 function Chronicle.Arrive()
 	local zone = Text(GetRealZoneText())
-	if not zone then
+	-- On a flight the zones below are only flown over: the zone counts after the landing.
+	if not zone or UnitOnTaxi("player") then
 		return
 	end
 	local store = Chronicle.Store()
@@ -200,6 +201,21 @@ function Chronicle.Arrive()
 	end
 	local inInstance = IsInInstance()
 	Chronicle.AddFirst("zones", zone, inInstance and "instance" or "zone", zone, zone)
+end
+
+-- PLAYER_CONTROL_GAINED: after a landing the zone of arrival; the game may still report "on taxi" for a moment.
+local LANDING_TRIES, LANDING_STEP = 10, 0.5
+function Chronicle.Landed(tries)
+	tries = tries or 0
+	if UnitOnTaxi("player") then
+		if tries < LANDING_TRIES then
+			ns.After("Chronicle: landing", LANDING_STEP, function()
+				Chronicle.Landed(tries + 1)
+			end)
+		end
+		return
+	end
+	Chronicle.Arrive()
 end
 
 function Chronicle.LevelUp(_, _, level)
@@ -330,6 +346,9 @@ function Chronicle:Apply()
 	local on = self.db.enabled
 	self:ToggleEvent("PLAYER_ENTERING_WORLD", on, Chronicle.Arrive)
 	self:ToggleEvent("ZONE_CHANGED_NEW_AREA", on, Chronicle.Arrive)
+	self:ToggleEvent("PLAYER_CONTROL_GAINED", on, function()
+		Chronicle.Landed()
+	end)
 	self:ToggleEvent("PLAYER_LEVEL_UP", on, Chronicle.LevelUp)
 	-- success: 1 when the boss died (0 after a wipe); BOSS_KILL comes as well, the boss counts once.
 	self:ToggleEvent("ENCOUNTER_END", on, function(_, _, id, name, _, _, success)

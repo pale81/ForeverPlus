@@ -4,6 +4,8 @@ local chronicle = ns:GetModule("Chronicle")
 local readable = ns:GetModule("Readable")
 local L = ns.L
 
+local savedTaxi, onTaxi = UnitOnTaxi, false
+UnitOnTaxi = function() return onTaxi end
 local saved = { GetRealZoneText, GetSubZoneText, UnitLevel, IsInInstance, time, LOOT_ITEM_SELF, LOOT_ITEM_SELF_MULTIPLE,
 	LOOT_ITEM_PUSHED_SELF, LOOT_ITEM_PUSHED_SELF_MULTIPLE, C_Item.GetItemQualityByID, TaxiNodeName, ItemTextGetPage,
 	ItemTextGetItem, issecretvalue, UnitName, readable.ShowBook }
@@ -39,6 +41,25 @@ assert(#entries == 2, "known zones are not written again")
 zone, instance = "The Deadmines", true
 chronicle.Arrive()
 assert(#entries == 3 and Last().k == "instance", "an instance is entered")
+-- Zones flown over do not count; after the landing (the game may still say "on taxi") the zone of arrival does.
+zone, instance, onTaxi = "Loch Modan", false, true
+chronicle.Arrive()
+assert(#entries == 3, "a zone flown over is no arrival")
+local landed = 0
+local savedAfter = ns.After
+ns.After = function(_, _, fn) landed = landed + 1 if landed == 2 then onTaxi = false end fn() end
+chronicle.Landed()
+ns.After = savedAfter
+assert(#entries == 4 and Last().v == "Loch Modan", "the zone of arrival after the landing")
+onTaxi = true
+ns.After = function() landed = landed + 1 end
+landed = 0
+chronicle.Landed(9)
+assert(landed == 1, "landing checks stop after a few tries")
+ns.After = savedAfter
+onTaxi = false
+table.remove(entries)
+chronicle.Store().seen.zones["Loch Modan"] = nil
 zone = secret
 chronicle.Arrive()
 zone = nil
@@ -269,5 +290,6 @@ chronicle.cdb, chronicle.db.enabled = savedCdb, savedEnabled
 GetRealZoneText, GetSubZoneText, UnitLevel, IsInInstance, time, LOOT_ITEM_SELF, LOOT_ITEM_SELF_MULTIPLE,
 	LOOT_ITEM_PUSHED_SELF, LOOT_ITEM_PUSHED_SELF_MULTIPLE, C_Item.GetItemQualityByID, TaxiNodeName, ItemTextGetPage,
 	ItemTextGetItem, issecretvalue, UnitName = unpack(saved, 1, 15)
+UnitOnTaxi = savedTaxi
 chronicle:Apply()
 print("travel chronicle OK")

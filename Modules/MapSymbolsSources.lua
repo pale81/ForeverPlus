@@ -573,28 +573,95 @@ Symbols.AddSource(function(mapID, add)
 	end
 end)
 
+local overlayAreaCache = {} -- artID -> { { areaID, cx, cy }, ... } or false
+
+local function OverlayAreasForArt(artID)
+	local cached = artID and overlayAreaCache[artID]
+	if cached ~= nil then
+		return cached or nil
+	end
+	local raw = artID and ns.MapOverlayAreas and ns.MapOverlayAreas[artID]
+	if not raw then
+		if artID then overlayAreaCache[artID] = false end
+		return nil
+	end
+	local list = {}
+	for part in raw:gmatch("[^;]+") do
+		local l, t, r, b, areaID = part:match("(%-?%d+),(%-?%d+),(%-?%d+),(%-?%d+),(%-?%d+)")
+		l, t, r, b, areaID = tonumber(l), tonumber(t), tonumber(r), tonumber(b), tonumber(areaID)
+		if areaID and areaID > 0 and l and t and r and b and r > l and b > t then
+			list[#list + 1] = { areaID, (l + r) / 2, (t + b) / 2 }
+		end
+	end
+	overlayAreaCache[artID] = list
+	return list
+end
+
+local function PlaceTooltip(name, text)
+	return function(tooltip)
+		tooltip:AddLine(name, NORMAL_FONT_COLOR.r, NORMAL_FONT_COLOR.g, NORMAL_FONT_COLOR.b)
+		tooltip:AddLine(text, 1, 1, 1, true)
+	end
+end
+
 -- Towns on the map they belong to, capitals on the zone and continent maps
--- around them (not on their own city map).
+-- around them (not on their own city map). When names are hidden while placeInfo
+-- is on, invisible hover areas still provide the tooltip at each place and at
+-- known AreaInfo landmarks from MapOverlayAreas.
 Symbols.AddSource(function(mapID, add)
-	if not Options().places or not ns.Places then
+	local db = Options()
+	local showNames, showInfo = db.places, db.placeInfo
+	if not (showNames or showInfo) then
 		return
 	end
-	local continent = Continent(mapID)
-	for _, place in ipairs(ns.Places) do
-		local city, home = place[6] == "city", place[7]
-		local position = place[1] == continent and (city and home ~= mapID or not city and home == mapID)
-			and PlacePosition(place, mapID)
-		if position then
-			-- Hovering the name shows a short text about the place (Data/PlaceInfo.lua, own texts).
-			local info = Options().placeInfo and ns.PlaceInfo and ns.PlaceInfo[place[4]]
-			local text = info and ns.PlaceText(GetLocale() == "deDE" and info.de or info.en)
-			local name = PlaceName(place)
-			add(position[1], position[2], { kind = "place", label = name,
-				font = city and "GameFontNormalOutline" or "GameFontHighlightSmallOutline",
-				tooltip = text and function(tooltip)
-					tooltip:AddLine(name, NORMAL_FONT_COLOR.r, NORMAL_FONT_COLOR.g, NORMAL_FONT_COLOR.b)
-					tooltip:AddLine(text, 1, 1, 1, true)
-				end or nil })
+	local seenAreas = {}
+	if ns.Places then
+		local continent = Continent(mapID)
+		for _, place in ipairs(ns.Places) do
+			local city, home = place[6] == "city", place[7]
+			local position = place[1] == continent and (city and home ~= mapID or not city and home == mapID)
+				and PlacePosition(place, mapID)
+			if position then
+				-- Hovering the name (or invisible hover area) shows a short text about the place (Data/PlaceInfo.lua).
+				local info = showInfo and ns.PlaceInfo and ns.PlaceInfo[place[4]]
+				local text = info and ns.PlaceText(GetLocale() == "deDE" and info.de or info.en)
+				if showNames or text then
+					local name = PlaceName(place)
+					if place[4] and place[4] > 0 then
+						seenAreas[place[4]] = true
+					end
+					add(position[1], position[2], { kind = "place", label = name,
+						hiddenLabel = not showNames,
+						font = city and "GameFontNormalOutline" or "GameFontHighlightSmallOutline",
+						tooltip = text and PlaceTooltip(name, text) or nil })
+				end
+			end
+		end
+	end
+	if showInfo and ns.AreaInfo and ns.MapOverlayAreas and not IsContinent(mapID)
+		and C_Map.GetMapArtID and C_Map.GetMapArtLayers then
+		local artID = ns.Number(C_Map.GetMapArtID(mapID))
+		local entries = artID and OverlayAreasForArt(artID)
+		local layers = entries and C_Map.GetMapArtLayers(mapID)
+		local layer = layers and layers[1]
+		local lw = layer and ns.Number(layer.layerWidth, 0) or 0
+		local lh = layer and ns.Number(layer.layerHeight, 0) or 0
+		if entries and lw > 0 and lh > 0 then
+			for _, entry in ipairs(entries) do
+				local areaID = entry[1]
+				local info = not seenAreas[areaID] and ns.AreaInfo[areaID]
+				if info then
+					local name = Text(C_Map.GetAreaInfo(areaID))
+					local text = name and ns.PlaceText(GetLocale() == "deDE" and info.de or info.en)
+					if text then
+						seenAreas[areaID] = true
+						add(entry[2] / lw, entry[3] / lh, { kind = "place", label = name,
+							hiddenLabel = true,
+							font = "GameFontHighlightSmallOutline",
+							tooltip = PlaceTooltip(name, text) })
+					end
+				end
+			end
 		end
 	end
 end)

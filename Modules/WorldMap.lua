@@ -470,7 +470,7 @@ function WorldMap:Apply()
 		Draw()
 	end
 	local db = self.db
-	if (db.entrances or db.flightPoints or db.inns or db.weaponMasters or db.places or db.areaInfo or db.questStarts or db.questTurnIns or db.discoveries)
+	if (db.entrances or db.flightPoints or db.inns or db.weaponMasters or db.places or db.placeInfo or db.areaInfo or db.questStarts or db.questTurnIns or db.discoveries)
 		and WorldMapFrame then
 		ns.MapSymbols.Setup()
 	end

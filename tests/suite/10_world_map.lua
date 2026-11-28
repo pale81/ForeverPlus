@@ -967,3 +967,120 @@ end)()
 	for key, value in pairs(savedDB) do wm.db[key] = value end
 	print("world map area info independence OK")
 end)()
+;(function()
+	-- Every shipped place in Data/Places.lua has a PlaceInfo text; invisible hover areas work when places=false and placeInfo=true.
+	local wm, symbols = ns:GetModule("WorldMap"), ns.MapSymbols
+	local origPlacesEnv = {}
+	assert(loadfile(root .. "/Data/Places.lua"))("ForeverPlus", origPlacesEnv)
+	for _, place in ipairs(origPlacesEnv.Places) do
+		local info = ns.PlaceInfo[place[4]]
+		assert(info and type(info.de) == "string" and info.de ~= "" and type(info.en) == "string" and info.en ~= "",
+			"missing PlaceInfo text for " .. tostring(place[4]) .. " (" .. tostring(place[5]) .. ")")
+	end
+
+	local savedDB = {}
+	for _, key in ipairs({ "entrances", "flightPoints", "inns", "weaponMasters", "places", "placeInfo", "areaInfo",
+		"labelsMovable", "questStarts", "questTurnIns", "discoveries" }) do
+		savedDB[key] = wm.db[key]
+		wm.db[key] = false
+	end
+	local savedPlaces, savedWorldMap, savedLayer = ns.Places, WorldMapFrame, ns.MapSymbolsPrivate.layer
+	local savedAreaInfo, savedMapInfo, savedWorldPos, savedMapPos = C_Map.GetAreaInfo, C_Map.GetMapInfo, C_Map.GetWorldPosFromMapPos, C_Map.GetMapPosFromWorldPos
+	local savedArtID, savedArtLayers, savedOverlays = C_Map.GetMapArtID, C_Map.GetMapArtLayers, ns.MapOverlayAreas
+	local savedMapTicker = C_Timer.NewTicker
+	C_Timer.NewTicker = function(_, fn) local t = { Cancel = function(self) self.dead = true end } repeat fn(t) until t.dead return t end
+	ns.Places = { { 0, -11017.1, 1510.2, 20, "Moonbrook", "town", 1436 } }
+	C_Map.GetMapInfo = function() return { mapType = 3 } end
+	C_Map.GetWorldPosFromMapPos = function() return 0, CreateVector2D(0, 0) end
+	C_Map.GetMapPosFromWorldPos = function(_, _, override)
+		if override == 1436 then return 1436, CreateVector2D(0.44, 0.44) end
+		return override or 1415, CreateVector2D(1.5, 1.5)
+	end
+	C_Map.GetAreaInfo = function(id)
+		if id == 20 then return "Moonbrook" end
+		if id == 2268 then return "Light's Hope Chapel" end
+		return ""
+	end
+	C_Map.GetMapArtID = function(id) return id == 1423 and 99901 or 99902 end
+	C_Map.GetMapArtLayers = function() return { { layerWidth = 1000, layerHeight = 668 } } end
+	ns.MapOverlayAreas = { [99901] = "700,400,800,500,2268", [99902] = "390,370,495,505,20" }
+	for _, source in ipairs(uv(uv(symbols.Count, "Collect"), "sources")) do
+		local continent, place, cache = uv(source, "Continent"), uv(source, "PlacePosition"), uv(source, "overlayAreaCache")
+		if continent then setuv(continent, "continents", {}) end
+		if place then setuv(place, "positions", {}) end
+		if cache then setuv(source, "overlayAreaCache", {}) end
+	end
+
+	local canvas = CreateFrame("Frame")
+	canvas.GetWidth = function() return 1000 end
+	canvas.GetHeight = function() return 600 end
+	local currentMap = 1436
+	WorldMapFrame = CreateFrame("Frame")
+	WorldMapFrame.GetCanvas = function() return canvas end
+	WorldMapFrame.GetCanvasScale = function() return 1 end
+	WorldMapFrame.GetMapID = function() return currentMap end
+	WorldMapFrame.EnumeratePinsByTemplate = function() return function() end end
+	ns.MapSymbolsPrivate.layer = nil
+
+	-- Track Show/Hide/Alpha/Size/Mouse on pooled frames created by MapSymbolsFrames.
+	local draw = uv(symbols.Refresh, "Draw")
+	local pool = uv(draw, "frames")
+	local savedPoolCount = #pool
+	local setupFn = uv(uv(draw, "PlaceSymbol"), "Setup")
+	wm.db.placeInfo = true
+	wm:Apply()
+	assert(ns.MapSymbolsPrivate.layer ~= nil, "placeInfo alone sets up MapSymbols")
+	assert(ns.MapSymbolsPrivate.used == 1, "one invisible hover frame on Westfall, no duplicate from MapOverlayAreas")
+	local sym = pool[1].symbol
+	assert(sym.hiddenLabel == true and sym.label == "Moonbrook" and type(sym.tooltip) == "function",
+		"hidden hover symbol carries tooltip when places=false")
+	local lines = {}
+	sym.tooltip({ AddLine = function(_, line) lines[#lines + 1] = line end })
+	assert(lines[1] == "Moonbrook" and lines[2]:find("Defias", 1, true), "tooltip text matches place info")
+
+	-- Verify visual hiding vs movable semi-transparent reveal directly via Setup on a tracked mock frame.
+	local state = {}
+	local mockFrame = {
+		Icon = { Hide = function() state.iconHidden = true end },
+		Label = {
+			SetFontObject = function() end,
+			SetText = function() end,
+			SetScale = function() end,
+			GetStringWidth = function() return 12 end,
+			GetStringHeight = function() return 10 end,
+			SetAlpha = function(_, a) state.alpha = a end,
+			Show = function() state.labelShown = true end,
+			Hide = function() state.labelShown = false end,
+		},
+		SetFrameLevel = function() end,
+		SetSize = function(_, w, h) state.w, state.h = w, h end,
+		EnableMouse = function(_, on) state.mouse = on end,
+		SetMouseClickEnabled = function(_, on) state.clicks = on end,
+		RegisterForDrag = function(_, btn) state.drag = btn end,
+	}
+	wm.db.labelsMovable = false
+	setupFn(mockFrame, sym)
+	assert(state.labelShown == false and state.mouse == true and state.clicks == false and state.w >= 44 and state.h >= 20,
+		"hidden hover area hides text, passes clicks through, and keeps minimum hit box")
+	wm.db.labelsMovable = true
+	setupFn(mockFrame, sym)
+	assert(state.labelShown == true and state.alpha == 0.55 and state.clicks == true and state.drag == "LeftButton",
+		"movable mode reveals hidden hover areas semi-transparently for positioning")
+
+	-- AreaInfo landmarks (not in Places) get invisible hover areas on zone maps via MapOverlayAreas.
+	currentMap = 1423
+	wm.db.labelsMovable = false
+	draw()
+	assert(ns.MapSymbolsPrivate.used == 1 and pool[1].symbol.hiddenLabel == true
+		and pool[1].symbol.label == "Light's Hope Chapel",
+		"AreaInfo landmark gets invisible hover tooltip from MapOverlayAreas")
+
+	for i = savedPoolCount + 1, #pool do pool[i] = nil end
+	ns.Places, WorldMapFrame, ns.MapSymbolsPrivate.layer = savedPlaces, savedWorldMap, savedLayer
+	C_Map.GetAreaInfo, C_Map.GetMapInfo, C_Map.GetWorldPosFromMapPos, C_Map.GetMapPosFromWorldPos =
+		savedAreaInfo, savedMapInfo, savedWorldPos, savedMapPos
+	C_Map.GetMapArtID, C_Map.GetMapArtLayers, ns.MapOverlayAreas = savedArtID, savedArtLayers, savedOverlays
+	C_Timer.NewTicker = savedMapTicker
+	for key, value in pairs(savedDB) do wm.db[key] = value end
+	print("world map invisible place hover tooltips OK")
+end)()

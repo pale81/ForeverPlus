@@ -130,6 +130,10 @@ ns.PlaceInfo = {
 		de = "Horde-Außenposten in der Region {m1418}, benannt nach Kargath Bladefist, dem Anführer des Klans der Zerschmetterten Hand.",
 		en = "Horde outpost in the {m1418} region, named after Kargath Bladefist, the leader of the Shattered Hand clan.",
 	},
+	[338] = {
+		de = "Festung der Dunkeleisenzwerge im Norden der Region {m1418}.",
+		en = "Fortress of the Dark Iron dwarves in the north of the {m1418} region.",
+	},
 	[144] = {
 		de = "Die größte Zwergensiedlung der Region {m1432}, am See im Zentrum des Tals. Die Zwerge hier verteidigen es gegen Troggs und die Orcs des Schwarzfelsklans.",
 		en = "The largest dwarven settlement of the {m1432} region, at the lake in the centre of the valley. The dwarves here defend it against troggs and the orcs of the Blackrock clans.",
@@ -169,6 +173,10 @@ ns.PlaceInfo = {
 	[75] = {
 		de = "Siedlung der Orcs in der Region {m1435}. Nicht weit liegt der versunkene Tempel {i109}.",
 		en = "Orc settlement in the {m1435} region. The sunken temple {i109} lies not far away.",
+	},
+	[1978] = {
+		de = "Kleiner Posten an der Ostküste der Region {m1435}.",
+		en = "Small outpost on the eastern coast of the {m1435} region.",
 	},
 	[348] = {
 		de = "Festung der Wildhammer-Zwerge in der Region {m1425}, von der Greifenreiter in die Lüfte aufsteigen. Falstad Wildhammer führt den Clan.",
@@ -224,6 +232,10 @@ ns.PlaceInfo = {
 		de = "Dorf der Nachtelfen auf dem Weltenbaum Teldrassil. Von hier führt der Weg nach {a1657}.",
 		en = "Night elf village on the world tree Teldrassil. From here the way leads to {a1657}.",
 	},
+	[256] = {
+		de = "Heiliger Baum im Laubschattental in der Region {m1438}, wo junge Nachtelfen ihren Weg beginnen.",
+		en = "Sacred tree in Shadowglen in the {m1438} region where young night elves begin their journey.",
+	},
 	[1657] = {
 		de = "Hauptstadt der Nachtelfen in der Krone des Weltenbaums Teldrassil. Hohepriesterin Tyrande Whisperwind leitet die Gläubigen Elunes; Wächterinnen und Druiden schützen die Stadt.",
 		en = "Capital of the night elves in the crown of the world tree Teldrassil. High Priestess Tyrande Whisperwind leads the followers of Elune; sentinels and druids protect the city.",
@@ -255,6 +267,10 @@ ns.PlaceInfo = {
 	[1099] = {
 		de = "Lager der Tauren in der Region {m1444}.",
 		en = "Tauren camp in the {m1444} region.",
+	},
+	[489] = {
+		de = "Außenposten der Nachtelfen an der Grenze zwischen den Regionen {m1444} und {m1441}.",
+		en = "Night elf outpost on the border between the {m1444} and {m1441} regions.",
 	},
 	[1116] = {
 		de = "Festung der Nachtelfen auf einer Insel vor der Region {m1444}. Shandris Feathermoon führt die Wächterinnen der Festung.",

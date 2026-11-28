@@ -114,13 +114,27 @@ local function Setup(frame, symbol)
 		frame.Label:SetText(symbol.label)
 		frame.Label:Show()
 		-- Names have their own size and lie behind all symbols (they would cover everything else).
-		local scale = (Options().labelScale or 100) / 100
-		frame:SetFrameLevel(P.layer:GetFrameLevel())
-		frame.Label:SetScale(scale)
-		frame:SetSize(frame.Label:GetStringWidth() * scale, frame.Label:GetStringHeight() * scale)
-		-- A name with a text shows it on hover; clicks still reach the map, except while the names are movable.
 		local db = Options()
 		local movable = db.labelsMovable and true or false
+		local scale = (db.labelScale or 100) / 100
+		frame:SetFrameLevel(P.layer:GetFrameLevel())
+		frame.Label:SetScale(scale)
+		local width = ns.Number(frame.Label:GetStringWidth(), 0) * scale
+		local height = ns.Number(frame.Label:GetStringHeight(), 0) * scale
+		if symbol.hiddenLabel then
+			width = math.max(width, 44)
+			height = math.max(height, 20)
+			if movable then
+				frame.Label:SetAlpha(0.55)
+			else
+				frame.Label:SetAlpha(1)
+				frame.Label:Hide()
+			end
+		else
+			frame.Label:SetAlpha(1)
+		end
+		frame:SetSize(width, height)
+		-- A name (or invisible hover area) with a text shows it on hover; clicks still reach the map, except while movable.
 		frame.offsetKey = tostring(P.currentMap) .. ":" .. symbol.label
 		local offset = db.labelOffsets and db.labelOffsets[frame.offsetKey]
 		frame.ox, frame.oy = offset and ns.Number(offset[1]), offset and ns.Number(offset[2])

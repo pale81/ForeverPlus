@@ -26,10 +26,24 @@ local function SizeGlow(glow, button)
 	end
 end
 
+local function StartGlowAnimations(glow)
+	if glow.flipAnim and (not glow.flipAnim.IsPlaying or not glow.flipAnim:IsPlaying()) then
+		glow.flipAnim:Play()
+	end
+	if glow.pulse and (not glow.pulse.IsPlaying or not glow.pulse:IsPlaying()) then
+		glow.pulse:Play()
+	end
+end
+
+local function StopGlowAnimations(glow)
+	if glow.flipAnim then glow.flipAnim:Stop() end
+	if glow.flipbook then glow.flipbook:SetAlpha(0) end
+	if glow.pulse then glow.pulse:Stop() end
+end
+
 function ns.HideRecommendationGlow(glow)
 	if glow and glow:IsShown() then
-		if glow.flipAnim then glow.flipAnim:Stop() end
-		if glow.pulse then glow.pulse:Stop() end
+		StopGlowAnimations(glow)
 		glow:Hide()
 	end
 end
@@ -38,6 +52,7 @@ function ns.ShowRecommendationGlow(store, button)
 	local glow = store[button]
 	if not glow then
 		glow = CreateFrame("Frame", nil, button)
+		glow:Hide()
 		glow:EnableMouse(false)
 		glow:SetPoint("CENTER", button, "CENTER")
 		glow:SetFrameLevel(ns.Number(button:GetFrameLevel(), 1) + 4)
@@ -66,15 +81,24 @@ function ns.ShowRecommendationGlow(store, button)
 		glow.pulse = pulse
 
 		-- Native Blizzard blue animated proc loop when the atlas is present.
+		-- Base alpha stays 0 so the raw 6x5 spritesheet can never show when the
+		-- FlipBook animation is stopped (e.g. parent hide/show or first frame).
 		if HasAtlas(PROC_FLIPBOOK_ATLAS) then
 			local flipbook = glow:CreateTexture(nil, "OVERLAY", nil, 6)
 			flipbook:SetPoint("CENTER", glow, "CENTER")
 			flipbook:SetAtlas(PROC_FLIPBOOK_ATLAS)
 			flipbook:SetBlendMode("ADD")
+			flipbook:SetAlpha(0)
 			glow.flipbook = flipbook
 
 			local anim = flipbook:CreateAnimationGroup()
 			anim:SetLooping("REPEAT")
+			if anim.SetToFinalAlpha then anim:SetToFinalAlpha(false) end
+			local showAlpha = anim:CreateAnimation("Alpha")
+			showAlpha:SetFromAlpha(1)
+			showAlpha:SetToAlpha(1)
+			showAlpha:SetDuration(1.0)
+			showAlpha:SetOrder(1)
 			local fb = anim:CreateAnimation("FlipBook")
 			if fb.SetFlipBookRows then
 				fb:SetFlipBookRows(6)
@@ -84,17 +108,19 @@ function ns.ShowRecommendationGlow(store, button)
 				fb:SetFlipBookFrameHeight(0)
 			end
 			fb:SetDuration(1.0)
+			fb:SetOrder(1)
 			glow.flipAnim = anim
 		end
 
+		glow:SetScript("OnShow", StartGlowAnimations)
+		glow:SetScript("OnHide", StopGlowAnimations)
 		store[button] = glow
 	end
 	SizeGlow(glow, button)
 	if not glow:IsShown() then
 		glow:Show()
-		if glow.flipAnim then glow.flipAnim:Play() end
-		if glow.pulse then glow.pulse:Play() end
 	end
+	StartGlowAnimations(glow)
 	return glow
 end
 

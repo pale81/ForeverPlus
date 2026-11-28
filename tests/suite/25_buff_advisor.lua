@@ -224,13 +224,42 @@ local function RunBuffAdvisorTests()
 	advisor.Invalidate()
 	assert(advisor.Best("shields", 30, "solo", true).key == "lightningShield", "solo Enhancement prefers Lightning Shield")
 
-	-- 3. Glow geometry & Shaman bar recommendation + Paladin auraReadable fix.
+	-- 3. Glow geometry & FlipBook lifecycle (never leaves the raw 6x5 spritesheet visible).
 	local glowStore = {}
+	local playCount, stopCount = 0, 0
+	local savedCreateFrame = CreateFrame
+	CreateFrame = function(kind, name, ...)
+		local f = savedCreateFrame(kind, name, ...)
+		local origTex = f.CreateTexture
+		f.CreateTexture = function(self, ...)
+			local tex = origTex(self, ...)
+			local origAG = tex.CreateAnimationGroup
+			tex.CreateAnimationGroup = function(t, ...)
+				local ag = origAG(t, ...)
+				ag.playing = false
+				ag.IsPlaying = function(s) return s.playing end
+				ag.Play = function(s) s.playing = true playCount = playCount + 1 end
+				ag.Stop = function(s) s.playing = false stopCount = stopCount + 1 end
+				return ag
+			end
+			return tex
+		end
+		return f
+	end
 	local actionBtn = CreateFrame("Button")
 	actionBtn.w, actionBtn.h = 45, 45
 	local glow = ns.ShowRecommendationGlow(glowStore, actionBtn)
+	CreateFrame = savedCreateFrame
 	assert(glow:IsShown() and rawget(glow, "flipbook") and rawget(glow, "edge") and not rawget(glow, "border"),
 		"glow uses native flipbook and edge highlight instead of thin pixel border")
+	assert(glow.flipbook:GetAlpha() == 0, "flipbook base alpha stays 0 so stopped state never shows the 6x5 grid")
+	assert(glow.flipAnim:IsPlaying() and glow.pulse:IsPlaying() and playCount >= 2,
+		"first ShowRecommendationGlow immediately starts FlipBook and pulse animations")
+	-- Simulate parent hide stopping animations, then OnShow restarting them.
+	glow:GetScript("OnHide")(glow)
+	assert(not glow.flipAnim:IsPlaying() and stopCount >= 2, "OnHide stops animations cleanly")
+	glow:GetScript("OnShow")(glow)
+	assert(glow.flipAnim:IsPlaying() and glow.pulse:IsPlaying(), "OnShow restarts FlipBook after parent show")
 	local stanceBtn = CreateFrame("Button")
 	stanceBtn.w, stanceBtn.h = 30, 30
 	local stanceGlow = ns.ShowRecommendationGlow(glowStore, stanceBtn)

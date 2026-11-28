@@ -572,7 +572,17 @@ end)()
 	for _, name in ipairs({ "MerchantFrame", "MailFrame", "TradeFrame", "BankFrame", "GuildBankFrame", "AuctionHouseFrame", "ScrappingMachineFrame", "ItemSocketingFrame" }) do
 		_G[name] = false
 	end
-	setuv(SortOnOpen, "sellTicker", nil)
+	ns.ItemsPrivate.sellTicker = nil
+	-- A blocked sort says why in the trace (/fp taschen verlauf).
+	local function LastTrace() return items.trace[#items.trace] or "" end
+	ns.ItemsPrivate.sellTicker = {}
+	SortOnOpen()
+	assert(sorts == 0 and LastTrace():find("selling", 1, true), "selling blocks the sort and is traced")
+	ns.ItemsPrivate.sellTicker = nil
+	_G.MailFrame = { IsShown = function() return true end }
+	SortOnOpen()
+	assert(sorts == 0 and LastTrace():find("MailFrame", 1, true), "an open trade window is named in the trace")
+	_G.MailFrame = false
 	SortOnOpen()
 	assert(sorts == 1 and ticker, "first sort runs and is watched")
 	now = 110

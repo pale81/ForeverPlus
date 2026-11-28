@@ -48,14 +48,14 @@ end
 local TRADE_WINDOWS = { "MerchantFrame", "MailFrame", "TradeFrame", "BankFrame", "GuildBankFrame", "AuctionHouseFrame",
 	"ScrappingMachineFrame", "ItemSocketingFrame" }
 
+-- The name of the open window, nil when none is open.
 local function OtherWindowOpen()
 	for _, name in ipairs(TRADE_WINDOWS) do
 		local frame = _G[name]
 		if frame and frame.IsShown and frame:IsShown() then
-			return true
+			return name
 		end
 	end
-	return false
 end
 
 -- Read locks and, when needed, the layout in a single pass over the bags.
@@ -124,8 +124,24 @@ local function WatchSort()
 	end)
 end
 
+-- Why an automatic sort cannot start now (shown in the trace); nil when it can.
+local function SortBlocker()
+	if not Items.db.autoSort then
+		return "autoSort"
+	elseif InCombatLockdown() then
+		return "combat"
+	elseif P.sellTicker then
+		return "selling"
+	elseif GetCursorInfo() then
+		return "cursor"
+	elseif sorting then
+		return "sorting"
+	end
+	return OtherWindowOpen()
+end
+
 local function CanSortOnOpen()
-	return Items.db.autoSort and not InCombatLockdown() and not P.sellTicker and not GetCursorInfo() and not sorting and not OtherWindowOpen()
+	return SortBlocker() == nil
 end
 
 local function StartAutomaticSort(revision)
@@ -142,7 +158,9 @@ end
 local function SortOnOpen()
 	sortQueued = false
 	-- Not while selling, in combat, with an item on the cursor, in a window that moves items or during a sort.
-	if not CanSortOnOpen() then
+	local blocker = SortBlocker()
+	if blocker then
+		Items.Trace(L.ITEMS_TRACE_SORT_BLOCKED, blocker)
 		return
 	end
 	local now = GetTime()

@@ -267,7 +267,27 @@ end)()
 	wm.db.questStarts, wm.db.discoveries = savedOption, savedDisc
 	print("quest start filtering & grouping OK")
 end)()
-dofile("wanderlust.lua")
+-- Wanderlust tests: two files sharing these top-level names through one environment.
+do
+	local shared = {}
+	for _, name in ipairs({
+		"Advance", "Enable", "Fire", "OpenBank", "Over", "PeekableFrame", "Peeking", "PeekingFrame", "Pending",
+		"SetVisibility", "Tick", "Window", "bagContainer", "bagFrame2", "bagToggleCalls", "bagsBar", "bagsOpen",
+		"bank", "castDurationMS", "chatDock", "chatFrame", "cluster", "combat", "combinedBags", "cursorX",
+		"cursorY", "dialogBubble", "dialogState", "env", "gameTooltip", "globals", "minimap", "module", "ns",
+		"panelWindows", "peekDriver", "qolShownAlphas", "qolSuppressed", "secret", "shopping1", "shopping2",
+		"specialFrames", "stackSplit", "ui", "visibilityCalls",
+	}) do
+		shared[name] = true
+	end
+	local wanderlustEnv = setmetatable({}, {
+		__index = function(_, k) if shared[k] then return nil end return _G[k] end,
+		__newindex = function(t, k, v) if shared[k] then rawset(t, k, v) else _G[k] = v end end,
+	})
+	for _, file in ipairs({ "wanderlust.lua", "wanderlust_cases.lua" }) do
+		setfenv(assert(loadfile(file)), wanderlustEnv)()
+	end
+end
 dofile("bundled.lua")
 ;(function()
 	local voice = ns:GetModule("EmoteVoice")

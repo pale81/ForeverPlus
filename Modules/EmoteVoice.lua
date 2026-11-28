@@ -141,6 +141,21 @@ local function IsPlayerDead()
 	return SafeBool(UnitIsDeadOrGhost("player")) == true
 end
 
+local function IsPlayerInFlight()
+	if UnitOnTaxi then
+		local onTaxi = SafeBool(UnitOnTaxi("player"))
+		if onTaxi == true or (onTaxi == nil and wasOnTaxi) then
+			return true
+		end
+	elseif wasOnTaxi then
+		return true
+	end
+	if IsFlying and SafeBool(IsFlying()) == true then
+		return true
+	end
+	return false
+end
+
 local function Build()
 	wipe(exact)
 	wipe(patterns)
@@ -223,7 +238,7 @@ local function PlaySituational(category, force)
 	if not info or not Voice.IsSituationalSupported() then
 		return false
 	end
-	if not force and not Voice.db.situational then
+	if not force and (not Voice.db.situational or IsPlayerInFlight()) then
 		return false
 	end
 	local now = GetTime()
@@ -378,6 +393,15 @@ local function UpdateTaxiState()
 		wasOnTaxi = false
 		local started = taxiStartedAt
 		taxiStartedAt = nil
+		local resting = IsResting and SafeBool(IsResting())
+		if resting ~= nil then
+			wasResting = resting
+			if resting then
+				notRestingSince = nil
+			elseif not notRestingSince then
+				notRestingSince = now
+			end
+		end
 		if started and (now - started) >= FLIGHT_MIN_DURATION and not IsPlayerDead() then
 			PlaySituational("FLIGHT_END")
 		end
@@ -428,11 +452,19 @@ function Voice:PLAYER_UPDATE_RESTING()
 	if not self.db.situational or not self.IsSituationalSupported() then
 		return
 	end
+	UpdateTaxiState()
 	local resting = IsResting and SafeBool(IsResting())
 	if resting == nil then
 		return
 	end
 	local now = GetTime()
+	if IsPlayerInFlight() then
+		wasResting = resting
+		if not resting and not notRestingSince then
+			notRestingSince = now
+		end
+		return
+	end
 	if resting and not wasResting then
 		wasResting = true
 		local away = notRestingSince and (now - notRestingSince) or 0

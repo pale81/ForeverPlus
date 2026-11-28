@@ -5,7 +5,7 @@ local ownGUID, otherGUID, secret = "Player-1-Mugrim", "Player-1-Other", {}
 local played, stopped, registered = {}, {}, {}
 local nativeCalls, nativeFunction = 0
 local available = true
-local now, resting, onTaxi, dead = 1000, false, false, false
+local now, resting, onTaxi, flying, dead = 1000, false, false, false, false
 local mirrorProgress, channelName, channelSpellID, itemQualityOverride
 local notices = {}
 local env = setmetatable({}, { __index = _G })
@@ -17,6 +17,7 @@ env.UnitGUID = function() return ownGUID end
 env.GetTime = function() return now end
 env.IsResting = function() return resting end
 env.UnitOnTaxi = function() return onTaxi end
+env.IsFlying = function() return flying end
 env.UnitIsDeadOrGhost = function() return dead end
 env.GetMirrorTimerProgress = function(name) return name == "BREATH" and mirrorProgress or nil end
 env.UnitChannelInfo = function(unit)
@@ -232,6 +233,125 @@ assert(#played == before + 1, "INN suppressed during 5 s PLAYER_ENTERING_WORLD l
 resting = secret
 voice:PLAYER_UPDATE_RESTING("PLAYER_UPDATE_RESTING")
 resting = false
+
+-- 1b. Flight suppression: flying over inns/cities (taxi or free flight) stays silent for all
+-- automatic situational voice lines, preserves away time across flyovers, and updates resting state cleanly.
+;(function()
+	local savedBefore = #played
+	now, resting, onTaxi, flying, dead = 3500, false, false, false, false
+	voice.ResetSituationalState()
+	-- Wait > 120 s outside, then board a taxi and fly over an inn/city.
+	now = 3650
+	onTaxi = true
+	voice:PLAYER_CONTROL_LOST("PLAYER_CONTROL_LOST")
+	now = 3660
+	resting = true
+	voice:PLAYER_UPDATE_RESTING("PLAYER_UPDATE_RESTING")
+	voice:PLAYER_ENTERING_WORLD("PLAYER_ENTERING_WORLD", false, false)
+	assert(#played == savedBefore, "flying over an inn on a taxi does not trigger INN")
+	-- Other automatic situational lines also stay quiet while in flight, while manual preview still works.
+	voice:UI_ERROR_MESSAGE("UI_ERROR_MESSAGE", 1, env.ERR_INV_FULL)
+	voice:CHAT_MSG_LOOT("CHAT_MSG_LOOT", "Ihr erhaltet Beute: |cffa335ee|Hitem:17182::::::::60:::::::|h[Sulfuras]|h|r.")
+	assert(#played == savedBefore, "other automatic situational triggers stay quiet during taxi flight")
+	assert(voice.PreviewSituational("INN"), "manual preview still works during flight")
+	savedBefore = #played
+	-- Secret UnitOnTaxi while already on taxi keeps suppressing INN.
+	onTaxi = secret
+	resting = false
+	voice:PLAYER_UPDATE_RESTING("PLAYER_UPDATE_RESTING")
+	resting = true
+	voice:PLAYER_UPDATE_RESTING("PLAYER_UPDATE_RESTING")
+	assert(#played == savedBefore, "secret UnitOnTaxi while on taxi keeps INN suppressed")
+	onTaxi = true
+	-- Leave the flown-over inn, land outside after a short flight (< 60 s), then walk into an inn:
+	-- away time from before the flyover is preserved.
+	now = 3670
+	resting = false
+	voice:PLAYER_UPDATE_RESTING("PLAYER_UPDATE_RESTING")
+	now = 3685
+	onTaxi = false
+	voice:PLAYER_CONTROL_GAINED("PLAYER_CONTROL_GAINED")
+	assert(#played == savedBefore, "short taxi landing outside stays quiet")
+	now = 3690
+	resting = true
+	voice:PLAYER_UPDATE_RESTING("PLAYER_UPDATE_RESTING")
+	assert(#played == savedBefore + 1 and LastClip():find("^INN_%d$"),
+		"walking into an inn after a flyover still triggers INN using preserved away time")
+
+	-- Free flight (IsFlying): flying over an inn stays quiet; landing and entering afterwards triggers INN.
+	now, resting, onTaxi, flying, dead = 3700, false, false, false, false
+	voice.ResetSituationalState()
+	savedBefore = #played
+	now = 3850
+	flying = true
+	resting = true
+	voice:PLAYER_UPDATE_RESTING("PLAYER_UPDATE_RESTING")
+	voice:UI_ERROR_MESSAGE("UI_ERROR_MESSAGE", 1, env.ERR_INV_FULL)
+	assert(#played == savedBefore, "IsFlying suppresses INN and other automatic situational lines")
+	resting = false
+	voice:PLAYER_UPDATE_RESTING("PLAYER_UPDATE_RESTING")
+	flying = secret
+	assert(not voice:PLAYER_UPDATE_RESTING("PLAYER_UPDATE_RESTING"))
+	flying = false
+	now = 3860
+	resting = true
+	voice:PLAYER_UPDATE_RESTING("PLAYER_UPDATE_RESTING")
+	assert(#played == savedBefore + 1 and LastClip():find("^INN_%d$"),
+		"entering an inn on foot after IsFlying flyover triggers INN")
+
+	-- Taxi departing from a resting city leaves resting in mid-air -> later inn entry on foot works.
+	now, resting, onTaxi, flying, dead = 3870, true, false, false, false
+	voice.ResetSituationalState()
+	savedBefore = #played
+	now = 3880
+	onTaxi = true
+	voice:PLAYER_CONTROL_LOST("PLAYER_CONTROL_LOST")
+	now = 3885
+	resting = false
+	voice:PLAYER_UPDATE_RESTING("PLAYER_UPDATE_RESTING")
+	now = 3910
+	onTaxi = false
+	voice:PLAYER_CONTROL_GAINED("PLAYER_CONTROL_GAINED")
+	now = 4020 -- 135 s after leaving city in flight
+	resting = true
+	voice:PLAYER_UPDATE_RESTING("PLAYER_UPDATE_RESTING")
+	assert(#played == savedBefore + 1 and LastClip():find("^INN_%d$"),
+		"leaving a city on a taxi updates resting state so a later inn visit triggers INN")
+
+	-- Landing directly in a resting city (short flight < 60 s) does not fire INN even if
+	-- PLAYER_UPDATE_RESTING arrives right after UnitOnTaxi flips false before PLAYER_CONTROL_GAINED.
+	now, resting, onTaxi, flying, dead = 4030, false, false, false, false
+	voice.ResetSituationalState()
+	savedBefore = #played
+	now = 4180
+	onTaxi = true
+	voice:PLAYER_CONTROL_LOST("PLAYER_CONTROL_LOST")
+	now = 4210
+	onTaxi = false
+	resting = true
+	voice:PLAYER_UPDATE_RESTING("PLAYER_UPDATE_RESTING")
+	voice:PLAYER_CONTROL_GAINED("PLAYER_CONTROL_GAINED")
+	assert(#played == savedBefore, "short taxi landing directly in a resting city does not trigger INN")
+
+	-- Long flight (>= 60 s) landing directly in a resting city plays FLIGHT_END, never INN.
+	now, resting, onTaxi, flying, dead = 4220, false, false, false, false
+	voice.ResetSituationalState()
+	savedBefore = #played
+	now = 4380
+	onTaxi = true
+	voice:PLAYER_CONTROL_LOST("PLAYER_CONTROL_LOST")
+	now = 4450 -- 70 s flight
+	resting = true
+	voice:PLAYER_UPDATE_RESTING("PLAYER_UPDATE_RESTING")
+	onTaxi = false
+	voice:PLAYER_CONTROL_GAINED("PLAYER_CONTROL_GAINED")
+	assert(#played == savedBefore + 1 and LastClip():find("^FLIGHT_END_%d$"),
+		"long flight landing in a resting city plays FLIGHT_END instead of INN")
+
+	-- Restore clean state for subsequent sections.
+	now, resting, onTaxi, flying, dead = 4500, false, false, false, false
+	voice.ResetSituationalState()
+end)()
 
 -- 2. BREATH: < 25 % when surfacing alive; ignored when plenty of breath, non-BREATH, dead, or secret.
 now = 4000

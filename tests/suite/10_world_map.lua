@@ -30,11 +30,11 @@ end)()
 	-- Import the published Shaman path with the first three rows of the applicable client trees.
 	local talents = ns:GetModule("Talents")
 	local menu = uv(uv(uv(talents.OnLogin, "SetupPlanner"), "CreatePlanBar"), "ShowBuildMenu")
-	local import = uv(menu, "ImportPlan")
+	local import = ns.TalentsPrivate.ImportPlan
 	local importLink = uv(import, "ImportLink")
 	local playerClass, playerClassName = uv(importLink, "playerClass"), uv(importLink, "playerClassName")
-	local active = uv(menu, "ActiveBuild")
-	local key = uv(uv(menu, "BuildList"), "PlanKey")
+	local active = ns.TalentsPrivate.ActiveBuild
+	local key = uv(ns.TalentsPrivate.BuildList, "PlanKey")
 	local savedFrame, savedTraits, savedClassTalents, savedSpec = PlayerSpellsFrame, C_Traits, C_ClassTalents, C_SpecializationInfo
 	local savedGroups, savedEdit, savedPrint = ns.TalentGroups, ns.ShowEditWindow, ns.Print
 	local queue = uv(talents.QueuePlanUpdate, "QueuePlanUpdate")
@@ -269,7 +269,7 @@ end)()
 	-- Talent plan as Blizzard's loadout text: same bit layout the game reads back.
 	local talents = ns:GetModule("Talents")
 	local menu = uv(uv(uv(talents.OnLogin, "SetupPlanner"), "CreatePlanBar"), "ShowBuildMenu")
-	local ExportPlan = menu and uv(menu, "ExportPlan")
+	local ExportPlan = menu and ns.TalentsPrivate.ExportPlan
 	local LoadoutString = ExportPlan and uv(ExportPlan, "LoadoutString")
 	assert(LoadoutString, "loadout writer reachable")
 	local bits = {}
@@ -296,7 +296,7 @@ end)()
 	local text = table.concat(flat, " ")
 	assert(text == "8:2 16:7 8:1 8:2 1:1 1:0 1:1 1:1 1:0 1:0 1:1 1:1 1:1 6:2 1:0 1:0", text)
 	-- Import: the build lands in the plan (granted ranks are not counted), nothing is learned.
-	local ImportPlan = uv(menu, "ImportPlan")
+	local ImportPlan = ns.TalentsPrivate.ImportPlan
 	assert(ImportPlan, "import reachable")
 	local callback
 	local oldShow, oldPrint = ns.ShowEditWindow, ns.Print

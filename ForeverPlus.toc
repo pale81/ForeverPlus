@@ -134,6 +134,9 @@ Modules\TalentSummary.lua
 Modules\TalentOrder.lua
 Modules\TalentBuilds.lua
 Modules\Talents.lua
+Modules\TalentsPlanner.lua
+Modules\TalentsLinksTalent.lua
+Modules\TalentsTrainerSpells.lua
 Modules\ProfessionPlan.lua
 Modules\BuffAdvisor.lua
 Modules\BuffGlow.lua

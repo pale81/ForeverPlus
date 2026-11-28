@@ -1,0 +1,660 @@
+-- Talents: Links of the talent calculators on the web (Forever has no import code of its own).
+local _, ns = ...
+local L = ns.L
+local Talents = ns:GetModule("Talents")
+local P = ns.TalentsPrivate
+local CheckNode, CheckPlan, CurrentOrder, CurrentPlan = P.CheckNode, P.CheckPlan, P.CurrentOrder, P.CurrentPlan
+local Effective, FIRST_TALENT_LEVEL, GroupOf, PLAN_BUTTON_SIZE = P.Effective, P.FIRST_TALENT_LEVEL, P.GroupOf, P.PLAN_BUTTON_SIZE
+local PLAN_COLOR, PLAN_MAX_LEVEL, PLAN_POINTS, ParseBuild = P.PLAN_COLOR, P.PLAN_MAX_LEVEL, P.PLAN_POINTS, P.ParseBuild
+local PlanOrder, QueuePlanUpdate, RankDescription = P.PlanOrder, P.QueuePlanUpdate, P.RankDescription
+local RefreshTooltip, ShowBuildMenu, StorePlan, TalentsFrame = P.RefreshTooltip, P.ShowBuildMenu, P.StorePlan, P.TalentsFrame
+local TotalPoints, TreeState, playerClass, playerClassName = P.TotalPoints, P.TreeState, P.playerClass, P.playerClassName
+
+---------------------------------------------------------------------------
+-- Links of the talent calculators on the web (Forever has no import code of its own).
+-- Wowhead: …/forever/talent-calc/shaman/vkndmh-05203001-053020001_t0/2BCeej1BEcch: ranks by position,
+-- then the optional pick order (a tree number followed by one token per point or full talent).
+-- Icy Veins: …/wow-forever/paladin-talent-calculator#tc-33Oy1~70888-…: one character per point spent; which
+-- character stands for which talent is the site's own choice (LINK_IDS: per class and tree the characters of the
+-- talents, row by row from the left; read from the site's calculator, data version 70888-0650090c).
+---------------------------------------------------------------------------
+-- The position alphabets from Wowhead's TalentCalcClassic URL format.
+local WOWHEAD_ORDER_POINT = "abcdefghjkmnpqrstvwzxyilou468-~!"
+local WOWHEAD_ORDER_FULL = "ABCDEFGHJKMNPQRSTVWZXYILOU579_^."
+
+local LINK_IDS = {
+	DRUID = { "0123456789abcdef", "ghijklmnopsrqtvwyxzu", "ABCDEFGHIJKLMNOP" },
+	HUNTER = { "0123546789abcdef", "ghijklmnopqrstuv", "wxyzABCDEFGHIJKLMN" },
+	MAGE = { "023456789abcdefghi", "klmnopqrjstuvwxyz", "ABCDEFGHIJKLMNOPQR" },
+	PALADIN = { "3O2748baAc96edPfg", "1ijkptsohqnl0wuvm", "xyzBDC5EFGHIQKJLN" },
+	PRIEST = { "0123456789abcdefgh", "ijklmnopqrstuvwxy", "zABCDEFGHIJKLMNOP" },
+	ROGUE = { "0123754c89abRgefd", "hijklmpno6qrvwStusx", "BzALyEDFJKCGOIMNPQ" },
+	SHAMAN = { "0123456789abcdef", "ghijkmnopqrsltuvwx", "yzABCDEFGHIJKLMN" },
+	WARLOCK = { "0123456789abcdefg", "hijklmnopqrstuvwxyz", "ABCDEFGHIJKLMNOP" },
+	WARRIOR = { "0123456789abcdefg", "hijklmnqoQrstwupvx", "yzABCDEFGHIJKLMNOP" },
+}
+
+-- Whether a text is a link of one of the calculators.
+function Talents.IsLink(text)
+	return type(text) == "string" and (text:find("talent%-calc/", 1) or text:find("%-talent%-calculator", 1)) and true or false
+end
+
+-- Reads a link for a class (file name, "PALADIN"): the ranks by place and, as a third result, the Wowhead order code.
+-- Without a result the reason: "class" (another class), "format" (not readable).
+function Talents.ParseLink(text, class)
+	local trees = { {}, {}, {} }
+	local slug, code, suffix = text:match("talent%-calc/(%a+)/([^/%s%?#]+)([^%s%?#]*)")
+	if slug then
+		if slug:upper() ~= class then
+			return nil, "class"
+		end
+		local digits = code:gsub("_.*$", ""):match("^%a*([%d%-]*)$")
+		if not digits or digits == "" then
+			return nil, "format"
+		end
+		local tree = 0
+		for part in (digits .. "-"):gmatch("(%d*)%-") do
+			tree = tree + 1
+			if tree > 3 then
+				return nil, "format"
+			end
+			for place = 1, #part do
+				trees[tree][place] = tonumber(part:sub(place, place))
+			end
+		end
+		return trees, nil, suffix:match("^/([^/]+)")
+	end
+	local points
+	slug, points = text:match("(%a+)%-talent%-calculator#tc%-(%w+)")
+	if not slug then
+		return nil, "format"
+	elseif slug:upper() ~= class then
+		return nil, "class"
+	end
+	local ids = LINK_IDS[class]
+	for index = 1, #points do
+		local found = false
+		for tree = 1, 3 do
+			local place = ids and ids[tree]:find(points:sub(index, index), 1, true)
+			if place then
+				trees[tree][place] = (trees[tree][place] or 0) + 1
+				found = true
+				break
+			end
+		end
+		if not found then
+			return nil, "format"
+		end
+	end
+	return trees
+end
+
+-- Translate each Wowhead step through the same tree positions as the ranks. A full-talent token
+-- spends consecutive points up to the talent's maximum. Incomplete but consistent orders are
+-- useful: PlanOrder fills in any planned ranks that have no step yet.
+local function WowheadOrder(code, trees, ordered)
+	local order, spent = {}, {}
+	local tree
+	for token in code:gmatch(".") do
+		if token == "0" or token == "1" or token == "2" then
+			tree = tonumber(token) + 1
+		else
+			local place = WOWHEAD_ORDER_POINT:find(token, 1, true)
+			local full = not place
+			place = place or WOWHEAD_ORDER_FULL:find(token, 1, true)
+			local entry = tree and place and ordered[tree][place]
+			if not entry then
+				return nil
+			end
+			local id, maxRanks = entry[1], entry[2]
+			local points = full and maxRanks or 1
+			local rank = (spent[id] or 0) + points
+			if rank > (trees[tree][place] or 0) then
+				return nil
+			end
+			spent[id] = rank
+			for _ = 1, points do
+				order[#order + 1] = id
+			end
+		end
+	end
+	return #order > 0 and order or nil
+end
+
+-- The ranks by place onto the talents of the game: ordered[tree] = { { nodeID, maxRanks }, … } row by row from the
+-- left. Returns the template's "nodeID:rank,…" text and point totals by tree, or nil for an incompatible link.
+function Talents.LinkRanks(trees, ordered)
+	local parts, points = {}, { 0, 0, 0 }
+	for tree = 1, 3 do
+		for place, rank in pairs(trees[tree]) do
+			local entry = ordered[tree] and ordered[tree][place]
+			if rank > 0 then
+				if not entry or rank > entry[2] then
+					return nil
+				end
+				parts[#parts + 1] = ("%d:%d"):format(entry[1], rank)
+				points[tree] = points[tree] + rank
+			end
+		end
+	end
+	table.sort(parts)
+	return table.concat(parts, ","), points
+end
+
+-- The talents of the open window by tree (left to right), row and column.
+local function OrderedNodes(nodes, rowOf)
+	local ordered = { {}, {}, {} }
+	for nodeID, node in pairs(nodes) do
+		local list = ordered[node.fpSpec or 0]
+		if list then
+			list[#list + 1] = { nodeID, node.maxRanks, row = rowOf[node.posY] or 0, x = ns.Number(node.posX, 0) }
+		end
+	end
+	for _, list in ipairs(ordered) do
+		table.sort(list, function(a, b)
+			if a.row ~= b.row then
+				return a.row < b.row
+			end
+			return a.x < b.x
+		end)
+	end
+	return ordered
+end
+
+local function ImportLink(frame, configID, text)
+	local trees, reason, orderCode = Talents.ParseLink(text, playerClass)
+	if not trees then
+		ns.Print(reason == "class" and L.TALENTS_LINK_CLASS or L.TALENTS_LINK_FORMAT)
+		return
+	end
+	local nodes, rowOf = TreeState(frame, configID)
+	local ordered = OrderedNodes(nodes, rowOf)
+	local ranks, points = Talents.LinkRanks(trees, ordered)
+	if not ranks or ranks == "" then
+		ns.Print(L.TALENTS_TEMPLATE_BAD:format(L.TALENTS_TEMPLATE_OTHER_TREE))
+		return
+	end
+	local order = orderCode and WowheadOrder(orderCode, trees, ordered)
+	local name = L.TALENTS_LINK_NAME:format(playerClassName or playerClass, unpack(points))
+	if P.ApplyTemplate({ ranks = ranks, order = order }, name) and orderCode and not order then
+		ns.Print(L.TALENTS_LINK_ORDER_BAD)
+	end
+end
+
+-- Blizzard's loadout text into the plan (nothing is learned yet): the ✓ button learns what the
+-- points allow, from the top row down and in a row from left to right; the rest stays in the plan.
+function P.ImportPlan()
+	local frame = TalentsFrame()
+	local configID = frame and frame.GetConfigID and frame:GetConfigID()
+	if not configID then
+		ns.Print(L.TALENTS_ERROR_CLOSED)
+		return
+	end
+	ns.ShowEditWindow("BuildImport", L.TALENTS_IMPORT_CODE, "", L.TALENTS_IMPORT, function(text)
+		text = ((text or ""):gsub("%s+", ""))
+		if text == "" then
+			return
+		end
+		if Talents.IsLink(text) then
+			ImportLink(frame, configID, text)
+			return
+		end
+		local ok, entries, err = pcall(ParseBuild, frame, text)
+		if not ok then
+			ns.Print(L.TALENTS_IMPORT_FAILED, tostring(entries))
+			return
+		elseif not entries then
+			ns.Print(err)
+			return
+		end
+		local imported = {}
+		for _, entry in ipairs(entries) do
+			if entry.ranksPurchased and entry.ranksPurchased > 0 then
+				imported[entry.nodeID] = (imported[entry.nodeID] or 0) + entry.ranksPurchased
+			end
+		end
+		local current, points, count = {}, 0, 0
+		for nodeID, rank in pairs(imported) do
+			local node = C_Traits.GetNodeInfo(configID, nodeID)
+			local maxRanks = node and node.maxRanks or 0
+			if maxRanks > 0 then
+				current[nodeID] = math.min(rank, maxRanks)
+				points, count = points + current[nodeID], count + 1
+			end
+		end
+		if count == 0 then
+			ns.Print(L.TALENTS_IMPORT_EMPTY)
+		else
+			StorePlan(L.TALENTS_IMPORT_NAME, current)
+			QueuePlanUpdate()
+			ns.Print(L.TALENTS_IMPORT_DONE, points, count, FIRST_TALENT_LEVEL - 1 + points)
+		end
+	end, L.TALENTS_IMPORT_HINT)
+end
+
+local function AddPlanRank(nodes, rowOf, names, plan, node)
+	local target = Effective(node, plan) + 1
+	if target > node.maxRanks then
+		return false
+	end
+	if TotalPoints(nodes, plan) >= PLAN_POINTS then
+		return false, L.TALENTS_PLAN_FULL:format(PLAN_POINTS, PLAN_MAX_LEVEL)
+	end
+	local problem = CheckNode(nodes, rowOf, names, plan, node, target)
+	if problem then
+		return false, problem
+	end
+	-- The new point is the last step; what was planned before gets its steps first.
+	local order = PlanOrder(nodes, rowOf, names, plan)
+	order[#order + 1] = node.ID
+	plan[node.ID] = target
+	return true
+end
+
+local PRIMARY_STATS = { "STR", "AGI", "STA", "INT", "SPI" }
+
+local function RecommendationGains(configID, nodes, weights)
+	local stats, gains = {}, {}
+	local german = GetLocale() == "deDE"
+	for index, stat in ipairs(PRIMARY_STATS) do
+		stats[stat] = ns.Number(select(2, UnitStat("player", index)), 0)
+	end
+	for _, node in ipairs(nodes) do
+		local entryID = node.entryIDs and #node.entryIDs == 1 and node.entryIDs[1]
+		local entry = entryID and C_Traits.GetEntryInfo(configID, entryID)
+		local definition = entry and entry.definitionID and C_Traits.GetDefinitionInfo(entry.definitionID)
+		if definition and definition.spellID and C_Spell.IsSpellPassive(definition.spellID) then
+			local previous, scores = nil, {}
+			for rank = 1, node.maxRanks do
+				local description = RankDescription(entryID, rank)
+				if description and (rank == 1 or previous) then
+					scores[rank] = ns.TalentSummary.RankGain(previous, description, weights, stats, german)
+				end
+				previous = description
+			end
+			if next(scores) then
+				gains[node.ID] = scores
+			end
+		end
+	end
+	return gains
+end
+
+-- Keep the role's template ahead of filler. Within each priority, prefer the higher
+-- marginal stat score, then use the ordered nodes to break ties.
+local function FillRecommendation(nodes, rowOf, names, ordered, targets, gains, tree, targetsOnly)
+	local plan, order = {}, {}
+	for id, node in pairs(nodes) do
+		local learned = node.ranksPurchased or 0
+		if learned > 0 then
+			plan[id] = learned
+		end
+	end
+	local points = TotalPoints(nodes, plan)
+	while points < PLAN_POINTS do
+		local best, bestRank, bestPriority, bestGain = nil, nil, -1, 0
+		for _, node in ipairs(ordered) do
+			local id = node.ID
+			local rank = (plan[id] or 0) + 1
+			local inTemplate = rank <= (targets[id] or 0)
+			if rank <= node.maxRanks and (inTemplate or not targetsOnly) then
+				local priority = (inTemplate and 2 or 0) + (GroupOf(node) == tree and 1 or 0)
+				local gain = gains[id] and gains[id][rank] or 0
+				if (priority > bestPriority or (priority == bestPriority and gain > bestGain))
+					and not CheckNode(nodes, rowOf, names, plan, node, rank) then
+					best, bestRank, bestPriority, bestGain = id, rank, priority, gain
+				end
+			end
+		end
+		if not best then
+			break
+		end
+		plan[best] = bestRank
+		order[#order + 1] = best
+		points = points + 1
+	end
+	if points == PLAN_POINTS then
+		return plan, order
+	end
+end
+
+-- Trade measured bonuses in the same row and tree. This preserves the tree split,
+-- the points available to unlock later rows, and talents whose effects need the template.
+local function ImproveRecommendation(nodes, rowOf, names, ordered, plan, gains)
+	local scored = {}
+	for _, node in ipairs(ordered) do
+		if gains[node.ID] then
+			scored[#scored + 1] = node
+		end
+	end
+	local changed = false
+	for _ = 1, PLAN_POINTS do
+		local take, give, improvement = nil, nil, 0
+		for _, to in ipairs(scored) do
+			local toRank = plan[to.ID] or 0
+			local nextGain = gains[to.ID][toRank + 1]
+			if nextGain and nextGain > 0 then
+				for _, from in ipairs(scored) do
+					local fromRank = plan[from.ID] or 0
+					local oldGain = gains[from.ID][fromRank]
+					if from ~= to and oldGain and nextGain - oldGain > improvement and fromRank > (from.ranksPurchased or 0)
+						and GroupOf(from) == GroupOf(to) and rowOf[from.posY] == rowOf[to.posY] then
+						local oldTarget = plan[to.ID]
+						plan[to.ID], plan[from.ID] = toRank + 1, fromRank - 1
+						if not CheckPlan(nodes, rowOf, names, plan) then
+							take, give, improvement = to.ID, from.ID, nextGain - oldGain
+						end
+						plan[to.ID], plan[from.ID] = oldTarget, fromRank
+					end
+				end
+			end
+		end
+		if not take then
+			break
+		end
+		local remaining = plan[give] - 1
+		plan[take], plan[give] = (plan[take] or 0) + 1, remaining > 0 and remaining or nil
+		changed = true
+	end
+	return changed
+end
+
+function P.RecommendPlan()
+	local frame = TalentsFrame()
+	local configID = frame and frame:IsVisible() and frame:GetConfigID()
+	if not (Talents.db.enabled and Talents.db.planner and configID) then
+		return
+	end
+	local weights, treeName, tree, presetIndex = ns.StatWeights()
+	local nodes, rowOf, names = TreeState(frame, configID)
+	local ordered = {}
+	for _, node in pairs(nodes) do
+		ordered[#ordered + 1] = node
+	end
+	table.sort(ordered, function(a, b)
+		local aRow, bRow = rowOf[a.posY] or 0, rowOf[b.posY] or 0
+		if aRow ~= bRow then
+			return aRow > bRow
+		end
+		return a.ID < b.ID
+	end)
+
+	local presets = ns.TalentPresets and ns.TalentPresets[playerClass]
+	local preset = presets and presets[presetIndex or tree]
+	local targets = ns.TalentBuilds.ParseRanks(preset and preset.ranks)
+	local gains = RecommendationGains(configID, ordered, weights)
+	-- Use the audited allocation where it fits the character's learned points.
+	-- A local stat comparison cannot measure the effect on the entire build.
+	local compatible = preset ~= nil
+	for id, node in pairs(nodes) do
+		if (node.ranksPurchased or 0) > (targets[id] or 0) then
+			compatible = false
+			break
+		end
+	end
+	local plan, order
+	if compatible then
+		plan, order = FillRecommendation(nodes, rowOf, names, ordered, targets, gains, tree, true)
+	end
+	if not plan then
+		plan, order = FillRecommendation(nodes, rowOf, names, ordered, targets, gains, tree)
+		if plan then
+			local improved = CopyTable(plan)
+			if ImproveRecommendation(nodes, rowOf, names, ordered, improved, gains) then
+				local revised, revisedOrder = FillRecommendation(nodes, rowOf, names, ordered, improved, gains, tree, true)
+				if revised then
+					plan, order = revised, revisedOrder
+				end
+			end
+		end
+	end
+	if not plan then
+		ns.Print(L.TALENTS_RECOMMEND_INCOMPLETE:format(PLAN_POINTS))
+		return
+	end
+
+	local label = preset and (GetLocale() == "deDE" and preset.de or preset.en) or treeName
+	local name = L.TALENTS_RECOMMEND_NAME:format(PLAN_MAX_LEVEL)
+	if label and not ns.Secret(label) then
+		name = name .. " (" .. label .. ")"
+	end
+	StorePlan(name, plan, order)
+	QueuePlanUpdate()
+	ns.Print(L.TALENTS_TEMPLATE_DONE:format(P.ActiveBuild().name, PLAN_POINTS))
+end
+
+local function OnTalentClick(_, button, mouseButton)
+	if mouseButton ~= "RightButton" or IsControlKeyDown() or not (Talents.db.enabled and Talents.db.planner) then
+		return
+	end
+	local frame = TalentsFrame()
+	local nodeID = button.GetNodeID and button:GetNodeID()
+	local configID = frame and frame:GetConfigID()
+	local node = nodeID and configID and C_Traits.GetNodeInfo(configID, nodeID)
+	if not node or not node.maxRanks or node.maxRanks == 0 then
+		return
+	end
+	node.ID = node.ID or nodeID
+	local plan = CurrentPlan()
+	local planned = plan[nodeID] or 0
+	local nodes, rowOf, names = TreeState(frame, configID)
+	P.blocked = nil
+	local function Refuse(text)
+		-- The reason shows in the talent's tooltip, rebuilt below.
+		P.blocked = { nodeID = nodeID, text = text }
+		RefreshTooltip(button)
+	end
+	local learned = node.ranksPurchased or 0
+	if IsShiftKeyDown() then
+		-- Learned ranks stay: only what is planned on top of them can be taken back.
+		if math.max(planned, learned) <= learned then
+			if learned > 0 then
+				Refuse(L.TALENTS_PLAN_LEARNED)
+			end
+			plan[nodeID] = nil
+			QueuePlanUpdate()
+			return
+		end
+		planned = math.max(planned, learned) - 1
+		local old = plan[nodeID]
+		plan[nodeID] = planned > learned and planned or nil
+		-- Removing must not leave a talent above without its requirement.
+		local problem = CheckPlan(nodes, rowOf, names, plan)
+		plan[nodeID] = old
+		if problem then
+			Refuse(L.TALENTS_PLAN_REMOVE_BLOCKED)
+			return
+		end
+		ns.TalentOrder.RemoveLast(CurrentOrder(), nodeID)
+		plan[nodeID] = planned > learned and planned or nil
+	elseif button.CanRefundRank and button:CanRefundRank() then
+		return -- Blizzard refunds a staged rank with this click
+	else
+		local added, problem = AddPlanRank(nodes, rowOf, names, plan, node)
+		if not added then
+			if problem then
+				Refuse(problem)
+			end
+			return
+		end
+	end
+	QueuePlanUpdate()
+	-- Rebuild the open tooltip with the new planned rank.
+	RefreshTooltip(button)
+end
+
+-- Buys the planned ranks the points allow, in the order of the plan; Blizzard's talent window shows
+-- them as pending until they are confirmed with its button.
+function P.ApplyPlan()
+	local configID = C_ClassTalents.GetActiveConfigID()
+	local frame = TalentsFrame()
+	if InCombatLockdown() or not configID or not C_SpecializationInfo.HasPlayerEarnedATalentPoint()
+		or (frame and frame.IsLocked and frame:IsLocked()) then
+		ns.Print(L.TALENTS_ERROR_FRAME)
+		return
+	end
+	if not (frame and frame.EnumerateAllTalentButtons) then
+		ns.Print(L.TALENTS_ERROR_CLOSED)
+		return
+	end
+	-- Point by point in the order of the plan, as far as the points go.
+	local nodes, rowOf, names = TreeState(frame, configID)
+	for _, nodeID in ipairs(PlanOrder(nodes, rowOf, names, CurrentPlan())) do
+		if not C_Traits.PurchaseRank(configID, nodeID) then
+			break
+		end
+	end
+	ns.Print(L.TALENTS_PLAN_STAGED)
+	QueuePlanUpdate()
+end
+
+function Talents:CurrentPlan()
+	return CurrentPlan()
+end
+
+function Talents:QueuePlanUpdate()
+	QueuePlanUpdate()
+end
+
+function Talents:ApplyPlan()
+	P.ApplyPlan()
+end
+
+function P.ClearPlan()
+	wipe(CurrentPlan())
+	wipe(CurrentOrder())
+	QueuePlanUpdate()
+end
+
+-- Small buttons in the game's own look: the golden arrow of the spell book
+-- ("apply") and the red close cross ("clear"), with a tooltip.
+local function AddButtonTip(button, title, text)
+	button:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+		GameTooltip_AddColoredLine(GameTooltip, title, PLAN_COLOR)
+		GameTooltip_AddNormalLine(GameTooltip, text)
+		GameTooltip:Show()
+	end)
+	button:SetScript("OnLeave", GameTooltip_Hide)
+	hooksecurefunc(button, "SetEnabled", function(self, enabled)
+		self:SetAlpha(enabled and 1 or 0.45)
+	end)
+end
+
+-- Both buttons are the same square button of the game's UI with a symbol on it.
+local function CreatePlanButton(parent, atlas, title, tooltip, onClick)
+	local ok, button = pcall(CreateFrame, "Button", nil, parent, "SquareIconButtonTemplate")
+	if not ok then
+		button = CreateFrame("Button", nil, parent)
+		button:SetNormalTexture([[Interface\Buttons\UI-SquareButton-Up]])
+		button:SetPushedTexture([[Interface\Buttons\UI-SquareButton-Down]])
+		button:SetDisabledTexture([[Interface\Buttons\UI-SquareButton-Disabled]])
+		button:SetHighlightTexture([[Interface\Buttons\UI-Common-MouseHilight]], "ADD")
+		button.Icon = button:CreateTexture(nil, "OVERLAY")
+		button.Icon:SetPoint("CENTER", -1, 0)
+	end
+	button:SetSize(PLAN_BUTTON_SIZE, PLAN_BUTTON_SIZE)
+	button.Icon:SetAtlas(atlas)
+	button.Icon:SetSize(16, 16)
+	button:SetScript("OnClick", onClick)
+	AddButtonTip(button, title, tooltip)
+	hooksecurefunc(button, "SetEnabled", function(self, enabled)
+		self.Icon:SetDesaturated(not enabled)
+	end)
+	return button
+end
+
+-- Mouse-over on the plan bar: the effects of everything planned and learned, added up per kind.
+local function ShowPlanSummary(owner)
+	local frame = TalentsFrame()
+	local configID = frame and frame.GetConfigID and frame:GetConfigID()
+	if not configID then
+		return
+	end
+	local nodes = TreeState(frame, configID)
+	local plan = CurrentPlan()
+	local descriptions, talents, points = {}, 0, 0
+	for _, node in pairs(nodes) do
+		local rank = Effective(node, plan)
+		local entryID = node.activeEntry and node.activeEntry.entryID or (node.entryIDs and node.entryIDs[1])
+		if rank > 0 and entryID then
+			talents, points = talents + 1, points + rank
+			local description = RankDescription(entryID, rank)
+			if description then
+				descriptions[#descriptions + 1] = description
+			end
+		end
+	end
+	local lines, other = ns.TalentSummary.Build(descriptions, GetLocale() == "deDE")
+	GameTooltip:SetOwner(owner, "ANCHOR_BOTTOM")
+	GameTooltip_AddColoredLine(GameTooltip, L.TALENTS_SUMMARY_TITLE:format(talents, points), PLAN_COLOR)
+	GameTooltip_AddBlankLineToTooltip(GameTooltip)
+	for _, line in ipairs(lines) do
+		GameTooltip:AddLine(line.text, 0.55, 1, 0.55)
+	end
+	if #lines == 0 then
+		GameTooltip_AddNormalLine(GameTooltip, L.TALENTS_SUMMARY_NONE)
+	end
+	if other > 0 then
+		GameTooltip_AddBlankLineToTooltip(GameTooltip)
+		GameTooltip:AddLine(L.TALENTS_SUMMARY_OTHER:format(other), 0.62, 0.62, 0.62, true)
+	end
+	GameTooltip:Show()
+end
+
+-- Top centre of the talent window, between the title and the tabs: the name of the active plan (a button
+-- that opens the menu of the plans), two small symbol buttons ("apply" tick, "clear" cross) and the counter,
+-- in the colour of the plan.
+local PLAN_BAR_POINT = { "TOP", nil, "TOP", 0, -62 }
+
+local function CreatePlanBar(frame)
+	local bar = CreateFrame("Frame", nil, frame)
+	bar:SetSize(330, 24)
+	bar:SetFrameLevel(ns.Number(frame:GetFrameLevel(), 0) + 1010)
+	bar:SetFrameStrata("HIGH")
+	bar.Apply = CreatePlanButton(bar, "common-icon-checkmark", L.TALENTS_PLAN_BUTTON_APPLY, L.TALENTS_PLAN_BUTTON_APPLY_DESC, function()
+		P.ApplyPlan()
+	end)
+	bar.Menu = CreateFrame("Button", nil, bar, "UIPanelButtonTemplate")
+	bar.Menu:SetSize(84, 22)
+	bar.Menu:SetPoint("LEFT", bar, "LEFT", 0, 0)
+	bar.Menu:SetScript("OnClick", ShowBuildMenu)
+	AddButtonTip(bar.Menu, L.TALENTS_BUILDS, L.TALENTS_PLAN_MENU_DESC)
+	bar.Apply:SetPoint("LEFT", bar.Menu, "RIGHT", 4, 0)
+	bar.Clear = CreatePlanButton(bar, "common-icon-redx", L.TALENTS_PLAN_BUTTON_CLEAR, L.TALENTS_PLAN_BUTTON_CLEAR_DESC, function()
+		P.ClearPlan()
+	end)
+	bar.Clear:SetPoint("LEFT", bar.Apply, "RIGHT", 4, 0)
+	bar.Counter = bar:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	bar.Counter:SetPoint("LEFT", bar.Clear, "RIGHT", 10, 0)
+	bar.Counter:SetJustifyH("LEFT")
+	bar.Counter:SetTextColor(PLAN_COLOR:GetRGB())
+	bar:EnableMouse(true)
+	bar:SetScript("OnEnter", ShowPlanSummary)
+	bar:SetScript("OnLeave", GameTooltip_Hide)
+	return bar
+end
+
+local function SetupPlanner(frame)
+	-- On the outer window (visible whatever the talent frame is clipped by); it
+	-- follows the talent tab: UpdatePlan shows it only while that is open.
+	local parent = PlayerSpellsFrame or frame
+	P.planBar = CreatePlanBar(parent)
+	P.planBar:SetPoint(PLAN_BAR_POINT[1], parent, PLAN_BAR_POINT[3], PLAN_BAR_POINT[4], PLAN_BAR_POINT[5])
+	P.planBar:Hide()
+	ns:RegisterEditFrame(P.planBar, "TalentPlan", L.TALENTS_PLAN, { PLAN_BAR_POINT[1], parent, PLAN_BAR_POINT[3], PLAN_BAR_POINT[4], PLAN_BAR_POINT[5] })
+	frame:HookScript("OnHide", function()
+		P.planBar:Hide()
+	end)
+	EventRegistry:RegisterCallback("TalentButton.OnClick", OnTalentClick, Talents)
+	frame:HookScript("OnShow", QueuePlanUpdate)
+	if frame.SetTab then
+		hooksecurefunc(frame, "SetTab", QueuePlanUpdate)
+	end
+	for _, event in ipairs({ "TRAIT_CONFIG_UPDATED", "TRAIT_NODE_CHANGED", "TRAIT_TREE_CURRENCY_INFO_UPDATED" }) do
+		Talents:RegisterEvent(event, QueuePlanUpdate)
+	end
+end
+
+-- For the Talents*.lua files loaded after this one.
+P.SetupPlanner = SetupPlanner

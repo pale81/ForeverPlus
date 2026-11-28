@@ -74,7 +74,7 @@ end)()
 ;(function()
 	local talents = ns:GetModule("Talents")
 	local menu = uv(uv(uv(talents.OnLogin, "SetupPlanner"), "CreatePlanBar"), "ShowBuildMenu")
-	local buildList, active = uv(menu, "BuildList"), uv(menu, "ActiveBuild")
+	local buildList, active = ns.TalentsPrivate.BuildList, ns.TalentsPrivate.ActiveBuild
 	local key = uv(buildList, "PlanKey")()
 	local class = key:match("^[^:]+")
 	local list, original = buildList(), active()
@@ -310,7 +310,7 @@ end)()
 	local talents = ns:GetModule("Talents")
 	local onClick = uv(uv(talents.OnLogin, "SetupPlanner"), "OnTalentClick")
 	local menu = uv(uv(uv(talents.OnLogin, "SetupPlanner"), "CreatePlanBar"), "ShowBuildMenu")
-	local BuildList, ActiveBuild = uv(menu, "BuildList"), uv(menu, "ActiveBuild")
+	local BuildList, ActiveBuild = ns.TalentsPrivate.BuildList, ns.TalentsPrivate.ActiveBuild
 	local key = uv(BuildList, "PlanKey")()
 	local savedDB, savedSeq, savedActive = talents.db.builds[key], talents.db.buildSeq, talents.cdb.activeBuild[key]
 	local savedPrint, savedEdit, savedMenu, savedLocale = ns.Print, ns.ShowEditWindow, MenuUtil.CreateContextMenu, GetLocale
@@ -350,7 +350,7 @@ end)()
 	entries[ns.L.TALENTS_PLAN_RENAME]()
 	assert(ActiveBuild().name == "Heiler", "no name: the plan keeps its own")
 	-- a plan from outside takes the empty active plan, otherwise it becomes a plan of its own
-	local StorePlan = uv(uv(menu, "ImportPlan"), "StorePlan")
+	local StorePlan = uv(ns.TalentsPrivate.ImportPlan, "StorePlan")
 	StorePlan("Link", { [7] = 1 })
 	assert(#BuildList() == 3 and ActiveBuild().name == "Link" and talents:CurrentPlan()[7] == 1, "the empty plan is used")
 	StorePlan("Link", { [8] = 1 })

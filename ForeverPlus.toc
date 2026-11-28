@@ -21,17 +21,17 @@ Data\DatabaseLoader.lua
 Core\Settings.xml
 Core\Settings.lua
 Core\Widgets.lua
-Core\WidgetsArtPlayers.lua
+Core\WidgetsBubble.lua
 Core\QuestieDB.lua
 Core\Mover.lua
-Core\MoverSeveralWindows.lua
+Core\MoverWindows.lua
 
 Modules\Chat.lua
 Modules\ChatMessageFilters.lua
 Modules\ChatPersistentAccount.lua
 Modules\Loot.lua
 Modules\Tooltip.lua
-Modules\TooltipPlayersIn.lua
+Modules\TooltipPlayers.lua
 Modules\TooltipTrainer.lua
 Modules\QuestieInfo.lua
 Data\EmitterSounds.lua
@@ -88,12 +88,12 @@ Modules\AuctionQuickBuy.lua
 Modules\AuctionCashRegister.lua
 Modules\AuctionRecipes.lua
 Modules\Helpers.lua
-Modules\HelpersOnlyShort.lua
+Modules\HelpersAngler.lua
 Modules\QoL.lua
 Modules\Info.lua
 Modules\Quests.lua
-Modules\QuestsQuestTracker.lua
-Modules\QuestsTabsOn.lua
+Modules\QuestsTracker.lua
+Modules\QuestsTabs.lua
 Modules\QuestPreview.lua
 Modules\DataCapture.lua
 Modules\Transports.lua
@@ -118,7 +118,7 @@ Modules\Flight.lua
 Modules\Waypoint.lua
 Modules\WaypointBlizzardQuest.lua
 Modules\GuidingWind.lua
-Modules\GuidingWindExportedPure.lua
+Modules\GuidingWindGust.lua
 Modules\Moments.lua
 Modules\Chronicle.lua
 Modules\Landing.lua
@@ -160,7 +160,7 @@ Modules\TalentOrder.lua
 Modules\TalentBuilds.lua
 Modules\Talents.lua
 Modules\TalentsPlanner.lua
-Modules\TalentsLinksTalent.lua
+Modules\TalentsLinks.lua
 Modules\TalentsTrainerSpells.lua
 Modules\ProfessionPlan.lua
 Modules\ProfessionPlanPreview.lua
@@ -172,8 +172,8 @@ Modules\VisualsPaladinSelf.lua
 Modules\VisualsActiveTotem.lua
 Modules\VisualsPlayerPortrait.lua
 Modules\PortraitModes.lua
-Modules\PortraitModesWoWStyle.lua
-Modules\PortraitModesPortraitWheel.lua
+Modules\PortraitModesWindow.lua
+Modules\PortraitModesWheel.lua
 Modules\Camera.lua
 Modules\XPBar.lua
 Modules\MeterReset.lua

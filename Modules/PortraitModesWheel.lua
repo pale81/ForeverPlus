@@ -1,4 +1,4 @@
--- Shift-wheel mode switcher on the player portrait with left-click toggle: Portrait wheel & clickable mode emblem on PlayerFrame
+-- PortraitModes: portrait wheel and clickable mode emblem on PlayerFrame.
 local _, ns = ...
 local L = ns.L
 local P = ns.PortraitModesPrivate

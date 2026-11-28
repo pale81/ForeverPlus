@@ -192,7 +192,7 @@ The Retribution Paladin template uses 12/8/31. Divine Strength and Improved Seal
 
 MythicSim measures Intellect ahead of Agility and Strength on its 12/8/31 reference build. WoWSims assigns Strength the highest primary-stat weight in its Unsealed Wrath preset and Intellect the highest in its Holy Shock preset. Blizzard documents the move of Divine Intellect to Protection and the scaling of Champion of the Light with Intellect. [MythicSim stat weights](https://www.mythicsim.com/wow-forever/stat-priority/retribution-paladin), [WoWSims presets](https://github.com/wowsims/forever/blob/master/ui/specs/paladin/retribution/presets.ts), [November 3 beta notes](https://eu.forums.blizzard.com/en/wow/t/wow-forever-beta-development-notes-%E2%80%93-updated-3-november/631316)
 
-## Talent calculator links (Modules/TalentsLinksTalent.lua, `LINK_IDS`)
+## Talent calculator links (Modules/TalentsLinks.lua, `LINK_IDS`)
 
 The planner reads links of the Forever talent calculators of wowhead.com and icy-veins.com. No data of either site is shipped except what is needed to read their addresses: for Icy Veins the character that stands for each talent in its link (per class and tree, in the order of the tree; read from the calculator on 11 November 2026, the site's data version 70888-0650090c). Names, texts, icons and tooltips of the sites are not used; the talents themselves come from the game.
 

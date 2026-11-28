@@ -1,4 +1,4 @@
--- Shift-wheel mode switcher on the player portrait with left-click toggle: WoW-style PortraitFrameTemplate window with PanelTopTabButtonTemplate tabs
+-- PortraitModes: WoW-style PortraitFrameTemplate window with PanelTopTabButtonTemplate tabs.
 local _, ns = ...
 local L = ns.L
 local P = ns.PortraitModesPrivate

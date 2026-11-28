@@ -652,7 +652,7 @@ end)()
 	for line = math.max(1, #ns.db.bubbleTrace - 15), #ns.db.bubbleTrace do
 		assert(not ns.db.bubbleTrace[line]:find(ns.L.DIALOG_TRACE_DRAW_ERROR:format(""), 1, true), ns.db.bubbleTrace[line])
 	end
-	local bubble = uv(dialog.Rerender, "bubble")
+	local bubble = ns.DialogPrivate.bubble
 	local drawn = bubble.pools.row
 	assert(drawn[2].Selected:IsShown() and not drawn[3].Selected:IsShown() and not drawn[1].Selected:IsShown(),
 		"the first ware is lit, not the heading")
@@ -767,8 +767,8 @@ end)()
 	local bought = {}
 	BuyMerchantItem = function(index, quantity) bought[#bought + 1] = index .. "x" .. quantity end
 	GetMerchantItemMaxStack = function() return 20 end
-	local bubble = uv(dialog.Rerender, "bubble")
-	local current = uv(dialog.Rerender, "current")
+	local bubble = ns.DialogPrivate.bubble
+	local current = ns.DialogPrivate.current
 	if bubble and bubble.scripts and bubble.scripts.OnKeyDown and current then
 		local saved = current.view
 		current.view = view
@@ -821,14 +821,14 @@ end)()
 ;(function()
 	-- Drawing the bubble fails halfway: no empty bubble stays, Blizzard's window takes the step.
 	local dialog = ns:GetModule("Dialog")
-	local render = uv(dialog.Rerender, "Render")
+	local render = ns.DialogPrivate.Render
 	local body = uv(render, "RenderView")
 	local printed = ns.Print
 	ns.Print = function() end
 	setuv(render, "RenderView", function() error("kaputt") end)
-	setuv(dialog.Rerender, "current", { view = { kind = "GOSSIP_SHOW" } })
+	ns.DialogPrivate.current = { view = { kind = "GOSSIP_SHOW" } }
 	render({ kind = "GOSSIP_SHOW" })
-	assert(uv(dialog.Rerender, "current") == nil, "after a drawing error the bubble lets go of the step")
+	assert(ns.DialogPrivate.current == nil, "after a drawing error the bubble lets go of the step")
 	setuv(render, "RenderView", body)
 	ns.Print = printed
 	dialog.reported = nil
@@ -845,9 +845,9 @@ end)()
 	UnitIsUnit = function() return false end
 	C_NamePlate = { GetNamePlates = function() return { plate } end,
 		GetNamePlateForUnit = function(token) return token == "nameplate3" and plate or nil end }
-	setuv(find, "npcGuid", "Creature-NPC")
+	ns.DialogPrivate.npcGuid = "Creature-NPC"
 	assert(find() == plate, "plate found by its unit token")
-	setuv(find, "npcGuid", nil)
+	ns.DialogPrivate.npcGuid = nil
 	UnitExists, UnitGUID, C_NamePlate, UnitIsUnit = saved[1], saved[2], saved[3], saved[4]
 	print("dialog plate by token OK")
 end)()
@@ -858,8 +858,8 @@ end)()
 	local clamped
 	local bubble = { ClearAllPoints = function() end, SetPoint = function() end, IsShown = function() return false end,
 		SetClampedToScreen = function(_, on) clamped = on end }
-	local savedBubble = uv(place, "bubble")
-	setuv(place, "bubble", bubble)
+	local savedBubble = ns.DialogPrivate.bubble
+	ns.DialogPrivate.bubble = bubble
 	local savedScreen, savedHidePlate = dialog.db.onScreen, dialog.db.hidePlate
 	dialog.db.onScreen, dialog.db.hidePlate = true, false
 	local plate = CreateFrame("Frame")
@@ -870,6 +870,6 @@ end)()
 	assert(clamped == false, "free without it")
 	dialog.db.onScreen, dialog.db.hidePlate = savedScreen, savedHidePlate
 	dialog.anchorPlate = nil
-	setuv(place, "bubble", savedBubble)
+	ns.DialogPrivate.bubble = savedBubble
 	print("dialog clamp OK")
 end)()

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draws the speech bubble of the conversation (Modules/Dialog.lua) as TGA files in Media/Bubble, at twice the
+"""Draws the speech bubble of the conversation (Modules/DialogBubble.lua) as TGA files in Media/Bubble, at twice the
 size they show: bubble.tga (128 x 128, a rounded shape for a nine-slice: corners 48 px = 24 points) and
 tail.tga (64 x 64, a curved tail pointing down left). Dark fill, bronze rim, soft shadow; no foreign art.
 

@@ -109,6 +109,13 @@ Modules\SpeechBubbles.lua
 Modules\DialogPortrait.lua
 Modules\DialogCinematic.lua
 Modules\Dialog.lua
+Modules\DialogBubble.lua
+Modules\DialogRows.lua
+Modules\DialogBlocks.lua
+Modules\DialogPlacement.lua
+Modules\DialogViews.lua
+Modules\DialogMerchant.lua
+Modules\DialogEvents.lua
 Modules\Readable.lua
 Modules\RepFlash.lua
 Modules\CombatText.lua

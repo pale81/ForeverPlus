@@ -118,15 +118,15 @@ end)()
 ;(function()
 	-- A choice on a step reached with "back" that gets no answer: the step comes again soon and says why.
 	local dialog = ns:GetModule("Dialog")
-	local savedCurrent, savedBubble = uv(dialog.Pending, "current"), uv(dialog.Pending, "bubble")
+	local savedCurrent, savedBubble = ns.DialogPrivate.current, ns.DialogPrivate.bubble
 	local savedAfter, savedGossip, savedRerender = ns.After, GossipFrame, dialog.Rerender
 	local waited, fire, redrawn
 	ns.After = function(_, delay, fn) waited, fire = delay, fn end
 	dialog.Rerender = function() redrawn = true end
 	GossipFrame = { IsShown = function() return true end }
 	local view = { kind = "GOSSIP_SHOW", stale = true, blocks = {} }
-	setuv(dialog.Pending, "current", { view = view })
-	setuv(dialog.Pending, "bubble", { pools = {}, IsShown = function() return true end })
+	ns.DialogPrivate.current = { view = view }
+	ns.DialogPrivate.bubble = { pools = {}, IsShown = function() return true end }
 	dialog.Pending()
 	assert(waited and waited < 1, "a step from before comes back soon")
 	fire()
@@ -135,14 +135,14 @@ end)()
 	fire()
 	assert(#view.blocks == 1, "said once")
 	local live = { kind = "GOSSIP_SHOW", blocks = {} }
-	setuv(dialog.Pending, "current", { view = live })
+	ns.DialogPrivate.current = { view = live }
 	dialog.Pending()
 	assert(waited > 1, "the step the game is at waits as before")
 	fire()
 	assert(#live.blocks == 0, "and gets no note")
 	ns.After, GossipFrame, dialog.Rerender = savedAfter, savedGossip, savedRerender
-	setuv(dialog.Pending, "current", savedCurrent)
-	setuv(dialog.Pending, "bubble", savedBubble)
+	ns.DialogPrivate.current = savedCurrent
+	ns.DialogPrivate.bubble = savedBubble
 	print("dialog choice without answer OK")
 end)()
 ;(function()

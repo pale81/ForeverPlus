@@ -3,7 +3,7 @@
 	local dialog = ns:GetModule("Dialog")
 	local show, hide = uv(dialog.GoBack, "Show"), uv(dialog.Apply, "Hide")
 	hide()
-	local bubble = uv(show, "bubble")
+	local bubble = ns.DialogPrivate.bubble
 	local anchored
 	local savedPoint, savedClear = bubble.SetPoint, bubble.ClearAllPoints
 	bubble.SetPoint = function(_, _, to) anchored = to end
@@ -81,7 +81,7 @@ end)()
 	local dialog = ns:GetModule("Dialog")
 	local hide = uv(dialog.Apply, "Hide")
 	hide()
-	local bubble = uv(uv(dialog.GoBack, "Show"), "bubble")
+	local bubble = ns.DialogPrivate.bubble
 	local saved = { C_NamePlate, UnitExists, UnitGUID, GetTime, C_Timer.After, GetQuestID,
 		dialog.db.enabled, dialog.db.fallback, dialog.db.cinematic, dialog.db.style }
 	local savedPoint, anchored = bubble.SetPoint
@@ -138,11 +138,11 @@ end)()
 	UnitIsUnit = function() return false end
 	C_NamePlate = { GetNamePlates = function() return { stale, right } end,
 		GetNamePlateForUnit = function(token) return token == "nameplate2" and right or token == "nameplate1" and stale or nil end }
-	setuv(find, "npcGuid", "Creature-NPC")
+	ns.DialogPrivate.npcGuid = "Creature-NPC"
 	assert(find() == right, "the plate the game names for the NPC")
 	UnitGUID = function() return "Creature-Other" end
 	assert(find() == nil, "no plate of another unit")
-	setuv(find, "npcGuid", nil)
+	ns.DialogPrivate.npcGuid = nil
 	UnitExists, UnitGUID, C_NamePlate, UnitIsUnit = saved[1], saved[2], saved[3], saved[4]
 	print("dialog plate of the npc OK")
 end)()

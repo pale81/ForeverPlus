@@ -43,7 +43,7 @@
 	bubble.selectedRow = 2
 	dialog.Rerender()
 	assert(not rows[1].Glow[1]:IsShown() and rows[2].Glow[1]:IsShown(), "selection moves the glow")
-	local active = uv(dialog.Rerender, "current").view.blocks[2].rows[2]
+	local active = ns.DialogPrivate.current.view.blocks[2].rows[2]
 	active.counter = 2
 	dialog.Rerender()
 	local quantity = rows[2].Qty
@@ -77,7 +77,7 @@
 	assert(choice.Chosen:IsShown() and bubble.Scroll:GetVerticalScroll() == offset, "late item data preserves position")
 	dialog:OnConversation("QUEST_COMPLETE")
 	assert(choice.Chosen:IsShown() and bubble.Scroll:GetVerticalScroll() == offset, "reopening the same reward page keeps the choice")
-	uv(dialog.Rerender, "current").view.buttons[1].action()
+	ns.DialogPrivate.current.view.buttons[1].action()
 	assert(claimed == 2, "completing the refreshed quest hands in with the selected reward")
 	GetQuestID = function() return 78 end
 	dialog:OnConversation("QUEST_COMPLETE")

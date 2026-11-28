@@ -128,6 +128,8 @@ Modules\TalentOrder.lua
 Modules\TalentBuilds.lua
 Modules\Talents.lua
 Modules\ProfessionPlan.lua
+Modules\BuffAdvisor.lua
+Modules\BuffGlow.lua
 Modules\Visuals.lua
 Modules\PortraitModes.lua
 Modules\Camera.lua

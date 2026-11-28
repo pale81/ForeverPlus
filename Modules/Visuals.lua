@@ -19,6 +19,7 @@ local Visuals = ns:NewModule("Visuals", {
 		colorActiveBuff = true,
 		paladinRecommendations = true,
 		paladinSealRecommendation = true,
+		shamanRecommendations = true,
 		combatBuffRecommendation = false,
 		castsLeft = false,
 		totemTimers = true,
@@ -1084,41 +1085,11 @@ end
 local recommendationGlows = setmetatable({}, { __mode = "k" })
 
 local function HideRecommendationGlow(glow)
-	if glow and glow:IsShown() then
-		glow.pulse:Stop()
-		glow:Hide()
-	end
+	ns.HideRecommendationGlow(glow)
 end
 
 local function ShowRecommendationGlow(button)
-	local glow = recommendationGlows[button]
-	if glow and glow:IsShown() then
-		return
-	end
-	if not glow then
-		local icon = button.icon or button
-		glow = CreateFrame("Frame", nil, button)
-		glow:SetAllPoints(icon)
-		glow:SetFrameLevel(button:GetFrameLevel() + 3)
-		local texture = glow:CreateTexture(nil, "OVERLAY")
-		texture:SetTexture([[Interface\Buttons\UI-ActionButton-Border]])
-		texture:SetBlendMode("ADD")
-		texture:SetVertexColor(0.2, 0.65, 1)
-		texture:SetPoint("CENTER")
-		local width, height = button:GetSize()
-		texture:SetSize(width * 1.8, height * 1.8)
-		glow.border = ns.CreatePixelBorder(glow, glow, 2)
-		glow.pulse = texture:CreateAnimationGroup()
-		glow.pulse:SetLooping("BOUNCE")
-		local fade = glow.pulse:CreateAnimation("Alpha")
-		fade:SetFromAlpha(1)
-		fade:SetToAlpha(0.55)
-		fade:SetDuration(0.85)
-		recommendationGlows[button] = glow
-	end
-	glow.border:ShowColor(0.2, 0.65, 1)
-	glow:Show()
-	glow.pulse:Play()
+	ns.ShowRecommendationGlow(recommendationGlows, button)
 end
 
 local paladinWatch, paladinUpdatePending
@@ -1126,6 +1097,7 @@ local paladinEnabled
 local paladinBlessing, paladinAura, paladinSeal
 local paladinBlessingNames, paladinAuraNames, paladinSealNames
 local showPaladinBlessing, showPaladinAura, showPaladinSeal
+local paladinButtons = {}
 local refreshPaladinSpells
 local sealExpiration, sealAuraID, sealTimer -- nil = unknown, false = active with unknown expiry, 0 = absent
 local UpdatePaladinHighlights
@@ -1165,13 +1137,21 @@ local function SealMissingInCombat()
 	return false
 end
 
+local function DynamicPaladinChoice(groupID, fallback)
+	local best = ns.BuffAdvisor and ns.BuffAdvisor.Best(groupID, nil, nil, true)
+	return best and best.families or FirstKnownFamily(fallback)
+end
+
 function UpdatePaladinHighlights(force)
 	if paladinEnabled and refreshPaladinSpells then
+		if ns.BuffAdvisor then
+			ns.BuffAdvisor.Invalidate()
+		end
 		local _, _, tree = ns.TalentTreeOf()
 		local profile = PALADIN_RECOMMENDATIONS[tree] or PALADIN_RECOMMENDATIONS[3]
-		paladinBlessing = FirstKnownFamily(profile.blessings)
-		paladinAura = FirstKnownFamily(profile.auras)
-		paladinSeal = FirstKnownFamily(profile.seals)
+		paladinBlessing = DynamicPaladinChoice("blessings", profile.blessings)
+		paladinAura = DynamicPaladinChoice("auras", profile.auras)
+		paladinSeal = DynamicPaladinChoice("seals", profile.seals)
 		paladinBlessingNames = BuffFamilyNames(PALADIN_BLESSINGS)
 		paladinAuraNames = BuffFamilyNames(PALADIN_AURAS)
 		refreshPaladinSpells = false
@@ -1185,9 +1165,10 @@ function UpdatePaladinHighlights(force)
 		return
 	end
 	showPaladinBlessing, showPaladinAura, showPaladinSeal = blessing, aura, seal
-	for _, glow in pairs(recommendationGlows) do
-		HideRecommendationGlow(glow)
+	for button in pairs(paladinButtons) do
+		HideRecommendationGlow(recommendationGlows[button])
 	end
+	wipe(paladinButtons)
 	if not (blessing or aura or seal) then
 		return
 	end
@@ -1196,15 +1177,17 @@ function UpdatePaladinHighlights(force)
 		local spellID = slot and ActionSpell(slot)
 		local name = spellID and C_Spell.GetSpellName(spellID)
 		if name and ((blessing and paladinBlessing[name]) or (aura and paladinAura[name]) or (seal and paladinSeal[name])) then
+			paladinButtons[button] = true
 			ShowRecommendationGlow(button)
 		end
 	end
 	if aura and StanceBar and StanceBar.actionButtons then
-		for index = 1, GetNumShapeshiftForms() do
+		for index = 1, ns.Number(GetNumShapeshiftForms(), 0) do
 			local button = StanceBar.actionButtons[index]
 			local spellID = ns.Number(select(4, GetShapeshiftFormInfo(index)))
 			local name = spellID and C_Spell.GetSpellName(spellID)
 			if button and name and paladinAura[name] then
+				paladinButtons[button] = true
 				ShowRecommendationGlow(button)
 			end
 		end
@@ -1218,7 +1201,9 @@ local PALADIN_BUTTON_EVENTS = {
 local PALADIN_SPELL_EVENTS = {
 	PLAYER_ENTERING_WORLD = true, SPELLS_CHANGED = true, ACTIVE_TALENT_GROUP_CHANGED = true,
 	PLAYER_SPECIALIZATION_CHANGED = true, TRAIT_CONFIG_UPDATED = true, TRAIT_TREE_CURRENCY_INFO_UPDATED = true,
+	PLAYER_EQUIPMENT_CHANGED = true, SPELL_POWER_CHANGED = true, UNIT_STATS = true, UNIT_ATTACK_POWER = true,
 }
+local PALADIN_UNIT_EVENTS = { "UNIT_STATS", "UNIT_ATTACK_POWER" }
 
 local function UpdatePaladinWatch()
 	if select(2, UnitClass("player")) ~= "PALADIN" then
@@ -1263,8 +1248,13 @@ local function UpdatePaladinWatch()
 			end
 		end
 		for event in pairs(PALADIN_SPELL_EVENTS) do
-			if C_EventUtils.IsEventValid(event) then
+			if event ~= "UNIT_STATS" and event ~= "UNIT_ATTACK_POWER" and C_EventUtils.IsEventValid(event) then
 				paladinWatch:RegisterEvent(event)
+			end
+		end
+		for _, event in ipairs(PALADIN_UNIT_EVENTS) do
+			if C_EventUtils.IsEventValid(event) then
+				paladinWatch:RegisterUnitEvent(event, "player")
 			end
 		end
 		if paladinSealNames then
@@ -1356,12 +1346,17 @@ local function UpdateCombatBuffHighlights()
 	if refreshCombatChoice then
 		local families = COMBAT_BUFF_FAMILIES[combatBuffClass]
 		local _, _, tree = ns.TalentTreeOf()
-		local order = combatBuffClass == "SHAMAN" and tree == 3 and { WATER_SHIELD, LIGHTNING_SHIELD } or families
-		-- The Restoration talent grants a separate spell for casting Water Shield.
-		if order ~= families and C_SpellBook.IsSpellKnown(409941) then
-			combatBuffChoice = BuffFamilyNames({ WATER_SHIELD })
+		local dynamic = combatBuffClass == "SHAMAN" and ns.BuffAdvisor and ns.BuffAdvisor.Best("shields", nil, nil, true)
+		if dynamic and dynamic.families then
+			combatBuffChoice = dynamic.families
 		else
-			combatBuffChoice = FirstKnownFamily(order)
+			local order = combatBuffClass == "SHAMAN" and tree == 3 and { WATER_SHIELD, LIGHTNING_SHIELD } or families
+			-- The Restoration talent grants a separate spell for casting Water Shield.
+			if order ~= families and C_SpellBook.IsSpellKnown(409941) then
+				combatBuffChoice = BuffFamilyNames({ WATER_SHIELD })
+			else
+				combatBuffChoice = FirstKnownFamily(order)
+			end
 		end
 		combatBuffNames = BuffFamilyNames(families)
 		refreshCombatChoice = false
@@ -1466,8 +1461,13 @@ local function UpdateCombatBuffWatch()
 			end
 		end
 		for event in pairs(PALADIN_SPELL_EVENTS) do
-			if C_EventUtils.IsEventValid(event) then
+			if event ~= "UNIT_STATS" and event ~= "UNIT_ATTACK_POWER" and C_EventUtils.IsEventValid(event) then
 				combatBuffWatch:RegisterEvent(event)
+			end
+		end
+		for _, event in ipairs(PALADIN_UNIT_EVENTS) do
+			if C_EventUtils.IsEventValid(event) then
+				combatBuffWatch:RegisterUnitEvent(event, "player")
 			end
 		end
 		local usableEvent = C_EventUtils.IsEventValid("ACTION_USABLE_CHANGED") and "ACTION_USABLE_CHANGED" or "ACTIONBAR_UPDATE_USABLE"
@@ -1719,8 +1719,10 @@ local function ScanActiveAuras()
 				sealID = ns.Number(id)
 			end
 		end
-		if knownName and id and not ns.Secret(id) then
-			ids[id] = name
+		if knownName then
+			if id and not ns.Secret(id) then
+				ids[id] = name
+			end
 		else
 			complete = false
 		end
@@ -2341,6 +2343,15 @@ function Visuals:OnLogin()
 	end
 	UpdatePaladinWatch()
 	UpdateCombatBuffWatch()
+	if ns.BuffAdvisor then
+		ns.BuffAdvisor.onSettingsChanged = function()
+			refreshPaladinSpells = true
+			UpdatePaladinHighlights(true)
+			refreshCombatChoice = true
+			UpdateCombatBuffHighlights()
+		end
+		ns.BuffAdvisor.UpdateShamanWatch()
+	end
 	UpdateAuraWatch()
 	RecolorAll()
 	UpdateCastWatch()
@@ -2403,6 +2414,10 @@ function Visuals:OnOptionChanged(key)
 	elseif key == "paladinRecommendations" or key == "paladinSealRecommendation" then
 		UpdatePaladinWatch()
 		UpdateAuraWatch()
+	elseif key == "shamanRecommendations" then
+		if ns.BuffAdvisor then
+			ns.BuffAdvisor.UpdateShamanWatch()
+		end
 	elseif key == "combatBuffRecommendation" then
 		UpdateCombatBuffWatch()
 	elseif key == "unitBars" then
@@ -2451,6 +2466,8 @@ Visuals.options = {
 		desc = L.VISUALS_PALADIN_RECOMMENDATIONS_DESC, new = true },
 	{ key = "paladinSealRecommendation", type = "toggle", name = L.VISUALS_PALADIN_SEAL_RECOMMENDATION,
 		desc = L.VISUALS_PALADIN_SEAL_RECOMMENDATION_DESC, new = true },
+	{ key = "shamanRecommendations", type = "toggle", name = L.VISUALS_SHAMAN_RECOMMENDATIONS,
+		desc = L.VISUALS_SHAMAN_RECOMMENDATIONS_DESC, new = true },
 	{ key = "combatBuffRecommendation", type = "toggle", name = L.VISUALS_COMBAT_BUFF_RECOMMENDATION,
 		desc = L.VISUALS_COMBAT_BUFF_RECOMMENDATION_DESC, new = true },
 	{ key = "buffExceptions", type = "button", name = L.VISUALS_ACTIVE_BUFF_EXCEPTIONS, text = L.VISUALS_ACTIVE_BUFF_EXCEPTIONS_BUTTON, desc = L.VISUALS_ACTIVE_BUFF_EXCEPTIONS_DESC, func = function(button)

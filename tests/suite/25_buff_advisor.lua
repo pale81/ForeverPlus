@@ -1,0 +1,308 @@
+-- BuffAdvisor, gear-sensitive Paladin/Shaman rankings, glow geometry and recommendations.
+local function RunBuffAdvisorTests()
+	local advisor = ns.BuffAdvisor
+	local visuals = ns:GetModule("Visuals")
+	local sim = ns:GetModule("DPSSim")
+	assert(advisor, "BuffAdvisor module loaded")
+
+	local old = {}
+	local function MockGlobals(fields)
+		for key, value in pairs(fields) do
+			if old[key] == nil then old[key] = { rawget(_G, key) } end
+			_G[key] = value
+		end
+	end
+	local function RestoreGlobals()
+		for key, value in pairs(old) do _G[key] = value[1] end
+		wipe(old)
+	end
+
+	-- 1. Paladin: Blessings (Might vs. Kings scaling & active Kings de-biasing),
+	-- Seals (slow 2H -> Command, fast 1H + SP -> Righteousness, Prot+Shield -> Fury),
+	-- Auras (Solo Ret -> Retribution Aura, Group DD -> Devotion / 0 hit DPS).
+	local class, tree = "PALADIN", 3
+	local stats = { 50, 30, 45, 35, 30 } -- STR, AGI, STA, INT, SPI
+	local speed, low, high, equipLoc, hasShield = 3.6, 380, 440, "INVTYPE_2HWEAPON", false
+	local holySP, fireSP, frostSP, natureSP = 40, 0, 0, 0
+	local crit, spellCrit, haste, maxMana = 18, 12, 0, 3200
+	local activeAuras, mainEnchant, inCombat, inGroup = {}, nil, false, false
+	local known = {
+		[25291] = true, [20217] = true, [25290] = true, -- BoM R7, BoK, BoW R6
+		[10301] = true, [10293] = true, [19746] = true, -- Ret R5, Devo R7, Conc
+		[20920] = true, [20293] = true, [1311656] = true, [20357] = true, [20349] = true,
+	}
+	local spellNames = {
+		[25291] = "Blessing of Might", [19740] = "Blessing of Might", [25782] = "Greater Blessing of Might",
+		[20217] = "Blessing of Kings", [25898] = "Greater Blessing of Kings",
+		[25290] = "Blessing of Wisdom", [19742] = "Blessing of Wisdom", [25894] = "Greater Blessing of Wisdom",
+		[10301] = "Retribution Aura", [7294] = "Retribution Aura",
+		[10293] = "Devotion Aura", [465] = "Devotion Aura",
+		[19746] = "Concentration Aura",
+		[20920] = "Seal of Command", [20375] = "Seal of Command",
+		[20293] = "Seal of Righteousness", [20154] = "Seal of Righteousness", [21084] = "Seal of Righteousness",
+		[1311656] = "Seal of Fury", [1311649] = "Seal of Fury",
+		[20357] = "Seal of Wisdom", [20166] = "Seal of Wisdom",
+		[20349] = "Seal of Light", [20165] = "Seal of Light",
+		[16316] = "Rockbiter Weapon", [8017] = "Rockbiter Weapon",
+		[16342] = "Flametongue Weapon", [8024] = "Flametongue Weapon",
+		[16356] = "Frostbrand Weapon", [8033] = "Frostbrand Weapon",
+		[16362] = "Windfury Weapon", [8232] = "Windfury Weapon",
+		[10432] = "Lightning Shield", [324] = "Lightning Shield",
+		[408510] = "Water Shield",
+		[25361] = "Strength of Earth Totem", [10408] = "Stoneskin Totem",
+		[25359] = "Grace of Air Totem", [10614] = "Windfury Totem",
+		[10497] = "Mana Spring Totem", [10463] = "Healing Stream Totem",
+	}
+	local spellDescs = {
+		[16316] = "Increases melee attack power by 654.",
+		[16342] = "Each hit causes 40 to 134 additional Fire damage.",
+		[16356] = "A chance of causing 206 additional Frost damage.",
+		[16362] = "A 20% chance of granting you 2 extra attacks with 333 extra melee attack power.",
+	}
+	local oldStatWeights = ns.StatWeights
+	local weightsByClass = {
+		PALADIN = {
+			{ HEAL = 1, SP = 0.85, INT = 0.85, SPI = 0.55, MP5 = 0.5, STA = 0.3, ARMOR = 0.005 },
+			{ STA = 1.5, STR = 0.8, AP = 0.35, AGI = 0.8, INT = 0.5, SP = 0.8, ARMOR = 0.1 },
+			{ STR = 2, AGI = 2.5, INT = 2.9, SP = 3.8, HOLY = 3.8, AP = 0.8, STA = 0.3, ARMOR = 0.01 },
+		},
+		SHAMAN = {
+			{ SP = 1, NATURE = 0.9, INT = 0.35, MP5 = 0.35, AP = 0 },
+			{ STR = 2.2, AGI = 1.4, INT = 1.15, AP = 1, SP = 0.65, MP5 = 0.1 },
+			{ HEAL = 1, SP = 0.85, INT = 0.62, MP5 = 0.45, AP = 0 },
+		},
+	}
+	ns.StatWeights = function() return weightsByClass[class][tree], "Spec " .. tree, tree end
+	local fakeSlots = { MainHand = 0, OffHand = 1, Ranged = 2 }
+	local oldWeaponSlot = rawget(Enum, "WeaponSlot")
+	Enum.WeaponSlot = fakeSlots
+	MockGlobals({
+		UnitClass = function() return class, class end,
+		UnitLevel = function() return 60 end,
+		UnitStat = function(_, index) return stats[index], stats[index], 0, 0 end,
+		UnitAttackPower = function() return 600, 0, 0 end,
+		UnitDamage = function() return low, high, 0, 0, 0, 0, 1 end,
+		UnitAttackSpeed = function() return speed end,
+		GetCritChance = function() return crit end,
+		GetMeleeHaste = function() return haste end,
+		GetSpellBonusDamage = function(school)
+			return ({ [2] = holySP, [3] = fireSP, [4] = natureSP, [5] = frostSP })[school] or 0
+		end,
+		GetSpellCritChance = function() return spellCrit end,
+		UnitArmor = function() return 3000, 3000 end,
+		UnitPowerMax = function() return maxMana end,
+		InCombatLockdown = function() return inCombat end,
+		IsInGroup = function() return inGroup end,
+		GetInventoryItemID = function(_, slot)
+			if slot == INVSLOT_MAINHAND then return 1001 end
+			if slot == INVSLOT_OFFHAND and hasShield then return 1002 end
+		end,
+		GetInventoryItemLink = function(_, slot)
+			if slot == INVSLOT_MAINHAND then return "|Hitem:1001:0|h[Test weapon]|h" end
+		end,
+		C_Item = {
+			GetItemInfoInstant = function(id)
+				if id == 1002 then return id, nil, nil, "INVTYPE_SHIELD", nil, Enum.ItemClass.Armor, Enum.ItemArmorSubclass.Shield end
+				return id, nil, nil, equipLoc, nil, Enum.ItemClass.Weapon, 1
+			end,
+			GetItemNameByID = function() return "Test weapon" end,
+			GetWeaponEnchantInfo = function()
+				return { { hasEnchant = mainEnchant ~= nil, enchantID = mainEnchant } }
+			end,
+		},
+		C_Spell = {
+			GetSpellName = function(id) return spellNames[id] end,
+			GetSpellTexture = function(id) return 130000 + (id % 1000) end,
+			GetSpellDescription = function(id) return spellDescs[id] end,
+		},
+		C_SpellBook = {
+			IsSpellKnown = function(id) return known[id] == true end,
+			FindSpellBookSlotForSpell = function() return nil end,
+		},
+		IsPlayerSpell = function(id) return known[id] == true end,
+		C_ClassTalents = { GetActiveConfigID = function() return nil end },
+		C_UnitAuras = { GetUnitAuras = function() return activeAuras end },
+		C_Secrets = { ShouldAurasBeSecret = function() return false end },
+		C_EventUtils = { IsEventValid = function() return true end },
+		C_Texture = {
+			GetAtlasInfo = function(name)
+				if name == "rotationhelper-procloopblue-flipbook" or name == "ui-hud-actionbar-iconframe-border" then
+					return { width = 46, height = 45 }
+				end
+			end,
+		},
+	})
+
+	-- Low-gear Retribution Paladin: Blessing of Might (+133 AP = 106.4 EP) beats Kings (~30 EP).
+	advisor.Invalidate()
+	local bestBlessing = advisor.Best("blessings", 30, "solo", true)
+	assert(bestBlessing and bestBlessing.key == "might", "low-gear Retribution prefers Blessing of Might")
+
+	-- High-gear Retribution Paladin: Kings (+10% of high stats) overtakes Blessing of Might.
+	stats = { 280, 160, 260, 190, 80 }
+	advisor.Invalidate()
+	bestBlessing = advisor.Best("blessings", 30, "solo", true)
+	assert(bestBlessing and bestBlessing.key == "kings", "high-gear Retribution prefers Blessing of Kings")
+	local kingsScoreUnbuffed = bestBlessing.score
+
+	-- Active Blessing of Kings is removed from the base before scoring (no 10% self-inflation).
+	stats = { 308, 176, 286, 209, 88 }
+	activeAuras = { { spellId = 20217, name = "Blessing of Kings", auraInstanceID = 1 } }
+	advisor.Invalidate()
+	bestBlessing = advisor.Best("blessings", 30, "solo", true)
+	assert(bestBlessing and bestBlessing.key == "kings" and math.abs(bestBlessing.score - kingsScoreUnbuffed) < 0.05,
+		"active Blessing of Kings is cleanly removed from baseline stats")
+	activeAuras = {}
+
+	-- Slow 2H weapon: Seal of Command beats Seal of Righteousness.
+	local bestSeal = advisor.Best("seals", 30, "solo", true)
+	assert(bestSeal and bestSeal.key == "sealCommand", "slow 2H Retribution prefers Seal of Command")
+
+	-- Fast 1H weapon + Spell Power: Seal of Righteousness beats Seal of Command.
+	speed, low, high, equipLoc, holySP = 1.5, 55, 75, "INVTYPE_WEAPON", 220
+	advisor.Invalidate()
+	bestSeal = advisor.Best("seals", 30, "solo", true)
+	assert(bestSeal and bestSeal.key == "sealRighteousness", "fast 1H with spell power prefers Seal of Righteousness")
+
+	-- Protection Paladin with shield prefers Seal of Fury and Devotion Aura.
+	tree, hasShield = 2, true
+	advisor.Invalidate()
+	assert(advisor.Best("seals", 30, "group", true).key == "sealFury", "Protection with shield prefers Seal of Fury")
+	assert(advisor.Best("auras", 30, "group", true).key == "devotion", "Protection prefers Devotion Aura")
+
+	-- Solo Retribution prefers Retribution Aura; Group DD drops Retribution Aura to 0 hit DPS.
+	tree, hasShield = 3, false
+	advisor.Invalidate()
+	local soloAura = advisor.Best("auras", 30, "solo", true)
+	assert(soloAura and soloAura.key == "retribution" and soloAura.dps > 0, "solo Retribution prefers Retribution Aura")
+	advisor.Invalidate()
+	local groupRes = advisor.Evaluate(30, "group", true)
+	local groupAura = advisor.Best("auras", 30, "group", true)
+	assert(groupRes and groupAura and groupAura.key == "devotion", "group DD drops Retribution Aura below Devotion")
+
+	-- Combat returns the cached evaluation safely without failing.
+	inCombat = true
+	local cached, tag = advisor.Evaluate(30, "group", true)
+	assert(cached == groupRes and tag == "cached", "in-combat evaluation returns last safe cache")
+	inCombat = false
+
+	-- 2. Shaman: simultaneous imbue comparison without recasting + Rockbiter de-biasing + Totems + Shields.
+	class, tree = "SHAMAN", 2
+	known = {
+		[16316] = true, [16342] = true, [16356] = true, [16362] = true,
+		[10432] = true, [408510] = true,
+		[25361] = true, [10408] = true, [25359] = true, [10614] = true, [10497] = true, [10463] = true,
+	}
+	-- Slow heavy 2H weapon: Windfury wins, even when Rockbiter is currently applied on the weapon.
+	speed, low, high, equipLoc, fireSP, frostSP = 3.5, 420, 480, "INVTYPE_2HWEAPON", 20, 20
+	mainEnchant = nil
+	advisor.Invalidate()
+	local wfUnbuffed = advisor.Best("imbues", 30, "solo", true)
+	assert(wfUnbuffed and wfUnbuffed.key == "wind", "slow high-damage 2H Shaman prefers Windfury Weapon")
+	-- Apply Rockbiter R7 (+654 AP -> +654/14 * 3.5 = +163.5 avg weapon damage) and verify Windfury DPS stays identical.
+	mainEnchant, low, high = 1664, 420 + 163.5, 480 + 163.5
+	advisor.Invalidate()
+	local wfWithRock = advisor.Best("imbues", 30, "solo", true)
+	assert(wfWithRock and wfWithRock.key == "wind" and math.abs(wfWithRock.dps - wfUnbuffed.dps) < 0.05,
+		"active Rockbiter is cleanly subtracted before comparing imbues")
+
+	-- Air totem: with an active weapon imbue, Windfury Totem is overridden -> Grace of Air wins.
+	local airBest = advisor.Best("airTotems", 30, "group", true)
+	assert(airBest and airBest.key == "graceOfAir", "Grace of Air beats Windfury Totem when an imbue is active")
+
+	-- Fast weapon + high Fire SP: Flametongue wins over Rockbiter & Windfury.
+	mainEnchant, speed, low, high, equipLoc, fireSP = nil, 1.5, 50, 70, "INVTYPE_WEAPON", 450
+	advisor.Invalidate()
+	local ftBest = advisor.Best("imbues", 30, "solo", true)
+	assert(ftBest and ftBest.key == "fire", "fast weapon with high fire spell power prefers Flametongue")
+
+	-- Shields: Restoration with high mana prefers Water Shield; solo Enhancement with low mana prefers Lightning Shield.
+	tree, maxMana = 3, 6000
+	advisor.Invalidate()
+	assert(advisor.Best("shields", 30, "group", true).key == "waterShield", "Restoration prefers Water Shield")
+	tree, maxMana = 2, 1800
+	advisor.Invalidate()
+	assert(advisor.Best("shields", 30, "solo", true).key == "lightningShield", "solo Enhancement prefers Lightning Shield")
+
+	-- 3. Glow geometry & Shaman bar recommendation + Paladin auraReadable fix.
+	local glowStore = {}
+	local actionBtn = CreateFrame("Button")
+	actionBtn.w, actionBtn.h = 45, 45
+	local glow = ns.ShowRecommendationGlow(glowStore, actionBtn)
+	assert(glow:IsShown() and rawget(glow, "flipbook") and rawget(glow, "edge") and not rawget(glow, "border"),
+		"glow uses native flipbook and edge highlight instead of thin pixel border")
+	local stanceBtn = CreateFrame("Button")
+	stanceBtn.w, stanceBtn.h = 30, 30
+	local stanceGlow = ns.ShowRecommendationGlow(glowStore, stanceBtn)
+	assert(stanceGlow:IsShown(), "glow works on smaller StanceBar buttons")
+	ns.HideRecommendationGlow(glow)
+	assert(not glow:IsShown(), "HideRecommendationGlow hides the frame")
+
+	-- Shaman weapon-imbue action bar highlight: lights Flametongue (best), hides once imbue is applied.
+	local savedButtons = ActionBarButtonEventsFrame.frames
+	local savedGetAction, savedShamanOpt = GetActionInfo, visuals.db.shamanRecommendations
+	local btnFire, btnWind = CreateFrame("Button"), CreateFrame("Button")
+	btnFire.action, btnWind.action = 1, 2
+	ActionBarButtonEventsFrame.frames = { btnFire, btnWind }
+	GetActionInfo = function(slot) return "spell", slot == 1 and 16342 or 16362 end
+	visuals.db.shamanRecommendations = true
+	mainEnchant = nil
+	advisor.UpdateShamanWatch()
+	assert(advisor.ShamanGlows[btnFire] and advisor.ShamanGlows[btnFire]:IsShown(),
+		"Shaman bar highlights the dynamically strongest weapon imbue")
+	assert(not (advisor.ShamanGlows[btnWind] and advisor.ShamanGlows[btnWind]:IsShown()),
+		"non-optimal weapon imbue does not glow")
+	mainEnchant = 1666 -- Flametongue active
+	advisor.UpdateShamanWatch()
+	assert(not advisor.ShamanGlows[btnFire]:IsShown(), "active weapon imbue clears the Shaman highlight")
+	visuals.db.shamanRecommendations = false
+	mainEnchant = nil
+	advisor.UpdateShamanWatch()
+	assert(not advisor.ShamanGlows[btnFire]:IsShown(), "disabling shamanRecommendations clears highlights")
+
+	-- Paladin: readable aura without numeric auraInstanceID must not disable recommendations.
+	class, tree = "PALADIN", 3
+	stats = { 280, 160, 260, 190, 80 }
+	known = { [25291] = true, [20217] = true, [10301] = true, [10293] = true }
+	local btnMight, btnKings, btnRetAura = CreateFrame("Button"), CreateFrame("Button"), CreateFrame("Button")
+	btnMight.action, btnKings.action = 1, 2
+	btnRetAura.w, btnRetAura.h = 30, 30
+	ActionBarButtonEventsFrame.frames = { btnMight, btnKings }
+	MockGlobals({
+		StanceBar = { actionButtons = { btnRetAura } },
+		GetNumShapeshiftForms = function() return 1 end,
+		GetShapeshiftFormInfo = function() return 1, false, true, 10301 end,
+	})
+	GetActionInfo = function(slot) return "spell", slot == 1 and 25291 or 20217 end
+	activeAuras = { { name = "Unrelated Buff" } } -- missing auraInstanceID
+	local savedPalOpt = visuals.db.paladinRecommendations
+	visuals.db.paladinRecommendations = true
+	visuals:OnOptionChanged("paladinRecommendations")
+	local palGlows = uv(uv(uv(visuals.OnLogin, "UpdatePaladinWatch"), "UpdatePaladinHighlights"), "recommendationGlows")
+	assert(palGlows[btnKings] and palGlows[btnKings]:IsShown() and not (palGlows[btnMight] and palGlows[btnMight]:IsShown()),
+		"high-gear Retribution Paladin highlights Kings even when an unrelated aura lacks auraInstanceID")
+	assert(palGlows[btnRetAura] and palGlows[btnRetAura]:IsShown(),
+		"StanceBar aura button lights up alongside the recommended blessing")
+	visuals.db.paladinRecommendations = savedPalOpt
+	visuals:OnOptionChanged("paladinRecommendations")
+
+	-- /fp dps window integrates BuffAdvisor rankings and context toggle.
+	local savedContext = sim.cdb.context
+	sim.cdb.context = "auto"
+	sim.Open()
+	local panel = ForeverPlusDPSSimWindow
+	assert(panel and panel.advisorTitle and panel.context and #panel.advisorRows > 0,
+		"DPSSim window renders BuffAdvisor rows and context button")
+	panel.context:GetScript("OnClick")(panel.context)
+	assert(sim.cdb.context == "solo", "context button cycles auto -> solo")
+	sim.cdb.context = savedContext
+
+	visuals.db.shamanRecommendations = savedShamanOpt
+	ActionBarButtonEventsFrame.frames, GetActionInfo = savedButtons, savedGetAction
+	ns.StatWeights = oldStatWeights
+	Enum.WeaponSlot = oldWeaponSlot
+	advisor.Invalidate()
+	RestoreGlobals()
+	print("buff advisor, gear rankings and recommendation glow OK")
+end
+RunBuffAdvisorTests()

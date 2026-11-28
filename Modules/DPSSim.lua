@@ -6,7 +6,7 @@ local Sim = ns:NewModule("DPSSim", {
 	title = L.DPSSIM_TITLE,
 	order = 5.55,
 	defaults = { enabled = true },
-	charDefaults = { armor = 30 },
+	charDefaults = { armor = 30, context = "auto" },
 })
 
 -- SpellItemEnchantment and SpellEffect (Forever build 1.60.1.70938).
@@ -29,8 +29,13 @@ local FROST_PPM = 9 -- approximation: the server's enchant proc frequency is not
 local WIND_COOLDOWN = 1.5 -- SpellAuraOptions.ProcCategoryRecovery for 439431
 local FIRE_COEFFICIENT, FROST_COEFFICIENT = 0.10, 0.10
 local ARMOR_PRESETS = { [0] = 15, [15] = 30, [30] = 45, [45] = 0 }
+local CONTEXT_PRESETS = { auto = "solo", solo = "group", group = "auto" }
 local ELEMENTAL_WEAPONS = 16266
 local MODEL = 1
+local BASE_HEIGHT = 303
+local ADVISOR_TOP = -302
+local ADVISOR_ROW_HEIGHT = 19
+local MAX_ADVISOR_ROWS = 22
 
 local window, current, status
 
@@ -249,6 +254,100 @@ local function SetupLabel(snapshot)
 	return snapshot.weapon .. " · " .. text
 end
 
+local function ContextLabel(mode, resolved)
+	if mode == "solo" then return L.BUFFADV_CONTEXT_SOLO end
+	if mode == "group" then return L.BUFFADV_CONTEXT_GROUP end
+	return L.BUFFADV_CONTEXT_AUTO:format(resolved == "group" and L.BUFFADV_MODE_GROUP or L.BUFFADV_MODE_SOLO)
+end
+
+local function AdvisorRow(frame, index)
+	local row = frame.advisorRows[index]
+	if row then return row end
+	row = CreateFrame("Frame", nil, frame)
+	row:SetHeight(ADVISOR_ROW_HEIGHT)
+	row.icon = row:CreateTexture(nil, "ARTWORK")
+	row.icon:SetSize(15, 15)
+	row.icon:SetPoint("LEFT", 0, 0)
+	row.name = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+	row.name:SetPoint("LEFT", row.icon, "RIGHT", 6, 0)
+	row.name:SetJustifyH("LEFT")
+	row.value = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+	row.value:SetPoint("RIGHT", 0, 0)
+	row.value:SetJustifyH("RIGHT")
+	row.name:SetPoint("RIGHT", row.value, "LEFT", -8, 0)
+	frame.advisorRows[index] = row
+	return row
+end
+
+local function RefreshAdvisor()
+	if not (window and window.advisorTitle) then return end
+	local advisor = ns.BuffAdvisor
+	local mode = CONTEXT_PRESETS[Sim.cdb.context] and Sim.cdb.context or "auto"
+	local result, err
+	if advisor then result, err = advisor.Evaluate(Sim.cdb.armor, mode, true) end
+	local resolved = result and result.context or (mode == "group" and "group" or "solo")
+	window.context:SetText(ContextLabel(mode, resolved))
+
+	for _, row in ipairs(window.advisorRows) do
+		row:Hide()
+	end
+	if not result or #result.groups == 0 then
+		window.advisorTitle:SetText(L.BUFFADV_SECTION_TITLE)
+		window.advisorNote:SetText(err == "combat" and L.DPSSIM_COMBAT or L.BUFFADV_UNSUPPORTED)
+		window.advisorNote:Show()
+		window:SetHeight(BASE_HEIGHT + 58)
+		return
+	end
+	local specLabel = result.specName and (" · " .. result.specName) or ""
+	window.advisorTitle:SetText(L.BUFFADV_SECTION_TITLE .. specLabel)
+	window.advisorNote:Hide()
+	local rowIndex, y = 0, ADVISOR_TOP - 32
+	for _, group in ipairs(result.groups) do
+		if rowIndex >= MAX_ADVISOR_ROWS then break end
+		rowIndex = rowIndex + 1
+		local header = AdvisorRow(window, rowIndex)
+		header:ClearAllPoints()
+		header:SetPoint("TOPLEFT", 16, y)
+		header:SetPoint("RIGHT", -16, 0)
+		header.icon:Hide()
+		header.name:ClearAllPoints()
+		header.name:SetPoint("LEFT", 0, 0)
+		header.name:SetPoint("RIGHT", 0, 0)
+		header.name:SetText(group.title)
+		header.name:SetTextColor(1, 0.82, 0.25)
+		header.value:SetText("")
+		header:Show()
+		y = y - ADVISOR_ROW_HEIGHT
+		for rank, entry in ipairs(group.entries) do
+			if rowIndex >= MAX_ADVISOR_ROWS then break end
+			rowIndex = rowIndex + 1
+			local row = AdvisorRow(window, rowIndex)
+			row:ClearAllPoints()
+			row:SetPoint("TOPLEFT", 20, y)
+			row:SetPoint("RIGHT", -16, 0)
+			row.icon:SetShown(entry.icon ~= nil)
+			if entry.icon then row.icon:SetTexture(entry.icon) end
+			row.name:ClearAllPoints()
+			row.name:SetPoint("LEFT", row.icon, "RIGHT", 6, 0)
+			row.name:SetPoint("RIGHT", row.value, "LEFT", -8, 0)
+			local activeTag = entry.active and (" " .. L.BUFFADV_ACTIVE_TAG) or ""
+			row.name:SetText(("%d. %s%s"):format(rank, entry.name, activeTag))
+			if rank == 1 then
+				row.name:SetTextColor(0.45, 0.95, 0.55)
+				row.value:SetTextColor(0.45, 0.95, 0.55)
+			else
+				row.name:SetTextColor(0.86, 0.86, 0.86)
+				row.value:SetTextColor(0.75, 0.78, 0.84)
+			end
+			row.value:SetText(entry.metric or "")
+			row:Show()
+			y = y - ADVISOR_ROW_HEIGHT
+		end
+		y = y - 4
+	end
+	window:SetHeight(math.min(640, math.max(BASE_HEIGHT + 58, -y + 14)))
+end
+
 local function Refresh()
 	local armor, baseline = Sim.cdb.armor, Baseline()
 	window.armor:SetText(L.DPSSIM_ARMOR:format(armor))
@@ -280,6 +379,7 @@ local function Refresh()
 	end
 	window.delta:SetText(delta or "")
 	window.note:SetText(note or "")
+	RefreshAdvisor()
 end
 
 local function UpdateSample()
@@ -329,6 +429,7 @@ local function CreateWindow()
 	frame.note = MakeLabel(frame, "GameFontHighlightSmall", -218)
 	frame.armor = MakeButton(frame, "", 150, 16, -266, function()
 		Sim.cdb.armor = ARMOR_PRESETS[Sim.cdb.armor]
+		if ns.BuffAdvisor then ns.BuffAdvisor.NotifySettingsChanged() end
 		Refresh()
 	end)
 	local assumptions = MakeLabel(frame, "GameFontHighlightSmall", -251)
@@ -336,6 +437,21 @@ local function CreateWindow()
 	assumptions:SetPoint("TOPLEFT", 176, -251)
 	assumptions:SetPoint("RIGHT", -16, 0)
 	assumptions:SetText(L.DPSSIM_ASSUMPTIONS)
+
+	local divider = frame:CreateTexture(nil, "ARTWORK")
+	divider:SetColorTexture(1, 0.82, 0, 0.35)
+	divider:SetHeight(1)
+	divider:SetPoint("TOPLEFT", 16, ADVISOR_TOP + 6)
+	divider:SetPoint("TOPRIGHT", -16, ADVISOR_TOP + 6)
+	frame.advisorTitle = MakeLabel(frame, "GameFontNormal", ADVISOR_TOP - 4)
+	frame.advisorTitle:SetPoint("RIGHT", -196, 0)
+	frame.context = MakeButton(frame, "", 172, 344, ADVISOR_TOP - 1, function()
+		Sim.cdb.context = CONTEXT_PRESETS[Sim.cdb.context] or "solo"
+		if ns.BuffAdvisor then ns.BuffAdvisor.NotifySettingsChanged() end
+		Refresh()
+	end)
+	frame.advisorNote = MakeLabel(frame, "GameFontHighlightSmall", ADVISOR_TOP - 34)
+	frame.advisorRows = {}
 	return frame
 end
 
@@ -346,6 +462,7 @@ Sim.Open = ns.Measured("DPSSim: Open", function()
 	end
 	window = window or CreateWindow()
 	if not ARMOR_PRESETS[Sim.cdb.armor] then Sim.cdb.armor = 30 end
+	if not CONTEXT_PRESETS[Sim.cdb.context] then Sim.cdb.context = "auto" end
 	UpdateSample()
 	window:Show()
 end)

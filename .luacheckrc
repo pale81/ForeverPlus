@@ -119,7 +119,7 @@ read_globals = {
 	"ERR_ZONE_EXPLORED", "ERR_ZONE_EXPLORED_XP",
 	"GetQuestID",
 	"C_PaperDollInfo",
-	"UnitDamage", "UnitAttackSpeed", "GetCritChance", "GetMeleeHaste", "GetSpellBonusDamage", "GetSpellCritChance",
+	"UnitDamage", "UnitAttackSpeed", "GetCritChance", "GetMeleeHaste", "GetSpellBonusDamage", "GetSpellBonusHealing", "GetSpellCritChance", "UnitArmor", "ITEM_MOD_STRENGTH_SHORT", "ITEM_MOD_AGILITY_SHORT",
 	"GossipOptionSort",
 	"C_PetInfo", "GetInventoryItemDurability", "PaperDollFrame",
 	"EditModeSystemSettingsDialog", "PlayerCastingBarFrame", "EditModeManagerFrame",

@@ -305,7 +305,7 @@ local PAGES = {
 		{ "QoL", header = L.QOL_RANK_UP_HEADER, keys = Keys("rankUp") },
 		{ "Visuals", header = L.VISUALS_ACTION_HEADER, keys = Keys("actionColors", "colorRange", "colorMana", "colorUnusable",
 			"colorActiveBuff", "castsLeft", "totemTimers", "totemRecallColors", "paladinRecommendations", "paladinSealRecommendation",
-			"combatBuffRecommendation", "buffExceptions") },
+			"shamanRecommendations", "combatBuffRecommendation", "buffExceptions") },
 		{ "Visuals", header = L.VISUALS_SQUID_HEADER, keys = Keys("squid") },
 		{ "MacroIcons", header = L.MACROICONS_TITLE },
 	},

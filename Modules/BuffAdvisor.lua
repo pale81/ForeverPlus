@@ -1,0 +1,770 @@
+-- Gear-sensitive buff, aura, seal, imbue and totem advisor for Paladin and Shaman.
+-- Evaluates learned spells from the character's current stats outside combat,
+-- powers the ranking view in /fp dps and drives dynamic action-bar highlights.
+local _, ns = ...
+local L = ns.L
+
+local Advisor = {}
+ns.BuffAdvisor = Advisor
+
+-- SpellItemEnchantment IDs -> imbue metadata (Forever build 1.60.1.71037).
+local IMBUE_LIST = {
+	{ kind = "rock", enchants = { 29, 6, 1, 503, 1663, 683, 1664 },
+		spells = { 8017, 8018, 8019, 10399, 16314, 16315, 16316 },
+		values = { 50, 79, 118, 178, 254, 459, 654 } },
+	{ kind = "fire", enchants = { 5, 4, 3, 523, 1665, 1666 },
+		spells = { 8024, 8027, 8030, 16339, 16341, 16342 },
+		values = { 20, 32, 46, 70, 97, 134 } },
+	{ kind = "frost", enchants = { 2, 12, 524, 1667, 1668 },
+		spells = { 8033, 8038, 10456, 16355, 16356 },
+		values = { 32, 60, 102, 146, 206 } },
+	{ kind = "wind", enchants = { 283, 284, 525, 1669 },
+		spells = { 8232, 8235, 10486, 16362 },
+		values = { 46, 119, 249, 333 } },
+}
+
+local imbuesByEnchant = {}
+for _, group in ipairs(IMBUE_LIST) do
+	for rank, enchantID in ipairs(group.enchants) do
+		imbuesByEnchant[enchantID] = { kind = group.kind, spellID = group.spells[rank], rank = rank }
+	end
+end
+imbuesByEnchant[7566] = imbuesByEnchant[1668]
+imbuesByEnchant[7568] = imbuesByEnchant[1664]
+imbuesByEnchant[7569] = imbuesByEnchant[1669]
+ns.WeaponImbues = imbuesByEnchant
+
+-- Forever 1.60.1.71037 spell families (ordered lowest -> highest rank).
+local PALADIN_SPELLS = {
+	might = { 19740, 19834, 19835, 19836, 19837, 19838, 25291 },
+	greaterMight = { 25782, 25916 },
+	mightValues = { [19740] = 14, [19834] = 25, [19835] = 40, [19836] = 61, [19837] = 83,
+		[19838] = 112, [25291] = 133, [25782] = 112, [25916] = 133 },
+	wisdom = { 19742, 19850, 19852, 19853, 19854, 25290 },
+	greaterWisdom = { 25894, 25918 },
+	wisdomValues = { [19742] = 12, [19850] = 18, [19852] = 24, [19853] = 30, [19854] = 36,
+		[25290] = 40, [25894] = 36, [25918] = 40 },
+	kings = { 20217, 25898 },
+	devotion = { 465, 10290, 643, 10291, 1032, 10292, 10293 },
+	devotionValues = { [465] = 55, [10290] = 160, [643] = 275, [10291] = 390,
+		[1032] = 505, [10292] = 620, [10293] = 735 },
+	retribution = { 7294, 10298, 10299, 10300, 10301 },
+	retributionValues = { [7294] = 5, [10298] = 8, [10299] = 12, [10300] = 16, [10301] = 20 },
+	concentration = { 19746 },
+	sealRighteousness = { 20154, 21084, 20287, 20288, 20289, 20290, 20291, 20292, 20293 },
+	-- SpellEffect base points (Forever 1.60.1.71037): per-hit holy damage scales as bp * baseSpeed / 100.
+	sealRighteousnessBP = { [20154] = 108, [21084] = 108, [20287] = 216, [20288] = 352,
+		[20289] = 541, [20290] = 785, [20291] = 1082, [20292] = 1407, [20293] = 1786 },
+	sealCommand = { 20375, 20915, 20918, 20919, 20920 },
+	sealFury = { 1311649, 1311656, 20163, 20419, 20421, 20422, 20423 },
+	sealFuryBP = { [1311649] = 194, [1311656] = 317, [20163] = 487, [20419] = 707,
+		[20421] = 974, [20422] = 1266, [20423] = 1607 },
+	sealCrusader = { 21082, 20162, 20305, 20306, 20307, 20308 },
+	sealWisdom = { 20166, 20356, 20357 },
+	sealWisdomMana = { [20166] = 30, [20356] = 60, [20357] = 90 },
+	sealLight = { 20165, 20347, 20348, 20349 },
+	sealLightHeal = { [20165] = 25, [20347] = 49, [20348] = 72, [20349] = 96 },
+}
+
+local SHAMAN_SPELLS = {
+	lightningShield = { 324, 325, 905, 945, 8134, 10431, 10432 },
+	lightningShieldDmg = { [324] = 13, [325] = 29, [905] = 51, [945] = 80, [8134] = 114, [10431] = 154, [10432] = 198 },
+	waterShield = { 408510 },
+	waterShieldTalent = 409941,
+	strengthOfEarth = { 8075, 8160, 8161, 10442, 25361 },
+	strengthOfEarthVal = { [8075] = 7, [8160] = 14, [8161] = 25, [10442] = 42, [25361] = 53 },
+	stoneskin = { 8071, 8154, 8155, 10406, 10407, 10408 },
+	stoneskinVal = { [8071] = 3, [8154] = 6, [8155] = 11, [10406] = 16, [10407] = 22, [10408] = 30 },
+	graceOfAir = { 8835, 10627, 25359 },
+	graceOfAirVal = { [8835] = 49, [10627] = 77, [25359] = 89 },
+	windfuryTotem = { 8512, 10613, 10614 },
+	windfuryTotemAP = { [8512] = 95, [10613] = 179, [10614] = 246 },
+	manaSpring = { 5675, 10495, 10496, 10497 },
+	manaSpringMP5 = { [5675] = 10, [10495] = 15, [10496] = 20, [10497] = 25 },
+	healingStream = { 5394, 6375, 6377, 10462, 10463 },
+	healingStreamHPS = { [5394] = 2.5, [6375] = 3, [6377] = 3.5, [10462] = 4.5, [10463] = 5.5 },
+}
+
+local TALENT_IDS = {
+	ELEMENTAL_WEAPONS = 16266,
+	RESTORATIVE_TOTEMS = 16187,
+	IMP_LIGHTNING_SHIELD = 16261,
+	IMP_SEALS = 20224,
+}
+
+local WIND_COOLDOWN, FROST_PPM = 1.5, 9
+local FIRE_COEFF, FROST_COEFF = 0.10, 0.10
+local WIND_TALENT_BONUS = { 0.13, 0.27, 0.40 }
+local ROCK_TALENT_STEP = 0.07
+local STORMSTRIKE_ID, STORMSTRIKE_PER_MIN = 17364, 3
+local SOC_PPM, SOC_WEAPON_MULT = 7, 0.70
+
+local function PlainString(value)
+	return type(value) == "string" and not ns.Secret(value) and value ~= "" and value or nil
+end
+
+local function SpellNumbers(spellID)
+	local desc = C_Spell and C_Spell.GetSpellDescription and PlainString(C_Spell.GetSpellDescription(spellID))
+	local values = {}
+	if desc and not desc:find("$", 1, true) then
+		for num in desc:gmatch("%d+") do
+			values[#values + 1] = tonumber(num)
+			if #values == 4 then break end
+		end
+	end
+	return values
+end
+
+local function IsKnownSpell(spellID)
+	if C_SpellBook and type(C_SpellBook.IsSpellKnown) == "function" then
+		local ok, known = pcall(C_SpellBook.IsSpellKnown, spellID)
+		if ok and not ns.Secret(known) and known then return true end
+	end
+	if type(IsPlayerSpell) == "function" then
+		local ok, known = pcall(IsPlayerSpell, spellID)
+		if ok and not ns.Secret(known) and known then return true end
+	end
+	return false
+end
+
+local function HighestKnown(list, extra)
+	local best, bestRank
+	for rank = #list, 1, -1 do
+		if IsKnownSpell(list[rank]) then
+			best, bestRank = list[rank], rank
+			break
+		end
+	end
+	if extra then
+		for rank = #extra, 1, -1 do
+			if IsKnownSpell(extra[rank]) then
+				if not best then best, bestRank = extra[rank], rank end
+				break
+			end
+		end
+	end
+	if not best and C_SpellBook and type(C_SpellBook.FindSpellBookSlotForSpell) == "function" then
+		local first = list[1]
+		local name = first and C_Spell and C_Spell.GetSpellName and PlainString(C_Spell.GetSpellName(first))
+		if name then
+			local ok, slot = pcall(C_SpellBook.FindSpellBookSlotForSpell, name)
+			if ok and slot and not ns.Secret(slot) then best, bestRank = first, 1 end
+		end
+	end
+	return best, bestRank
+end
+
+local function FamilyNames(list, extra)
+	local names = {}
+	local function Add(ids)
+		for _, id in ipairs(ids or {}) do
+			local name = C_Spell and C_Spell.GetSpellName and PlainString(C_Spell.GetSpellName(id))
+			if name then names[name] = true end
+		end
+	end
+	Add(list)
+	Add(extra)
+	return names
+end
+
+local function ReadTalentRanks()
+	local ranks = {}
+	if not (C_ClassTalents and type(C_ClassTalents.GetActiveConfigID) == "function" and C_Traits) then
+		return ranks
+	end
+	local configID = ns.Number(C_ClassTalents.GetActiveConfigID())
+	local config = configID and type(C_Traits.GetConfigInfo) == "function" and C_Traits.GetConfigInfo(configID)
+	for _, treeID in ipairs(config and config.treeIDs or {}) do
+		for _, nodeID in ipairs(C_Traits.GetTreeNodes(treeID) or {}) do
+			local node = C_Traits.GetNodeInfo(configID, nodeID)
+			local active = node and node.activeEntry
+			local rank = node and ns.Number(node.activeRank, 0) or 0
+			if active and rank > 0 and not ns.Secret(active.entryID) then
+				local entry = C_Traits.GetEntryInfo(configID, active.entryID)
+				local defID = entry and entry.definitionID
+				local def = defID and not ns.Secret(defID) and C_Traits.GetDefinitionInfo(defID)
+				local spellID = def and ns.Number(def.spellID)
+				if spellID then ranks[spellID] = rank end
+			end
+		end
+	end
+	return ranks
+end
+
+local function ResolveContext(mode)
+	if mode == "solo" or mode == "group" then return mode end
+	if type(IsInGroup) == "function" then
+		local ok, inGroup = pcall(IsInGroup)
+		if ok and not ns.Secret(inGroup) and inGroup then return "group" end
+	end
+	return "solo"
+end
+
+function Advisor.ReadMainHandEnchant()
+	if not (Enum and Enum.WeaponSlot and C_Item and type(C_Item.GetWeaponEnchantInfo) == "function") then
+		return nil
+	end
+	local list = C_Item.GetWeaponEnchantInfo(Enum.WeaponSlot.MainHand)
+	if type(list) ~= "table" or ns.Secret(list) then return nil end
+	for _, enchant in pairs(list) do
+		if type(enchant) == "table" and not ns.Secret(enchant) and not ns.Secret(enchant.hasEnchant) and enchant.hasEnchant then
+			local id = ns.Number(enchant.enchantID)
+			if id then return id end
+		end
+	end
+	return nil
+end
+
+local function ReadActiveAuras()
+	local byID, byName = {}, {}
+	if C_Secrets and C_Secrets.ShouldAurasBeSecret and C_Secrets.ShouldAurasBeSecret() then
+		return byID, byName
+	end
+	if not (C_UnitAuras and type(C_UnitAuras.GetUnitAuras) == "function") then return byID, byName end
+	local ok, auras = pcall(C_UnitAuras.GetUnitAuras, "player", "HELPFUL")
+	if not ok or type(auras) ~= "table" or ns.Secret(auras) then return byID, byName end
+	for _, aura in ipairs(auras) do
+		if type(aura) == "table" and not ns.Secret(aura) then
+			local id = ns.Number(aura.spellId)
+			local name = PlainString(aura.name)
+			if id then byID[id] = true end
+			if name then byName[name] = true end
+		end
+	end
+	return byID, byName
+end
+
+local function HasAnyAura(activeIDs, activeNames, list, extra)
+	local function Match(ids)
+		for _, id in ipairs(ids or {}) do
+			if activeIDs[id] then return true end
+			local name = C_Spell and C_Spell.GetSpellName and PlainString(C_Spell.GetSpellName(id))
+			if name and activeNames[name] then return true end
+		end
+	end
+	return Match(list) or Match(extra) or false
+end
+
+local function ReadState(armorPct, contextMode)
+	if InCombatLockdown() then return nil, "combat" end
+	local _, class = UnitClass("player")
+	if class ~= "PALADIN" and class ~= "SHAMAN" then return nil, "unsupported" end
+	local weights, specName, weightTree = ns.StatWeights()
+	if type(weights) ~= "table" then return nil, "unavailable" end
+	local activeTree
+	if ns.TalentTreeOf then
+		activeTree = select(3, ns.TalentTreeOf())
+	end
+	local tree = activeTree or weightTree or 1
+
+	local stats, statsReadable = {}, true
+	for index, key in ipairs({ "STR", "AGI", "STA", "INT", "SPI" }) do
+		local val
+		if type(UnitStat) == "function" then
+			local _, effective = UnitStat("player", index)
+			val = ns.Number(effective)
+		end
+		if val then stats[key] = val else statsReadable = false end
+	end
+
+	local apBase, apPos, apNeg = UnitAttackPower("player")
+	local ap = math.max(0, ns.Number(apBase, 0) + ns.Number(apPos, 0) + ns.Number(apNeg, 0))
+	local crit = math.min(100, math.max(0, ns.Number(GetCritChance(), 5))) / 100
+	local haste = ns.Number(GetMeleeHaste(), 0)
+	if haste <= -99 then haste = 0 end
+	local spellCrit = {}
+	for school = 2, 5 do
+		spellCrit[school] = math.min(100, math.max(0, ns.Number(GetSpellCritChance(school), 5))) / 100
+	end
+
+	local low, high, _, _, _, _, mult = UnitDamage("player")
+	local speed = UnitAttackSpeed("player")
+	low, high, mult, speed = ns.Number(low), ns.Number(high), ns.Number(mult), ns.Number(speed)
+	local mainID = ns.Number(GetInventoryItemID("player", INVSLOT_MAINHAND))
+	local hasWeapon, isTwoHand, baseSpeed, avgDamage = false, false, nil, nil
+	if mainID and low and high and speed and speed > 0 and mult and mult > 0 then
+		local _, _, _, equipLoc, _, itemClass, subClass = C_Item.GetItemInfoInstant(mainID)
+		if not ns.Secret(itemClass) and itemClass == Enum.ItemClass.Weapon
+			and subClass ~= Enum.ItemWeaponSubclass.Fishingpole
+			and equipLoc ~= "INVTYPE_RANGED" and equipLoc ~= "INVTYPE_RANGEDRIGHT" and equipLoc ~= "INVTYPE_THROWN" then
+			hasWeapon, isTwoHand = true, equipLoc == "INVTYPE_2HWEAPON"
+			avgDamage, baseSpeed = (low + high) / 2, speed * (1 + haste / 100)
+		end
+	end
+
+	local offID = ns.Number(GetInventoryItemID("player", INVSLOT_OFFHAND))
+	local hasShield = false
+	if offID then
+		local _, _, _, offLoc, _, offClass, offSub = C_Item.GetItemInfoInstant(offID)
+		if not ns.Secret(offLoc) and (offLoc == "INVTYPE_SHIELD"
+			or (offClass == Enum.ItemClass.Armor and offSub == Enum.ItemArmorSubclass.Shield)) then
+			hasShield = true
+		end
+	end
+
+	local maxMana = type(UnitPowerMax) == "function"
+		and ns.Number(UnitPowerMax("player", Enum and Enum.PowerType and Enum.PowerType.Mana or 0), 0) or 0
+	local activeIDs, activeNames = ReadActiveAuras()
+	return {
+		class = class, tree = tree or 1, specName = specName, weights = weights,
+		stats = stats, statsReadable = statsReadable, ap = ap,
+		holySP = ns.Number(GetSpellBonusDamage(2), 0), fireSP = ns.Number(GetSpellBonusDamage(3), 0),
+		natureSP = ns.Number(GetSpellBonusDamage(4), 0), frostSP = ns.Number(GetSpellBonusDamage(5), 0),
+		crit = crit, spellCrit = spellCrit, haste = haste,
+		hasWeapon = hasWeapon, isTwoHand = isTwoHand, hasShield = hasShield,
+		avgDamage = avgDamage, speed = speed, baseSpeed = baseSpeed, dmgMult = mult or 1,
+		maxMana = maxMana, armorFactor = 1 - (ns.Number(armorPct, 30) / 100),
+		context = ResolveContext(contextMode), talents = ReadTalentRanks(),
+		activeIDs = activeIDs, activeNames = activeNames, mainEnchant = Advisor.ReadMainHandEnchant(),
+	}
+end
+
+local function SortEntries(entries)
+	table.sort(entries, function(a, b)
+		if math.abs(a.score - b.score) > 1e-4 then return a.score > b.score end
+		return (a.tieOrder or 99) < (b.tieOrder or 99)
+	end)
+	return entries
+end
+
+local function SpellLabel(spellID)
+	local name = C_Spell and C_Spell.GetSpellName and PlainString(C_Spell.GetSpellName(spellID))
+	local icon = C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(spellID)
+	return name or ("#" .. tostring(spellID)), not ns.Secret(icon) and icon or nil
+end
+
+local function FirstDescValue(spellID, fallback)
+	local nums = SpellNumbers(spellID)
+	return nums[1] or fallback or 0
+end
+
+local function EvaluatePaladin(state)
+	local w, isHoly, isProt = state.weights, state.tree == 1, state.tree == 2
+	local groups = {}
+
+	-- 1. Blessings: Might (+AP), Kings (+10% stats) and Wisdom (+MP5) on current gear.
+	local blessings = {}
+	local hasKings = HasAnyAura(state.activeIDs, state.activeNames, PALADIN_SPELLS.kings)
+	local kingsDiv = hasKings and 1.10 or 1.0
+	local mightID = HighestKnown(PALADIN_SPELLS.might, PALADIN_SPELLS.greaterMight)
+	if mightID then
+		local ap = FirstDescValue(mightID, PALADIN_SPELLS.mightValues[mightID])
+		local score = ap * (w.AP or 0)
+		local name, icon = SpellLabel(mightID)
+		blessings[#blessings + 1] = {
+			key = "might", spellID = mightID, name = name, icon = icon,
+			families = FamilyNames(PALADIN_SPELLS.might, PALADIN_SPELLS.greaterMight),
+			active = HasAnyAura(state.activeIDs, state.activeNames, PALADIN_SPELLS.might, PALADIN_SPELLS.greaterMight),
+			score = score, metric = L.BUFFADV_METRIC_EP_AP:format(score, ap), tieOrder = isHoly and 3 or 1,
+		}
+	end
+	local kingsID = HighestKnown(PALADIN_SPELLS.kings)
+	if kingsID then
+		local score = 0
+		if state.statsReadable then
+			for _, stat in ipairs({ "STR", "AGI", "STA", "INT", "SPI" }) do
+				score = score + ((state.stats[stat] or 0) / kingsDiv * 0.10) * (w[stat] or 0)
+			end
+		end
+		local name, icon = SpellLabel(kingsID)
+		blessings[#blessings + 1] = {
+			key = "kings", spellID = kingsID, name = name, icon = icon,
+			families = FamilyNames(PALADIN_SPELLS.kings), active = hasKings, score = score,
+			metric = state.statsReadable and L.BUFFADV_METRIC_EP:format(score) or L.BUFFADV_NO_STATS,
+			tieOrder = isProt and 1 or 2,
+		}
+	end
+	local wisdomID = HighestKnown(PALADIN_SPELLS.wisdom, PALADIN_SPELLS.greaterWisdom)
+	if wisdomID then
+		local mp5 = FirstDescValue(wisdomID, PALADIN_SPELLS.wisdomValues[wisdomID])
+		local score = mp5 * (isHoly and math.max(w.MP5 or 0.5, 1.1) or (w.MP5 or 0.15))
+		local name, icon = SpellLabel(wisdomID)
+		blessings[#blessings + 1] = {
+			key = "wisdom", spellID = wisdomID, name = name, icon = icon,
+			families = FamilyNames(PALADIN_SPELLS.wisdom, PALADIN_SPELLS.greaterWisdom),
+			active = HasAnyAura(state.activeIDs, state.activeNames, PALADIN_SPELLS.wisdom, PALADIN_SPELLS.greaterWisdom),
+			score = score, metric = L.BUFFADV_METRIC_EP_MP5:format(score, mp5), tieOrder = isHoly and 1 or 3,
+		}
+	end
+	if #blessings > 0 then
+		groups[#groups + 1] = {
+			id = "blessings", title = L.BUFFADV_GROUP_BLESSINGS,
+			entries = SortEntries(blessings), reliable = state.statsReadable,
+		}
+	end
+
+	-- 2. Seals: weapon speed/damage, holy spell power, shield and spec.
+	local seals = {}
+	local impSealsMult = 1 + 0.03 * math.min(5, state.talents[TALENT_IDS.IMP_SEALS] or 0)
+	local hasCrusader = HasAnyAura(state.activeIDs, state.activeNames, PALADIN_SPELLS.sealCrusader)
+	local sealSpeed = state.hasWeapon and (hasCrusader and state.speed * 1.4 or state.speed) or nil
+	local sealBaseSpeed = state.hasWeapon and (hasCrusader and state.baseSpeed * 1.4 or state.baseSpeed) or nil
+	local sealDmg = state.hasWeapon and (hasCrusader and state.avgDamage * 1.4 or state.avgDamage) or nil
+
+	local socID = HighestKnown(PALADIN_SPELLS.sealCommand)
+	if socID then
+		local dps = 0
+		if state.hasWeapon then
+			local chance = math.min(1, SOC_PPM * sealBaseSpeed / 60)
+			dps = chance * (SOC_WEAPON_MULT * sealDmg + 0.20 * state.holySP) * impSealsMult * (1 + state.crit) / sealSpeed
+		end
+		local name, icon = SpellLabel(socID)
+		seals[#seals + 1] = {
+			key = "sealCommand", spellID = socID, name = name, icon = icon,
+			families = FamilyNames(PALADIN_SPELLS.sealCommand),
+			active = HasAnyAura(state.activeIDs, state.activeNames, PALADIN_SPELLS.sealCommand),
+			score = isHoly and (dps * 0.2) or dps, dps = dps,
+			metric = state.hasWeapon and L.BUFFADV_METRIC_DPS:format(dps) or L.BUFFADV_NO_WEAPON, tieOrder = 1,
+		}
+	end
+	local sorID = HighestKnown(PALADIN_SPELLS.sealRighteousness)
+	if sorID then
+		local dps = 0
+		if state.hasWeapon then
+			local bp = PALADIN_SPELLS.sealRighteousnessBP[sorID] or 108
+			local spCoeff = state.isTwoHand and 0.12 or 0.10
+			dps = (bp * sealBaseSpeed / 100 + state.holySP * spCoeff * sealBaseSpeed / 3.0) * impSealsMult / sealSpeed
+		end
+		local name, icon = SpellLabel(sorID)
+		seals[#seals + 1] = {
+			key = "sealRighteousness", spellID = sorID, name = name, icon = icon,
+			families = FamilyNames(PALADIN_SPELLS.sealRighteousness),
+			active = HasAnyAura(state.activeIDs, state.activeNames, PALADIN_SPELLS.sealRighteousness),
+			score = isHoly and (dps * 0.2) or dps, dps = dps,
+			metric = state.hasWeapon and L.BUFFADV_METRIC_DPS:format(dps) or L.BUFFADV_NO_WEAPON, tieOrder = 2,
+		}
+	end
+	local sofID = HighestKnown(PALADIN_SPELLS.sealFury)
+	if sofID then
+		local dps = 0
+		if state.hasWeapon then
+			local bp = PALADIN_SPELLS.sealFuryBP[sofID] or 194
+			local descDmg = FirstDescValue(sofID, nil)
+			local baseHit = (descDmg and descDmg > 0 and descDmg < 1500) and descDmg or (bp * 0.90 * sealBaseSpeed / 100)
+			dps = (baseHit + state.holySP * 0.09 * sealBaseSpeed / 3.0) * impSealsMult / sealSpeed
+		end
+		local shieldBonus = (isProt and (state.hasShield or not state.hasWeapon)) and 1000 or (state.hasShield and dps * 0.35 or 0)
+		local name, icon = SpellLabel(sofID)
+		seals[#seals + 1] = {
+			key = "sealFury", spellID = sofID, name = name, icon = icon,
+			families = FamilyNames(PALADIN_SPELLS.sealFury),
+			active = HasAnyAura(state.activeIDs, state.activeNames, PALADIN_SPELLS.sealFury),
+			score = isHoly and (dps * 0.1) or (dps + shieldBonus), dps = dps,
+			metric = state.hasWeapon
+				and (state.hasShield and L.BUFFADV_METRIC_DPS_SHIELD:format(dps) or L.BUFFADV_METRIC_DPS:format(dps))
+				or L.BUFFADV_TANK_NOTE,
+			tieOrder = isProt and 1 or 3,
+		}
+	end
+	local sowID = HighestKnown(PALADIN_SPELLS.sealWisdom)
+	if sowID then
+		local name, icon = SpellLabel(sowID)
+		seals[#seals + 1] = {
+			key = "sealWisdom", spellID = sowID, name = name, icon = icon,
+			families = FamilyNames(PALADIN_SPELLS.sealWisdom),
+			active = HasAnyAura(state.activeIDs, state.activeNames, PALADIN_SPELLS.sealWisdom),
+			score = isHoly and (1000 + (PALADIN_SPELLS.sealWisdomMana[sowID] or 30)) or 0.5,
+			metric = L.BUFFADV_MANA_NOTE, tieOrder = isHoly and 1 or 4,
+		}
+	end
+	local solID = HighestKnown(PALADIN_SPELLS.sealLight)
+	if solID then
+		local name, icon = SpellLabel(solID)
+		seals[#seals + 1] = {
+			key = "sealLight", spellID = solID, name = name, icon = icon,
+			families = FamilyNames(PALADIN_SPELLS.sealLight),
+			active = HasAnyAura(state.activeIDs, state.activeNames, PALADIN_SPELLS.sealLight),
+			score = isHoly and (500 + (PALADIN_SPELLS.sealLightHeal[solID] or 25)) or 0.2,
+			metric = L.BUFFADV_HEAL_NOTE, tieOrder = isHoly and 2 or 5,
+		}
+	end
+	if #seals > 0 then
+		groups[#groups + 1] = {
+			id = "seals", title = L.BUFFADV_GROUP_SEALS,
+			entries = SortEntries(seals), reliable = state.hasWeapon,
+		}
+	end
+
+	-- 3. Auras: context-dependent (solo hits taken vs. group tank/healer/DD).
+	local auras = {}
+	local retID = HighestKnown(PALADIN_SPELLS.retribution)
+	if retID then
+		local dmg = FirstDescValue(retID, PALADIN_SPELLS.retributionValues[retID])
+		local hitRate = isProt and 0.65 or (state.context == "solo" and 0.45 or 0)
+		local dps = dmg * hitRate
+		local score = dps > 0 and (dps * 14 * (w.AP or 0.8)) or 0
+		if isProt then score = score * 0.4 end
+		local name, icon = SpellLabel(retID)
+		auras[#auras + 1] = {
+			key = "retribution", spellID = retID, name = name, icon = icon,
+			families = FamilyNames(PALADIN_SPELLS.retribution),
+			active = HasAnyAura(state.activeIDs, state.activeNames, PALADIN_SPELLS.retribution),
+			score = score, dps = dps,
+			metric = dps > 0 and L.BUFFADV_METRIC_DPS:format(dps) or L.BUFFADV_SITUATIONAL_NO_HITS,
+			tieOrder = (not isHoly and not isProt) and 1 or 2,
+		}
+	end
+	local devoID = HighestKnown(PALADIN_SPELLS.devotion)
+	if devoID then
+		local bonusArmor = FirstDescValue(devoID, PALADIN_SPELLS.devotionValues[devoID])
+		local score = bonusArmor * (w.ARMOR or 0.01) + (isProt and 100 or 0)
+		local name, icon = SpellLabel(devoID)
+		auras[#auras + 1] = {
+			key = "devotion", spellID = devoID, name = name, icon = icon,
+			families = FamilyNames(PALADIN_SPELLS.devotion),
+			active = HasAnyAura(state.activeIDs, state.activeNames, PALADIN_SPELLS.devotion),
+			score = score, metric = L.BUFFADV_METRIC_ARMOR:format(bonusArmor), tieOrder = isProt and 1 or 2,
+		}
+	end
+	local concID = HighestKnown(PALADIN_SPELLS.concentration)
+	if concID then
+		local name, icon = SpellLabel(concID)
+		auras[#auras + 1] = {
+			key = "concentration", spellID = concID, name = name, icon = icon,
+			families = FamilyNames(PALADIN_SPELLS.concentration),
+			active = HasAnyAura(state.activeIDs, state.activeNames, PALADIN_SPELLS.concentration),
+			score = isHoly and 500 or 0.1, metric = L.BUFFADV_CAST_PROTECT_NOTE, tieOrder = isHoly and 1 or 3,
+		}
+	end
+	if #auras > 0 then
+		groups[#groups + 1] = {
+			id = "auras", title = L.BUFFADV_GROUP_AURAS,
+			entries = SortEntries(auras), reliable = state.statsReadable,
+		}
+	end
+
+	return { class = "PALADIN", specName = state.specName, context = state.context, groups = groups }
+end
+
+local function ShamanImbueDPS(kind, spellID, rank, state, baseDamage, elemRank, hasStormstrike)
+	if not state.hasWeapon then return 0 end
+	local nums = SpellNumbers(spellID)
+	local group
+	for _, entry in ipairs(IMBUE_LIST) do
+		if entry.kind == kind then group = entry break end
+	end
+	local fallback = group and group.values[rank] or 0
+	local speed, baseSpeed, mult = state.speed, state.baseSpeed, state.dmgMult
+	if kind == "rock" then
+		local rockAP = (nums[1] and nums[1] > 0) and nums[1] or (fallback * (1 + ROCK_TALENT_STEP * elemRank))
+		return (rockAP / 14 * baseSpeed * mult / speed) * (1 + state.crit) * state.armorFactor
+	elseif kind == "fire" then
+		local upper = (nums[2] and nums[1] and nums[2] >= nums[1]) and nums[2] or fallback
+		local perHit = math.max(0, upper * baseSpeed / 4 + FIRE_COEFF * state.fireSP) * (1 + 0.05 * elemRank)
+		local ss = hasStormstrike and (STORMSTRIKE_PER_MIN / 60 * perHit) or 0
+		return (perHit / speed + ss) * (1 + state.spellCrit[3] / 2)
+	elseif kind == "frost" then
+		local base = (nums[1] and nums[1] > 0) and nums[1] or fallback
+		local perHit = math.max(0, base + FROST_COEFF * state.frostSP) * (1 + 0.05 * elemRank)
+		return perHit * (1 + state.spellCrit[5] / 2) * math.min(1, FROST_PPM * baseSpeed / 60) / speed
+	elseif kind == "wind" then
+		local chance = (nums[1] and nums[1] <= 100) and (nums[1] / 100) or 0.20
+		local attacks = (nums[2] and nums[2] >= 1 and nums[2] <= 5) and nums[2] or 2
+		local bonusAP = (nums[3] and nums[3] > 0) and nums[3] or fallback
+		local extraAP = bonusAP * (1 + (WIND_TALENT_BONUS[elemRank] or 0))
+		local skipped = math.max(0, math.ceil(WIND_COOLDOWN / speed - 1e-6) - 1)
+		local activations = chance / ((1 + chance * skipped) * speed)
+		local perAttack = baseDamage + extraAP / 14 * baseSpeed * mult
+		local ss = hasStormstrike and (STORMSTRIKE_PER_MIN / 60 * chance * attacks * perAttack) or 0
+		return (activations * attacks * perAttack + ss) * (1 + state.crit) * state.armorFactor
+	end
+	return 0
+end
+
+local function EvaluateShaman(state)
+	local w, isEle, isResto = state.weights, state.tree == 1, state.tree == 3
+	local elemRank = math.min(3, state.talents[TALENT_IDS.ELEMENTAL_WEAPONS] or 0)
+	local hasStormstrike = IsKnownSpell(STORMSTRIKE_ID)
+	local activeImbue = state.mainEnchant and imbuesByEnchant[state.mainEnchant] or nil
+	local groups = {}
+
+	-- 1. Weapon imbues compared simultaneously on neutral weapon damage.
+	local baseDamage = state.avgDamage
+	if state.hasWeapon and activeImbue and activeImbue.kind == "rock" then
+		local nums = SpellNumbers(activeImbue.spellID)
+		local fallback = IMBUE_LIST[1].values[activeImbue.rank] or 0
+		local rockAP = (nums[1] and nums[1] > 0) and nums[1] or (fallback * (1 + ROCK_TALENT_STEP * elemRank))
+		baseDamage = math.max(1, baseDamage - rockAP / 14 * state.baseSpeed * state.dmgMult)
+	end
+	local imbues = {}
+	for index, group in ipairs(IMBUE_LIST) do
+		local id, rank = HighestKnown(group.spells)
+		if id then
+			local dps = ShamanImbueDPS(group.kind, id, rank, state, baseDamage, elemRank, hasStormstrike)
+			local name, icon = SpellLabel(id)
+			imbues[#imbues + 1] = {
+				key = group.kind, spellID = id, name = name, icon = icon,
+				families = FamilyNames(group.spells),
+				active = activeImbue and activeImbue.kind == group.kind or false,
+				score = dps, dps = dps,
+				metric = state.hasWeapon and L.BUFFADV_METRIC_DPS:format(dps) or L.BUFFADV_NO_WEAPON, tieOrder = index,
+			}
+		end
+	end
+	if #imbues > 0 then
+		groups[#groups + 1] = {
+			id = "imbues", title = L.BUFFADV_GROUP_IMBUES,
+			entries = SortEntries(imbues), reliable = state.hasWeapon,
+		}
+	end
+
+	-- 2. Elemental Shields: Lightning Shield vs. Water Shield.
+	local shields = {}
+	local lsID = HighestKnown(SHAMAN_SPELLS.lightningShield)
+	if lsID then
+		local impLS = 1 + 0.05 * math.min(3, state.talents[TALENT_IDS.IMP_LIGHTNING_SHIELD] or 0)
+		local baseDmg = FirstDescValue(lsID, SHAMAN_SPELLS.lightningShieldDmg[lsID])
+		local dps = (baseDmg + 0.267 * state.natureSP) * impLS * (state.context == "solo" and 0.28 or 0.05)
+		local score = isResto and (dps * 0.2) or (dps * 14 * math.max(w.AP or 0.6, w.SP or 0.6))
+		local name, icon = SpellLabel(lsID)
+		shields[#shields + 1] = {
+			key = "lightningShield", spellID = lsID, name = name, icon = icon,
+			families = FamilyNames(SHAMAN_SPELLS.lightningShield),
+			active = HasAnyAura(state.activeIDs, state.activeNames, SHAMAN_SPELLS.lightningShield),
+			score = score, dps = dps, metric = L.BUFFADV_METRIC_DPS:format(dps), tieOrder = isResto and 2 or 1,
+		}
+	end
+	if IsKnownSpell(SHAMAN_SPELLS.waterShield[1]) or IsKnownSpell(SHAMAN_SPELLS.waterShieldTalent) then
+		local wsID = SHAMAN_SPELLS.waterShield[1]
+		local mp5 = state.maxMana * 0.02 * (state.context == "solo" and 1.1 or (0.3 + 2.0 * state.spellCrit[4]))
+		local mp5Weight = isResto and math.max(w.MP5 or 0.45, 2.5) or (isEle and math.max(w.MP5 or 0.35, 0.8) or (w.MP5 or 0.2))
+		local score = mp5 > 0 and (mp5 * mp5Weight) or (isResto and 100 or 1)
+		local name, icon = SpellLabel(wsID)
+		shields[#shields + 1] = {
+			key = "waterShield", spellID = wsID, name = name, icon = icon,
+			families = FamilyNames(SHAMAN_SPELLS.waterShield),
+			active = HasAnyAura(state.activeIDs, state.activeNames, SHAMAN_SPELLS.waterShield),
+			score = score,
+			metric = mp5 > 0 and L.BUFFADV_METRIC_EP_MP5:format(score, mp5) or L.BUFFADV_MANA_NOTE,
+			tieOrder = isResto and 1 or 2,
+		}
+	end
+	if #shields > 0 then
+		groups[#groups + 1] = {
+			id = "shields", title = L.BUFFADV_GROUP_SHIELDS,
+			entries = SortEntries(shields), reliable = state.maxMana > 0,
+		}
+	end
+
+	-- 3. Buff Totems (Earth, Air, Water).
+	local earth = {}
+	local soeID = HighestKnown(SHAMAN_SPELLS.strengthOfEarth)
+	if soeID then
+		local str = SHAMAN_SPELLS.strengthOfEarthVal[soeID] or 7
+		local score = str * (w.STR or 0)
+		local name, icon = SpellLabel(soeID)
+		earth[#earth + 1] = {
+			key = "strengthOfEarth", spellID = soeID, name = name, icon = icon, score = score,
+			metric = L.BUFFADV_METRIC_EP_STAT:format(score, str, PlainString(ITEM_MOD_STRENGTH_SHORT) or "STR"), tieOrder = 1,
+		}
+	end
+	local skinID = HighestKnown(SHAMAN_SPELLS.stoneskin)
+	if skinID then
+		local dr = SHAMAN_SPELLS.stoneskinVal[skinID] or 3
+		local name, icon = SpellLabel(skinID)
+		earth[#earth + 1] = {
+			key = "stoneskin", spellID = skinID, name = name, icon = icon,
+			score = state.context == "solo" and (dr * 0.6) or (dr * 0.1),
+			metric = L.BUFFADV_METRIC_DR:format(dr), tieOrder = 2,
+		}
+	end
+	if #earth > 0 then
+		groups[#groups + 1] = { id = "earthTotems", title = L.BUFFADV_GROUP_EARTH_TOTEMS, entries = SortEntries(earth), reliable = true }
+	end
+
+	local air = {}
+	local goaID = HighestKnown(SHAMAN_SPELLS.graceOfAir)
+	if goaID then
+		local agi = SHAMAN_SPELLS.graceOfAirVal[goaID] or 49
+		local score = agi * (w.AGI or 0)
+		local name, icon = SpellLabel(goaID)
+		air[#air + 1] = {
+			key = "graceOfAir", spellID = goaID, name = name, icon = icon, score = score,
+			metric = L.BUFFADV_METRIC_EP_STAT:format(score, agi, PlainString(ITEM_MOD_AGILITY_SHORT) or "AGI"), tieOrder = 1,
+		}
+	end
+	local wftID = HighestKnown(SHAMAN_SPELLS.windfuryTotem)
+	if wftID then
+		local blocked = activeImbue ~= nil
+		local dps = 0
+		if not blocked and state.hasWeapon then
+			local bonusAP = SHAMAN_SPELLS.windfuryTotemAP[wftID] or 95
+			dps = 0.20 * (baseDamage + bonusAP / 14 * state.baseSpeed * state.dmgMult) * (1 + state.crit) * state.armorFactor / state.speed
+		end
+		local name, icon = SpellLabel(wftID)
+		air[#air + 1] = {
+			key = "windfuryTotem", spellID = wftID, name = name, icon = icon,
+			score = blocked and -1 or (dps * 14 * (w.AP or 0)), dps = dps,
+			metric = blocked and L.BUFFADV_BLOCKED_BY_IMBUE or L.BUFFADV_METRIC_DPS:format(dps), tieOrder = 2,
+		}
+	end
+	if #air > 0 then
+		groups[#groups + 1] = { id = "airTotems", title = L.BUFFADV_GROUP_AIR_TOTEMS, entries = SortEntries(air), reliable = true }
+	end
+
+	local water = {}
+	local restMult = 1 + 0.05 * math.min(5, state.talents[TALENT_IDS.RESTORATIVE_TOTEMS] or 0)
+	local msID = HighestKnown(SHAMAN_SPELLS.manaSpring)
+	if msID then
+		local mp5 = (SHAMAN_SPELLS.manaSpringMP5[msID] or 10) * restMult
+		local score = mp5 * math.max(w.MP5 or 0.35, isResto and 1.0 or 0.35)
+		local name, icon = SpellLabel(msID)
+		water[#water + 1] = {
+			key = "manaSpring", spellID = msID, name = name, icon = icon, score = score,
+			metric = L.BUFFADV_METRIC_EP_MP5:format(score, mp5), tieOrder = 1,
+		}
+	end
+	local hsID = HighestKnown(SHAMAN_SPELLS.healingStream)
+	if hsID then
+		local hps = (SHAMAN_SPELLS.healingStreamHPS[hsID] or 2.5) * restMult
+		local name, icon = SpellLabel(hsID)
+		water[#water + 1] = {
+			key = "healingStream", spellID = hsID, name = name, icon = icon,
+			score = hps * (isResto and 2.0 or 0.5), metric = L.BUFFADV_METRIC_HPS:format(hps), tieOrder = 2,
+		}
+	end
+	if #water > 0 then
+		groups[#groups + 1] = { id = "waterTotems", title = L.BUFFADV_GROUP_WATER_TOTEMS, entries = SortEntries(water), reliable = true }
+	end
+
+	return { class = "SHAMAN", specName = state.specName, context = state.context, groups = groups }
+end
+
+local cachedResult, cachedKey
+
+function Advisor.Invalidate()
+	cachedResult, cachedKey = nil, nil
+end
+
+function Advisor.Evaluate(armorPct, contextMode, force)
+	local resolved = ResolveContext(contextMode or "auto")
+	local key = tostring(armorPct or 30) .. ":" .. resolved
+	if not force and cachedResult and cachedKey == key then
+		return cachedResult
+	end
+	local state, err = ReadState(armorPct, resolved)
+	if not state then
+		if err == "combat" and cachedResult then
+			return cachedResult, "cached"
+		end
+		return nil, err
+	end
+	local result = state.class == "PALADIN" and EvaluatePaladin(state) or EvaluateShaman(state)
+	cachedResult, cachedKey = result, key
+	return result
+end
+
+function Advisor.Best(groupID, armorPct, contextMode, requireReliable)
+	local sim = ns:GetModule("DPSSim")
+	local armor = armorPct or (sim and sim.cdb and sim.cdb.armor) or 30
+	local mode = contextMode or (sim and sim.cdb and sim.cdb.context) or "auto"
+	local result = Advisor.Evaluate(armor, mode)
+	if not result then return nil end
+	for _, group in ipairs(result.groups) do
+		if group.id == groupID and group.entries[1] then
+			if requireReliable and not group.reliable then return nil end
+			return group.entries[1]
+		end
+	end
+	return nil
+end

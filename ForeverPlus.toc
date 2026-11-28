@@ -28,6 +28,8 @@ Modules\ChatMessageFilters.lua
 Modules\ChatPersistentAccount.lua
 Modules\Loot.lua
 Modules\Tooltip.lua
+Modules\TooltipPlayersIn.lua
+Modules\TooltipTrainer.lua
 Modules\QuestieInfo.lua
 Data\EmitterSounds.lua
 Modules\Minimap.lua

@@ -20,6 +20,7 @@ Data\DatabaseLoader.lua
 Core\Settings.xml
 Core\Settings.lua
 Core\Widgets.lua
+Core\WidgetsArtPlayers.lua
 Core\QuestieDB.lua
 Core\Mover.lua
 

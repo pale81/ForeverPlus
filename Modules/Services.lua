@@ -133,23 +133,57 @@ local function BankBags()
 	return bags
 end
 
--- Bank slot for the item: a stack with room (and how much fits), else an empty slot.
-local function FindBankSlot(itemID, maxStack)
-	local free
-	for _, bag in ipairs(BankBags()) do
-		for slot = 1, C_Container.GetContainerNumSlots(bag) do
+local INDEX_BUDGET = 2 -- ms per step for reading the bank; reading it all in every step took 7 ms in game
+
+-- The bank as an index for one deposit run, read in slices: items[itemID] = { { bag, slot }, ... } and the empty
+-- slots in order. Returns true once all of it is read; `all` reads the rest now.
+local function ReadBankIndex(bank, all)
+	local start = debugprofilestop()
+	while bank.bags[bank.bagIndex] do
+		local bag = bank.bags[bank.bagIndex]
+		local slots = C_Container.GetContainerNumSlots(bag)
+		while bank.slot <= slots do
+			local slot = bank.slot
+			bank.slot = slot + 1
 			local info = C_Container.GetContainerItemInfo(bag, slot)
-			if info then
-				if info.itemID == itemID and not info.isLocked and info.stackCount < maxStack then
-					return bag, slot, maxStack - info.stackCount
+			if info and info.itemID then
+				local list = bank.items[info.itemID]
+				if not list then
+					list = {}
+					bank.items[info.itemID] = list
 				end
-			elseif not free then
-				free = { bag, slot }
+				list[#list + 1] = { bag, slot }
+			elseif not info then
+				bank.free[#bank.free + 1] = { bag, slot }
+			end
+			if not all and debugprofilestop() - start > INDEX_BUDGET then
+				return false
 			end
 		end
+		bank.bagIndex, bank.slot = bank.bagIndex + 1, 1
 	end
-	if free then
-		return free[1], free[2], maxStack
+	return true
+end
+
+local function NewBankIndex()
+	return { bags = BankBags(), bagIndex = 1, slot = 1, items = {}, free = {}, freeNext = 1 }
+end
+
+-- Bank slot for the item: a stack with room (and how much fits), else an empty slot (then also the index entry).
+-- Every slot from the index is read again, since the bank may have changed since.
+local function FindBankSlot(bank, itemID, maxStack)
+	for _, pos in ipairs(bank.items[itemID] or {}) do
+		local info = C_Container.GetContainerItemInfo(pos[1], pos[2])
+		if info and info.itemID == itemID and not info.isLocked and info.stackCount < maxStack then
+			return pos[1], pos[2], maxStack - info.stackCount
+		end
+	end
+	while bank.free[bank.freeNext] do
+		local pos = bank.free[bank.freeNext]
+		if not C_Container.GetContainerItemInfo(pos[1], pos[2]) then
+			return pos[1], pos[2], maxStack, pos
+		end
+		bank.freeNext = bank.freeNext + 1
 	end
 end
 
@@ -166,14 +200,32 @@ local function Finish()
 	end
 end
 
--- One move per call; nil when nothing is left to do.
+-- Whether the bag item is a reagent, remembered per item for the run once its data is there.
+local function RunIsReagent(info)
+	run.reagent = run.reagent or {}
+	local known = run.reagent[info.itemID]
+	if known == nil then
+		known = IsReagent(info)
+		if known or C_Item.IsItemDataCachedByID(info.itemID) then
+			run.reagent[info.itemID] = known
+		end
+	end
+	return known
+end
+
+-- One move per call; nil when nothing is left to do. Goes on from the bag slot of the last move.
 local function DepositOne()
-	for bag = BACKPACK_CONTAINER, LAST_BAG do
-		for slot = 1, C_Container.GetContainerNumSlots(bag) do
+	run.bank = run.bank or NewBankIndex()
+	ReadBankIndex(run.bank, true)
+	local bank = run.bank
+	local firstBag, firstSlot = run.bag or BACKPACK_CONTAINER, run.slot or 1
+	for bag = firstBag, LAST_BAG do
+		for slot = bag == firstBag and firstSlot or 1, C_Container.GetContainerNumSlots(bag) do
 			local info = C_Container.GetContainerItemInfo(bag, slot)
-			if info and info.itemID and not info.isLocked and not run.skip[info.itemID] and IsReagent(info) then
+			if info and info.itemID and not info.isLocked and not run.skip[info.itemID] and RunIsReagent(info) then
+				run.bag, run.slot = bag, slot
 				local maxStack = ns.Number(C_Item.GetItemMaxStackSizeByID(info.itemID), 1)
-				local targetBag, targetSlot, room = FindBankSlot(info.itemID, maxStack)
+				local targetBag, targetSlot, room, freePos = FindBankSlot(bank, info.itemID, maxStack)
 				if not targetBag then
 					-- No room for this one; others may still stack onto partial stacks.
 					run.skip[info.itemID] = true
@@ -192,6 +244,12 @@ local function DepositOne()
 				else
 					run.moved = run.moved + 1
 					run.wait = { targetBag, targetSlot }
+					if freePos then
+						bank.freeNext = bank.freeNext + 1
+						local list = bank.items[info.itemID] or {}
+						bank.items[info.itemID] = list
+						list[#list + 1] = freePos
+					end
 				end
 				return true
 			end
@@ -210,6 +268,10 @@ local function Step()
 	end
 	if GetCursorInfo() then
 		return -- the player is holding something
+	end
+	run.bank = run.bank or NewBankIndex()
+	if not ReadBankIndex(run.bank) then
+		return -- the rest of the bank in the next steps
 	end
 	if run.wait then
 		local info = C_Container.GetContainerItemInfo(run.wait[1], run.wait[2])

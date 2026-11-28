@@ -207,7 +207,7 @@ def split(args):
         path = os.path.join(folder, files[k])
         with open(path, "w", encoding="utf-8") as f:
             f.write("\n".join(body(k, chunk)) + "\n")
-        res = subprocess.run(["luacheck", "--formatter", "plain", "--codes", "--", path], capture_output=True, text=True)
+        res = subprocess.run(["luacheck", "--no-config", "--std", "lua51", "--formatter", "plain", "--codes", "--", path], capture_output=True, text=True)
         return [(m.group(2), m.group(3)) for m in GLOBAL.finditer(res.stdout)]
 
     def cross_names(chs):

@@ -3,7 +3,7 @@ local _, ns = ...
 local Visuals = ns:GetModule("Visuals")
 local P = ns.VisualsPrivate
 local AurasAreSecret, RecolorBuffButtons, SetSealState = P.AurasAreSecret, P.RecolorBuffButtons, P.SetSealState
-local UpdateImbues, buffButtons, sealExpiration = P.UpdateImbues, P.buffButtons, P.sealExpiration
+local UpdateImbues, buffButtons = P.UpdateImbues, P.buffButtons
 
 ---------------------------------------------------------------------------
 -- Active totem timers on the Shaman totem bar (MultiCastActionBarFrame).
@@ -303,7 +303,7 @@ local function UpdateActiveAuras()
 		if sealEnd == nil then
 			sealEnd = 0
 		end
-		sealChanged = sealExpiration ~= sealEnd
+		sealChanged = P.sealExpiration ~= sealEnd
 		SetSealState(sealEnd, sealID)
 	end
 	if P.paladinEnabled and (changed or readabilityChanged or sealChanged) then

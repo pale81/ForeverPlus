@@ -78,7 +78,7 @@ local paladinBlessing, paladinAura, paladinSeal
 local paladinBlessingNames, paladinAuraNames
 local showPaladinBlessing, showPaladinAura, showPaladinSeal
 local paladinButtons = {}
-local sealExpiration, sealTimer
+local sealTimer
 
 local function StopSealTimer()
 	if sealTimer then
@@ -88,10 +88,10 @@ local function StopSealTimer()
 end
 
 local function SetSealState(expiration, auraID)
-	if sealExpiration ~= expiration then
+	if P.sealExpiration ~= expiration then
 		StopSealTimer()
 	end
-	sealExpiration, P.sealAuraID = expiration, auraID
+	P.sealExpiration, P.sealAuraID = expiration, auraID
 end
 
 local function SealMissingInCombat()
@@ -99,10 +99,10 @@ local function SealMissingInCombat()
 		StopSealTimer()
 		return false
 	end
-	if type(sealExpiration) ~= "number" then
+	if type(P.sealExpiration) ~= "number" then
 		return false
 	end
-	local remaining = sealExpiration - GetTime()
+	local remaining = P.sealExpiration - GetTime()
 	if remaining <= 0 then
 		return true
 	end
@@ -466,4 +466,3 @@ P.SetSealState = SetSealState
 P.UpdateCombatBuffHighlights = UpdateCombatBuffHighlights
 P.UpdateCombatBuffWatch = UpdateCombatBuffWatch
 P.UpdatePaladinWatch = UpdatePaladinWatch
-P.sealExpiration = sealExpiration

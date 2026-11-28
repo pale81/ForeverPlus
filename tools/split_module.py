@@ -352,6 +352,15 @@ def split(args):
         print("%5d %s" % (len(out), os.path.join(folder, files[k])))
     print("shared: %d, state in P: %s" % (len(cross), ", ".join(mutable) or "none"))
 
+    # The module variable may be unused in the first file now: keep the call, drop the name.
+    if module:
+        first = os.path.join(folder, files[0])
+        res = subprocess.run(["luacheck", "--formatter", "plain", "--codes", "--", first], capture_output=True, text=True)
+        if "(W211) unused variable '%s'" % module.group(1) in res.stdout:
+            text = open(first, encoding="utf-8").read()
+            text = re.sub(r"(?m)^local %s\s*=\s*ns:NewModule\(" % module.group(1), "ns:NewModule(", text, count=1)
+            open(first, "w", encoding="utf-8").write(text)
+
     # Every use of a name moved into P must say P.: a bare one would be a global now.
     left = []
     for f in files:

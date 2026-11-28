@@ -332,8 +332,9 @@ local env = setmetatable({
 		return { professionID = id == 2001 and 171 or 0 }
 	end },
 }, { __index = _G })
-local chatChunk = assert(loadfile(root .. "/Modules/Chat.lua"))
-setfenv(chatChunk, env)("ForeverPlus", ns)
+for _, file in ipairs({ "Chat", "ChatMessageFilters", "ChatPersistentAccount" }) do
+	setfenv(assert(loadfile(root .. "/Modules/" .. file .. ".lua")), env)("ForeverPlus", ns)
+end
 local teleportChunk = assert(loadfile(root .. "/Modules/Teleports.lua"))
 setfenv(teleportChunk, env)("ForeverPlus", ns)
 setfenv(chunk, env)

@@ -680,9 +680,10 @@ end)()
 	ERR_LEARN_SPELL_S = "Ihr habt den Zauber %s erlernt."
 	ERR_LEARN_ABILITY_S = "Ihr habt die Fähigkeit %s erlernt."
 	ERR_LEARN_PASSIVE_S = "Ihr habt den passiven Zauber %s erlernt."
-	local chunk = assert(loadfile(root .. "/Modules/Chat.lua"))
 	ns.modules.Chat = nil
-	chunk("ForeverPlus", ns)
+	for _, file in ipairs({ "Chat", "ChatMessageFilters", "ChatPersistentAccount" }) do
+		assert(loadfile(root .. "/Modules/" .. file .. ".lua"))("ForeverPlus", ns)
+	end
 	local chat = ns.modules.Chat
 	chat.db = { repeatSummary = true, repeatDelay = 30 }
 	local filter = uv(chat.UpdateRepeatSummary, "RepeatFilter")

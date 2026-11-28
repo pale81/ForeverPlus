@@ -24,6 +24,8 @@ Core\QuestieDB.lua
 Core\Mover.lua
 
 Modules\Chat.lua
+Modules\ChatMessageFilters.lua
+Modules\ChatPersistentAccount.lua
 Modules\Loot.lua
 Modules\Tooltip.lua
 Modules\QuestieInfo.lua

@@ -113,7 +113,7 @@ local RunFadeUpdate = ns.Measured("QoL: fade update", function(check, elapsed)
 	end
 end)
 
-driver:SetScript("OnUpdate", function(_, elapsed)
+ns.SetUpdate(driver, "QoL: mouseover driver", function(_, elapsed)
 	elapsedSinceCheck = elapsedSinceCheck + elapsed
 	local check = elapsedSinceCheck >= CHECK_INTERVAL
 	if check then
@@ -408,7 +408,7 @@ function QoL:UpdateMinimapButtons()
 			if IsAddonMinimapButton(child) then
 				if minimapButtons[child] == nil then
 					minimapButtons[child] = child:IsShown()
-					hooksecurefunc(child, "Show", KeepHidden)
+					hooksecurefunc(child, "Show", ns.Measured("QoL: keep minimap button hidden", KeepHidden))
 				end
 				if hide then
 					child:Hide()

@@ -215,7 +215,7 @@ local keepingCollapsed = false
 
 local function KeepCollapsed(window)
 	for _, method in ipairs({ "SetScale", "SetAlpha" }) do
-		hooksecurefunc(window, method, function(self)
+		hooksecurefunc(window, method, ns.Measured("Dialog: keep collapsed", function(self)
 			-- Not while it is being taken back (the calls below run this hook again).
 			if keepingCollapsed or not collapsed[self] or InCombatLockdown() then
 				return
@@ -227,7 +227,7 @@ local function KeepCollapsed(window)
 				self:SetAlpha(0)
 				keepingCollapsed = false
 			end
-		end)
+		end))
 	end
 end
 

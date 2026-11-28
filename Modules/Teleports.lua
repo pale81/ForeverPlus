@@ -320,7 +320,7 @@ function Teleports:CreateTrigger()
 	self.trigger = trigger
 	if MinimapCompassTexture then
 		-- Blizzard switches the frame art with "Rotate minimap".
-		hooksecurefunc(MinimapCompassTexture, "SetAtlas", LayoutTrigger)
+		hooksecurefunc(MinimapCompassTexture, "SetAtlas", ns.Measured("Teleports: layout trigger", LayoutTrigger))
 	end
 	LayoutTrigger()
 end

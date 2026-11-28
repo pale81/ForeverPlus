@@ -314,10 +314,10 @@ local function FrameBuffs()
 			FrameAuraButtons(container)
 			if type(container.UpdateSize) == "function" and not framedAuraContainers[container] then
 				framedAuraContainers[container] = true
-				hooksecurefunc(container, "UpdateSize", function()
+				hooksecurefunc(container, "UpdateSize", ns.Measured("Visuals: aura container size", function()
 					FrameAuraButtons(container)
 					ResizeAuraFrames()
-				end)
+				end))
 			end
 		end
 	end

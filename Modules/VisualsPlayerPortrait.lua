@@ -249,7 +249,7 @@ function Visuals:OnLogin()
 	OutlineFonts()
 	HookParchmentWindows()
 	if MainActionBar and MainActionBar.UpdateEndCaps then
-		hooksecurefunc(MainActionBar, "UpdateEndCaps", ApplySquid)
+		hooksecurefunc(MainActionBar, "UpdateEndCaps", ns.Measured("Visuals: action bar end caps", ApplySquid))
 	end
 	ApplySquid()
 	FrameBuffs()

@@ -478,7 +478,7 @@ local function EnsureAnimationRunning()
 	frame:Show()
 	if not frame:GetScript("OnUpdate") then
 		P.animElapsed = CAMPFIRE_FRAME_INTERVAL
-		frame:SetScript("OnUpdate", OnAnimateUpdate)
+		ns.SetUpdate(frame, "WorldReactions: animate overlay", OnAnimateUpdate)
 	end
 end
 

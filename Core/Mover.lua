@@ -517,7 +517,7 @@ local function EnsureCatcherDriver()
 	end
 	catcherDriver = CreateFrame("Frame")
 	catcherDriver:Hide()
-	catcherDriver:SetScript("OnUpdate", function(_, elapsed)
+	ns.SetUpdate(catcherDriver, "Mover: scale catcher", function(_, elapsed)
 		catcherElapsed = catcherElapsed + elapsed
 		if catcherElapsed < 0.1 then
 			return

@@ -331,11 +331,11 @@ local function UpdateCalendarButton()
 			target:HookScript("OnHide", ns.Measured("Chronicle: calendar hide", function()
 				calendarHovered = false
 			end))
-			target:HookScript("OnUpdate", function(self)
+			target:HookScript("OnUpdate", ns.Measured("Chronicle: calendar tooltip", function(self)
 				if calendarHovered then
 					AppendCalendarTooltip(self)
 				end
-			end)
+			end))
 		end
 	end
 	if calendarButton then

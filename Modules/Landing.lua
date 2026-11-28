@@ -84,7 +84,7 @@ local watcher
 function Landing:Apply()
 	watcher = watcher or CreateFrame("Frame")
 	state.since = nil
-	watcher:SetScript("OnUpdate", self.db.enabled and OnUpdate or nil)
+	ns.SetUpdate(watcher, "Landing: watcher", self.db.enabled and OnUpdate or nil)
 end
 
 function Landing:OnLogin()

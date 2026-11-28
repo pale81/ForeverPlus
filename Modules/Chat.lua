@@ -328,7 +328,7 @@ end
 local function HookEdges(chatFrame)
 	if not edgeHooked[chatFrame] and chatFrame.UpdateClampOffsets then
 		edgeHooked[chatFrame] = true
-		hooksecurefunc(chatFrame, "UpdateClampOffsets", ApplyEdges)
+		hooksecurefunc(chatFrame, "UpdateClampOffsets", ns.Measured("Chat: edges", ApplyEdges))
 	end
 	ApplyEdges(chatFrame)
 end

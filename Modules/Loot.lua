@@ -470,14 +470,14 @@ function Loot:OnLogin()
 	self:RegisterEvent("PLAYER_LOGOUT", function()
 		Flush()
 	end)
-	hooksecurefunc(C_Container, "UseContainerItem", function(bag, slot)
+	hooksecurefunc(C_Container, "UseContainerItem", ns.Measured("Loot: used container", function(bag, slot)
 		if self.db.summary then
 			local link = C_Container.GetContainerItemLink(bag, slot)
 			if link then
 				lastContainer = { name = link, time = GetTime() }
 			end
 		end
-	end)
+	end))
 	-- The mouse over the link is enough to look at the list; the click keeps it as a window.
 	local function LinkId(link)
 		return type(link) == "string" and link:sub(1, #LINK_PREFIX) == LINK_PREFIX and tonumber(link:sub(#LINK_PREFIX + 1))

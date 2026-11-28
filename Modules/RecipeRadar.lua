@@ -610,8 +610,10 @@ local function OnMinimapUpdate(_, elapsed)
 	end
 end
 
+local MeasuredMinimapUpdate = ns.Measured("RecipeRadar: minimap update", OnMinimapUpdate)
+
 local function UpdateMinimapDriver()
-	minimapHolder:SetScript("OnUpdate", (#activePins > 0 and (moving or turning)) and OnMinimapUpdate or nil)
+	minimapHolder:SetScript("OnUpdate", (#activePins > 0 and (moving or turning)) and MeasuredMinimapUpdate or nil)
 end
 
 local function RefreshMinimap(checked)

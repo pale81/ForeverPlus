@@ -225,6 +225,19 @@ local function FadeUIParentChildren(state, excluded, ...)
 	end
 end
 
+-- The parts of hiding the interface, each in the measurement (`/fp messen`), to find a slow one.
+local MeasuredFadeChildren = ns.Measured("Wanderlust: hide interface (frames)", FadeUIParentChildren)
+
+local MeasuredMinimapEntries = ns.Measured("Wanderlust: hide interface (minimap)", function(state, qol)
+	RecordSoftEntry(state.minimap, MinimapCluster, qol)
+	RecordSoftEntry(state.minimap, Minimap, qol)
+	RecordSoftEntry(state.minimap, MinimapBackdrop, qol)
+	wipe(softVisited)
+	CollectIndependentOverlays(MinimapCluster, state.minimap, softVisited, qol, 2)
+	CollectIndependentOverlays(Minimap, state.minimap, softVisited, qol, 2)
+	wipe(softVisited)
+end)
+
 local function SyncSoftChat()
 	if not P.softHidden or P.fishingHidden then return end
 	local showChat = Wanderlust.db.showChat
@@ -302,13 +315,7 @@ local function EnterSoftHide()
 	P.softHardCheckElapsed = 0
 
 	-- Minimap cluster, backdrop and independent overlays (capped depth avoids crawling pin subtrees).
-	RecordSoftEntry(state.minimap, MinimapCluster, qol)
-	RecordSoftEntry(state.minimap, Minimap, qol)
-	RecordSoftEntry(state.minimap, MinimapBackdrop, qol)
-	wipe(softVisited)
-	CollectIndependentOverlays(MinimapCluster, state.minimap, softVisited, qol, 2)
-	CollectIndependentOverlays(Minimap, state.minimap, softVisited, qol, 2)
-	wipe(softVisited)
+	MeasuredMinimapEntries(state, qol)
 
 	-- BagsBar toggles on hover / open bags when showBags is enabled.
 	if CanFadeFrame(BagsBar) then
@@ -320,7 +327,7 @@ local function EnterSoftHide()
 
 	local excluded = BuildSoftExcluded()
 	if UIParent.GetChildren then
-		FadeUIParentChildren(state, excluded, UIParent:GetChildren())
+		MeasuredFadeChildren(state, excluded, UIParent:GetChildren())
 	end
 	wipe(softExcluded)
 
@@ -572,13 +579,17 @@ P.RestoreUI = function()
 	end
 end
 
+local MeasuredHiddenSync = ns.Measured("Wanderlust: hide interface (sync)", function()
+	P.UpdateHiddenUI(true)
+end)
+
 local function HideUI()
 	-- No open target or window is hidden, so its OnHide cannot play a close sound.
 	P.hidUI = true
 	SavePeekArea()
 	if Wanderlust.db.softHide or P.fishingHidden then
 		EnterSoftHide()
-		P.UpdateHiddenUI(true)
+		MeasuredHiddenSync()
 		return
 	end
 	UpdateHiddenChat()

@@ -22,6 +22,7 @@ local Auction = ns:NewModule("Auction", {
 		vendorProfitSort = true, -- profitable offers with the highest merchant profit first
 		scoreSort = false, -- "Upgrades": only items better than what is worn, the biggest gain first
 		scoreValueSort = false, -- "Value": only items better than what is worn, the most gain per gold first
+		recipeUpgrades = true, -- also mark recipes in the auction house when the crafted item would be better
 		hideVendorItems = false, -- the buy list without goods a merchant sells freely for gold
 		duration24 = true,
 		startTab = "buy",
@@ -233,11 +234,22 @@ local function UpdateGainLabel(cell)
 end
 
 local function OnItemCell(cell, itemKey)
+	if Auction.UntrackPendingRecipeCell then
+		Auction.UntrackPendingRecipeCell(cell)
+	end
 	local state = false
 	-- Not in the list of one's own auctions (its cells have a prefix).
 	if not cell.Prefix and cell.Icon and cell.Icon:IsShown() and ns.ItemLinkUpgradeState then
 		local link = Auction.RowLink(cell.rowData, itemKey)
 		state = link and ns.ItemLinkUpgradeState(link) or false
+		if not state and Auction.RecipeUpgradeState then
+			local recipeState, _, missingID = Auction.RecipeUpgradeState(cell.rowData, itemKey, link)
+			if recipeState then
+				state = recipeState
+			elseif missingID and Auction.TrackPendingRecipeCell then
+				Auction.TrackPendingRecipeCell(cell, itemKey, missingID)
+			end
+		end
 	end
 	local arrow = itemArrows[cell]
 	if not arrow and state then
@@ -255,6 +267,9 @@ local function OnItemCell(cell, itemKey)
 end
 
 local function OnItemCellCleared(cell)
+	if Auction.UntrackPendingRecipeCell then
+		Auction.UntrackPendingRecipeCell(cell)
+	end
 	if itemArrows[cell] then
 		itemArrows[cell]:Hide()
 	end

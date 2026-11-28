@@ -125,6 +125,14 @@ function Auction.SortKey(rowData, index)
 			link = select(2, C_Item.GetItemInfo(itemID))
 		end
 		local gain, block = ns.ItemLinkRating(link)
+		if gain == false and Auction.RecipeRating then
+			local recipeGain, recipeBlock, missingID = Auction.RecipeRating(rowData, link)
+			if missingID then
+				return { RANK_LOADING, 0, index }
+			elseif recipeGain then
+				gain, block = recipeGain, recipeBlock
+			end
+		end
 		if gain == nil or (not link and itemID and not C_Item.IsItemDataCachedByID(itemID)) then
 			VendorPrice(itemID) -- asks for the item data once
 			return { RANK_LOADING, 0, index }

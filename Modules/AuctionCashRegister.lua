@@ -542,6 +542,15 @@ function Auction:OnOptionChanged(key)
 		or key == "hideVendorItems" or key == "scoreValueSort" then
 		ApplyBuyFilter()
 		P.UpdateClearButton()
+	elseif key == "recipeUpgrades" then
+		if P.Rated() then
+			ApplyBuyFilter()
+		else
+			local browseFrame = AuctionHouseFrame and AuctionHouseFrame.BrowseResultsFrame
+			if browseFrame and browseFrame.ItemList and browseFrame.ItemList.RefreshScrollFrame then
+				browseFrame.ItemList:RefreshScrollFrame()
+			end
+		end
 	elseif key == "vendorQuickBuy" then
 		local browseFrame = AuctionHouseFrame and AuctionHouseFrame.BrowseResultsFrame
 		if browseFrame and browseFrame.ItemList and browseFrame.ItemList.RefreshScrollFrame then
@@ -564,6 +573,7 @@ Auction.options = {
 	{ key = "scoreSort", type = "toggle", name = L.AUCTION_SCORE_SORT, desc = L.AUCTION_SCORE_SORT_DESC, new = true },
 	{ key = "scoreValueSort", type = "toggle", name = L.AUCTION_SCORE_VALUE_SORT, desc = L.AUCTION_SCORE_VALUE_SORT_DESC,
 		new = true },
+	{ key = "recipeUpgrades", type = "toggle", name = L.AUCTION_RECIPE_UPGRADES, desc = L.AUCTION_RECIPE_UPGRADES_DESC, new = true },
 	{ key = "hideVendorItems", type = "toggle", name = L.AUCTION_HIDE_VENDOR_ITEMS, desc = L.AUCTION_HIDE_VENDOR_ITEMS_DESC, new = true },
 	{ key = "craftPrices", type = "toggle", name = L.AUCTION_CRAFT_PRICES, desc = L.AUCTION_CRAFT_PRICES_DESC, new = true },
 	{ key = "duration24", type = "toggle", name = L.AUCTION_DURATION_24, desc = L.AUCTION_DURATION_24_DESC },

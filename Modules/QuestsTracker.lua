@@ -384,6 +384,14 @@ local function VerifyOrder(sorted)
 end
 
 
+-- The parts of a sort, each in the measurement (`/fp messen`), to find a slow one; they pass fn and its results on.
+local function PassOn(fn, ...)
+	return fn(...)
+end
+local MeasuredFacts = ns.MeasuredReturn("Quests: tracker sort (facts)", PassOn)
+local MeasuredTabs = ns.MeasuredReturn("Quests: tracker sort (tabs)", PassOn)
+local MeasuredWrite = ns.MeasuredReturn("Quests: tracker sort (write)", PassOn)
+
 function P.SortTracker()
 	sortPending = false
 	if InCombatLockdown() then
@@ -396,7 +404,7 @@ function P.SortTracker()
 		end
 		return
 	end
-	local facts = QuestFacts(true)
+	local facts = MeasuredFacts(QuestFacts, true)
 	local current = CurrentWatches(facts)
 	local wanted = WantedList(facts, current)
 	local world, instance, tab
@@ -405,13 +413,13 @@ function P.SortTracker()
 		tab = EffectiveTab(world, instance)
 	end
 	if P.UpdateTabs then
-		P.UpdateTabs(world, instance, tab)
+		MeasuredTabs(P.UpdateTabs, world, instance, tab)
 	end
 	local desired = DesiredWatches(facts, wanted, tab)
 	if SameOrder(current, desired) then
 		return
 	end
-	if not WriteWatches(current, desired) then
+	if not MeasuredWrite(WriteWatches, current, desired) then
 		ns.After("Quests: SortTracker (timer)", VERIFY_DELAY, function()
 			VerifyOrder(desired)
 		end)

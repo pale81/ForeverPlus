@@ -149,6 +149,8 @@ Modules\VisualsPaladinSelf.lua
 Modules\VisualsActiveTotem.lua
 Modules\VisualsPlayerPortrait.lua
 Modules\PortraitModes.lua
+Modules\PortraitModesWoWStyle.lua
+Modules\PortraitModesPortraitWheel.lua
 Modules\Camera.lua
 Modules\XPBar.lua
 Modules\MeterReset.lua

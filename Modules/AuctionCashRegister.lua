@@ -465,16 +465,18 @@ function Auction:OnLogin()
 	if Menu and Menu.ModifyMenu then
 		Menu.ModifyMenu("MENU_AUCTION_HOUSE_SEARCH_FILTER", function(_, rootDescription)
 			rootDescription:CreateDivider()
-			ns.CreateOptionCheckbox(rootDescription, L.AUCTION_VENDOR_BUY_FILTER_MENU:format(Auction.db.vendorMinMargin or 0),
-				"Auction", "vendorBuyFilter",
-				L.AUCTION_VENDOR_BUY_FILTER_DESC)
-			if ns.ItemLinkRating then
-				ns.CreateOptionCheckbox(rootDescription, L.AUCTION_SCORE_SORT, "Auction", "scoreSort", L.AUCTION_SCORE_SORT_DESC)
-				ns.CreateOptionCheckbox(rootDescription, L.AUCTION_SCORE_VALUE_SORT, "Auction", "scoreValueSort",
-					L.AUCTION_SCORE_VALUE_SORT_DESC)
-			end
-			ns.CreateOptionCheckbox(rootDescription, L.AUCTION_HIDE_VENDOR_ITEMS, "Auction", "hideVendorItems",
-				L.AUCTION_HIDE_VENDOR_ITEMS_DESC)
+			ns.AddSortedMenuEntries(rootDescription, function(menu)
+				ns.CreateOptionCheckbox(menu, L.AUCTION_VENDOR_BUY_FILTER_MENU:format(Auction.db.vendorMinMargin or 0),
+					"Auction", "vendorBuyFilter",
+					L.AUCTION_VENDOR_BUY_FILTER_DESC)
+				if ns.ItemLinkRating then
+					ns.CreateOptionCheckbox(menu, L.AUCTION_SCORE_SORT, "Auction", "scoreSort", L.AUCTION_SCORE_SORT_DESC)
+					ns.CreateOptionCheckbox(menu, L.AUCTION_SCORE_VALUE_SORT, "Auction", "scoreValueSort",
+						L.AUCTION_SCORE_VALUE_SORT_DESC)
+				end
+				ns.CreateOptionCheckbox(menu, L.AUCTION_HIDE_VENDOR_ITEMS, "Auction", "hideVendorItems",
+					L.AUCTION_HIDE_VENDOR_ITEMS_DESC)
+			end)
 		end)
 	end
 	ns.OnAddOnLoaded("Blizzard_AuctionHouseUI", function()

@@ -841,13 +841,15 @@ function ProfessionPlan:OnLogin()
 	if Menu and Menu.ModifyMenu then
 		Menu.ModifyMenu("MENU_PROFESSIONS_FILTER", ns.Measured("ProfessionPlan: filter menu", function(_, rootDescription)
 			rootDescription:CreateDivider()
-			local materials = ns.CreateOptionCheckbox(rootDescription, L.PROFPLAN_MATERIALS, "ProfessionPlan", "withMaterials",
-				L.PROFPLAN_MATERIALS_DESC)
-			materials:SetEnabled(MaterialsFilterAvailable)
-			local skillUps = ns.CreateOptionCheckbox(rootDescription, L.PROFPLAN_EFFICIENT, "ProfessionPlan", "efficientSkillUps",
-				L.PROFPLAN_EFFICIENT_DESC)
-			skillUps:SetEnabled(SkillUpFilterOn)
-			ns.CreateOptionCheckbox(rootDescription, L.PROFPLAN_FILTER, "ProfessionPlan", "upcoming", L.PROFPLAN_FILTER_DESC)
+			ns.AddSortedMenuEntries(rootDescription, function(menu)
+				local materials = ns.CreateOptionCheckbox(menu, L.PROFPLAN_MATERIALS, "ProfessionPlan", "withMaterials",
+					L.PROFPLAN_MATERIALS_DESC)
+				materials:SetEnabled(MaterialsFilterAvailable)
+				local skillUps = ns.CreateOptionCheckbox(menu, L.PROFPLAN_EFFICIENT, "ProfessionPlan", "efficientSkillUps",
+					L.PROFPLAN_EFFICIENT_DESC)
+				skillUps:SetEnabled(SkillUpFilterOn)
+				ns.CreateOptionCheckbox(menu, L.PROFPLAN_FILTER, "ProfessionPlan", "upcoming", L.PROFPLAN_FILTER_DESC)
+			end)
 		end))
 	end
 	ns.OnAddOnLoaded("Blizzard_Professions", function()

@@ -173,6 +173,158 @@ function ns.AddMapFilterEntry(fn)
 	ns.mapFilterEntries[#ns.mapFilterEntries + 1] = fn
 end
 
+-- German umlauts fold onto their base letters (DIN 5007-1) so menu entries sort naturally
+-- in both German and English clients.
+local MENU_UMLAUT_FOLD = {
+	["\195\132"] = "a", ["\195\164"] = "a", -- Ä, ä
+	["\195\150"] = "o", ["\195\182"] = "o", -- Ö, ö
+	["\195\156"] = "u", ["\195\188"] = "u", -- Ü, ü
+	["\195\159"] = "ss", -- ß
+}
+
+local function MenuSortKey(text)
+	if type(text) ~= "string" then
+		return ""
+	end
+	local clean = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+	clean = clean:gsub("\195[\132\150\156\159\164\182\188]", MENU_UMLAUT_FOLD)
+	return clean:lower()
+end
+
+local MENU_CREATORS = {
+	CreateCheckbox = "checkbox",
+	CreateButton = "button",
+	CreateRadio = "radio",
+	CreateColorSwatch = "colorSwatch",
+	CreateTitle = "title",
+	CreateDivider = "divider",
+}
+
+local function NewMenuRecorder(method, kind, args, n, index)
+	local node = {
+		_method = method,
+		_kind = kind,
+		_text = type(args and args[1]) == "string" and args[1] or "",
+		_args = args,
+		_n = n or 0,
+		_index = index or 0,
+		_children = {},
+		_ops = {},
+	}
+	return setmetatable(node, {
+		__index = function(_, key)
+			local childKind = MENU_CREATORS[key]
+			if childKind then
+				return function(self, ...)
+					local child = NewMenuRecorder(key, childKind, { ... }, select("#", ...), #self._children + 1)
+					self._children[#self._children + 1] = child
+					return child
+				end
+			end
+			return function(self, ...)
+				self._ops[#self._ops + 1] = { method = key, args = { ... }, n = select("#", ...) }
+			end
+		end,
+	})
+end
+
+-- Plain lists of checkboxes and buttons are grouped by visual shape (direct checkboxes,
+-- checkboxes with submenu, pure submenus, direct actions) with dividers between groups,
+-- alphabetical inside each group. Structured submenus (radios, titles, colour swatches) keep their order.
+local function CanSortMenuChildren(children)
+	for i = 1, #children do
+		local kind = children[i]._kind
+		if kind ~= "checkbox" and kind ~= "button" then
+			return false
+		end
+	end
+	return true
+end
+
+local function MenuEntryGroup(child)
+	local hasSubmenu = #child._children > 0
+	if child._kind == "checkbox" then
+		return hasSubmenu and 2 or 1
+	end
+	return hasSubmenu and 3 or 4
+end
+
+local ReplayMenuChildren
+
+local function ReplayMenuNode(parent, child)
+	local creator = parent and parent[child._method]
+	if type(creator) ~= "function" then
+		return
+	end
+	local elem = creator(parent, unpack(child._args, 1, child._n))
+	if not elem then
+		return
+	end
+	for i = 1, #child._ops do
+		local op = child._ops[i]
+		if type(elem[op.method]) == "function" then
+			elem[op.method](elem, unpack(op.args, 1, op.n))
+		end
+	end
+	if #child._children > 0 then
+		ReplayMenuChildren(elem, child._children)
+	end
+end
+
+ReplayMenuChildren = function(parent, children)
+	if #children == 0 then
+		return
+	end
+	if not CanSortMenuChildren(children) then
+		for i = 1, #children do
+			ReplayMenuNode(parent, children[i])
+		end
+		return
+	end
+	local ordered = {}
+	for i = 1, #children do
+		local child = children[i]
+		child._group = MenuEntryGroup(child)
+		child._sortKey = MenuSortKey(child._text)
+		ordered[i] = child
+	end
+	table.sort(ordered, function(a, b)
+		if a._group ~= b._group then
+			return a._group < b._group
+		end
+		if a._sortKey ~= b._sortKey then
+			return a._sortKey < b._sortKey
+		end
+		if a._text ~= b._text then
+			return a._text < b._text
+		end
+		return a._index < b._index
+	end)
+	local lastGroup
+	for i = 1, #ordered do
+		local child = ordered[i]
+		if lastGroup and child._group ~= lastGroup and type(parent.CreateDivider) == "function" then
+			parent:CreateDivider()
+		end
+		lastGroup = child._group
+		ReplayMenuNode(parent, child)
+	end
+end
+
+-- Records menu entries built by one function or a list of functions, then writes them into
+-- parent grouped by kind (toggles, toggle submenus, submenus, actions) and sorted alphabetically.
+function ns.AddSortedMenuEntries(parent, builders)
+	local recorder = NewMenuRecorder()
+	if type(builders) == "function" then
+		builders(recorder)
+	elseif type(builders) == "table" then
+		for _, fn in ipairs(builders) do
+			fn(recorder)
+		end
+	end
+	ReplayMenuChildren(parent, recorder._children)
+end
+
 -- A checkbox in a menu that switches an option of a module; the setting
 -- variable is the one of the settings page ("ForeverPlus_<module>_<key>").
 -- Sets an option from our own menus and buttons. Settings.SetValue would run the game's evaluation of all settings in

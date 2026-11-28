@@ -154,10 +154,18 @@ do
 	local mm = ns:GetModule("Minimap")
 	local add = uv(mm.OnLogin, "AddForeverPlusEntries")
 	local radar = ns:GetModule("RecipeRadar")
-	local created, titles, checkboxes = 0, 0, {}
-	local root = { CreateDivider = function() created = created + 1 end, CreateTitle = function() titles = titles + 1 end,
-		CreateCheckbox = function(_, name, isOn, set) checkboxes[#checkboxes + 1] = { name = name, isOn = isOn, set = set } end,
-		CreateButton = function() return { CreateCheckbox = function() return {} end } end }
+	local created, titles, checkboxes, topOrder = 0, 0, {}, {}
+	local root = { CreateDivider = function() created = created + 1 topOrder[#topOrder + 1] = "---" end,
+		CreateTitle = function() titles = titles + 1 end,
+		CreateCheckbox = function(_, name, isOn, set)
+			local entry = { name = name, isOn = isOn, set = set }
+			checkboxes[#checkboxes + 1] = entry
+			topOrder[#topOrder + 1] = "C:" .. name
+		end,
+		CreateButton = function(_, name)
+			topOrder[#topOrder + 1] = "B:" .. name
+			return { CreateCheckbox = function() return {} end }
+		end }
 	mm.db.trackingEntries = false
 	add(root); assert(#checkboxes == 0, "option off: no entries")
 	mm.db.trackingEntries = true
@@ -168,12 +176,26 @@ do
 	ns.SetOption = function(moduleName, key, value) values["ForeverPlus_" .. moduleName .. "_" .. key] = value end
 	add(root)
 	assert(titles == 1 and #checkboxes >= 1, "radar entry added under a title") -- the harness runs OnLogin more than once
-	checkboxes = { checkboxes[#checkboxes] }
-	assert(checkboxes[1].isOn() == true, "on while the radar is shown on the minimap")
-	checkboxes[1].set()
+	local radarBox
+	for i = 1, #checkboxes do
+		if checkboxes[i].name == ns.L.RADAR_TRACKING then
+			radarBox = checkboxes[i]
+		end
+	end
+	assert(radarBox, "radar checkbox found in tracking menu")
+	local firstButton, lastCheckbox = #topOrder + 1, 0
+	for i = 1, #topOrder do
+		if topOrder[i]:sub(1, 2) == "C:" then lastCheckbox = i end
+		if topOrder[i]:sub(1, 2) == "B:" and i < firstButton then firstButton = i end
+	end
+	assert(lastCheckbox > 0 and firstButton > lastCheckbox + 1 and topOrder[lastCheckbox + 1] == "---",
+		"tracking checkboxes come first, separated by a divider from submenus")
+	assert(topOrder[2] == "C:" .. ns.L.LIBRARY_TRACKING, "tracking checkboxes are sorted alphabetically")
+	assert(radarBox.isOn() == true, "on while the radar is shown on the minimap")
+	radarBox.set()
 	assert(values.ForeverPlus_RecipeRadar_minimap == false, "click switches the minimap pins off")
 	radar.db.minimap = false
-	checkboxes[1].set()
+	radarBox.set()
 	assert(values.ForeverPlus_RecipeRadar_enabled == true and values.ForeverPlus_RecipeRadar_minimap == true, "click switches them on")
 	ns.SetOption = setOption
 end

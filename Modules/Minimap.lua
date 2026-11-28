@@ -550,9 +550,7 @@ local function AddForeverPlusEntries(rootDescription)
 	end
 	rootDescription:CreateDivider()
 	rootDescription:CreateTitle(L.MENU_EXTRAS)
-	for _, fn in ipairs(trackingEntries) do
-		fn(rootDescription)
-	end
+	ns.AddSortedMenuEntries(rootDescription, trackingEntries)
 end
 
 -- For the Minimap*.lua files loaded after this one.

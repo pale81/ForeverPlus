@@ -428,6 +428,115 @@ end)()
 	assert(values.ForeverPlus_WorldMap_flightPoints == false, "click switches the option")
 	setters[ns.L.RADAR_TITLE].set()
 	assert(values.ForeverPlus_RecipeRadar_enabled == true and values.ForeverPlus_RecipeRadar_worldMap ~= nil, "radar entry switches on")
+	-- Menu ordering: grouped by visual shape (plain toggles, toggles with submenu, submenus, actions)
+	-- with dividers between groups, alphabetical (with German umlaut folding) inside each group,
+	-- while structured submenus (radios/titles/swatches) keep their order.
+	local topItems, subItems = {}, {}
+	local function traceNode(depth, parentName)
+		local list = depth == 0 and topItems or (subItems[parentName] or {})
+		if depth > 0 then subItems[parentName] = list end
+		return {
+			CreateDivider = function() list[#list + 1] = { kind = "divider" } end,
+			CreateTitle = function(_, t) list[#list + 1] = { kind = "title", text = t } end,
+			CreateRadio = function(_, name)
+				list[#list + 1] = { kind = "radio", text = name }
+				return { SetResponse = function() end }
+			end,
+			CreateColorSwatch = function(_, name)
+				list[#list + 1] = { kind = "swatch", text = name }
+				return { SetTooltip = function() end }
+			end,
+			CreateButton = function(_, name)
+				local item = { kind = "button", text = name, children = 0 }
+				list[#list + 1] = item
+				local sub = traceNode(depth + 1, name)
+				sub.SetTooltip = function() end
+				local wrap = {}
+				for k, v in pairs(sub) do
+					wrap[k] = function(...)
+						if k ~= "SetTooltip" then item.children = item.children + 1 end
+						return v(...)
+					end
+				end
+				return wrap
+			end,
+			CreateCheckbox = function(_, name)
+				local item = { kind = "checkbox", text = name, children = 0 }
+				list[#list + 1] = item
+				local sub = traceNode(depth + 1, name)
+				sub.SetTooltip = function() end
+				local wrap = {}
+				for k, v in pairs(sub) do
+					wrap[k] = function(...)
+						if k ~= "SetTooltip" then item.children = item.children + 1 end
+						return v(...)
+					end
+				end
+				return wrap
+			end,
+		}
+	end
+	WM.AddFilterMenu(traceNode(0))
+	local groupOf = function(item)
+		if item.kind == "checkbox" then return item.children > 0 and 2 or 1 end
+		if item.kind == "button" then return item.children > 0 and 3 or 4 end
+		return 0
+	end
+	local seenGroup, dividersAfterTitle, prevKey = 0, 0, nil
+	local umlautFold = { ["\195\132"] = "a", ["\195\164"] = "a", ["\195\150"] = "o", ["\195\182"] = "o",
+		["\195\156"] = "u", ["\195\188"] = "u", ["\195\159"] = "ss" }
+	local function sortKey(s) return s:gsub("\195[\132\150\156\159\164\182\188]", umlautFold):lower() end
+	local seenTitle = false
+	for i = 1, #topItems do
+		local item = topItems[i]
+		if item.kind == "title" then
+			seenTitle = true
+		elseif seenTitle and item.kind == "divider" then
+			dividersAfterTitle = dividersAfterTitle + 1
+			prevKey = nil
+		elseif seenTitle then
+			local g = groupOf(item)
+			assert(g >= seenGroup, "map filter menu groups never go backwards: " .. item.text)
+			if g > seenGroup then
+				if seenGroup > 0 then
+					assert(topItems[i - 1] and topItems[i - 1].kind == "divider", "divider separates menu groups before " .. item.text)
+				end
+				seenGroup = g
+				prevKey = nil
+			end
+			local key = sortKey(item.text)
+			if prevKey then
+				assert(prevKey <= key, "alphabetical within group: " .. prevKey .. " <= " .. key)
+			end
+			prevKey = key
+		end
+	end
+	assert(seenGroup == 4 and dividersAfterTitle == 3, "four clean groups separated by three dividers in world map filter menu")
+	-- Structured submenu keeps numeric opacity order; Secrets submenu puts checkboxes before reset action
+	local revealChildren = subItems[ns.L.WORLDMAP_REVEAL]
+	assert(revealChildren and revealChildren[1].text == ns.L.WORLDMAP_REVEAL_TINT
+		and revealChildren[2].kind == "swatch" and revealChildren[4].text == "20 %" and revealChildren[8].text == "100 %",
+		"structured unexplored submenu keeps tint, colour and numeric opacity order")
+	local secretsChildren = subItems[ns.L.WORLDMAP_DISCOVERIES_MENU]
+	assert(secretsChildren and secretsChildren[#secretsChildren].text == ns.L.WORLDMAP_DISCOVERY_RESET
+		and secretsChildren[#secretsChildren - 1].kind == "divider",
+		"secrets submenu separates checkboxes from the reset action with a divider")
+	-- Umlaut folding sorts Ä/Ö/Ü/ß next to a/o/u/ss
+	local sample = {}
+	ns.AddSortedMenuEntries({
+		CreateCheckbox = function(_, name) sample[#sample + 1] = name end,
+	}, function(menu)
+		menu:CreateCheckbox("Zebra")
+		menu:CreateCheckbox("Äpfel")
+		menu:CreateCheckbox("Öl")
+		menu:CreateCheckbox("Anker")
+		menu:CreateCheckbox("Übung")
+		menu:CreateCheckbox("Offen")
+		menu:CreateCheckbox("Ufer")
+	end)
+	assert(sample[1] == "Anker" and sample[2] == "Äpfel" and sample[3] == "Offen" and sample[4] == "Öl"
+		and sample[5] == "Übung" and sample[6] == "Ufer" and sample[7] == "Zebra",
+		"umlauts sort alphabetically with their base letters")
 	ns.SetOption = setOption
 	print("map filter menu OK")
 end)()

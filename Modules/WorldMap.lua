@@ -614,16 +614,14 @@ ns.AddMapFilterEntry(function(root)
 end)
 
 -- The section of the map's filter menu (Blizzard's "Show" menu): a title and
--- every registered entry.
+-- every registered entry, grouped by kind and sorted alphabetically.
 function WorldMap.AddFilterMenu(rootDescription)
 	if not WorldMap.db.filterMenu or #ns.mapFilterEntries == 0 then
 		return
 	end
 	rootDescription:CreateDivider()
 	rootDescription:CreateTitle(L.MENU_EXTRAS)
-	for _, fn in ipairs(ns.mapFilterEntries) do
-		fn(rootDescription)
-	end
+	ns.AddSortedMenuEntries(rootDescription, ns.mapFilterEntries)
 end
 
 ---------------------------------------------------------------------------

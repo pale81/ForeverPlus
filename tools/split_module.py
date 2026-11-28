@@ -74,6 +74,23 @@ def rename_in_code(line, pattern, repl):
     return "".join(out)
 
 
+ASSIGN = re.compile(r"(?:^|;|\bthen\b|\bdo\b|\belse\b|\bend\b|\))\s*"
+                    r"((?:[A-Za-z_][\w.]*(?:\[[^\]]*\])*\s*,\s*)*[A-Za-z_][\w.]*(?:\[[^\]]*\])*)\s*=(?!=)")
+
+
+def assigned_names(line):
+    """Plain names (not fields) assigned on a line, also in a list (`a, b = ...`) or `function name(`."""
+    code = code_only(line)
+    if re.match(r"^\s*local\b", code):
+        code = re.sub(r"^\s*local\s+(function\s+)?[\w\s,]*", "", code)
+    out = set(re.findall(r"^\s*function\s+([A-Za-z_]\w*)\s*\(", code))
+    for m in ASSIGN.finditer(code):
+        for target in re.split(r"\s*,\s*", m.group(1)):
+            if re.fullmatch(r"[A-Za-z_]\w*", target):
+                out.add(target)
+    return out
+
+
 def code_only(line):
     """The code of a line without strings and comments."""
     return STRINGS.sub(lambda m: "" if m.group(0).startswith("--") else '""', line)
@@ -211,7 +228,6 @@ def split(args):
 
     # Names assigned again after their declaration live in P.
     def rebound(nm):
-        pat = re.compile(r"(^|[^.\w:])%s\s*=[^=]|^\s*function\s+%s\s*\(" % (re.escape(nm), re.escape(nm)))
         for chunk in chunks:
             for line in chunk:
                 m = DECL.match(line)
@@ -219,7 +235,7 @@ def split(args):
                     continue
                 if re.match(r"^\s*%s\s*=.*,\s*(--.*)?$" % re.escape(nm), line):
                     continue  # a field of a table constructor
-                if pat.search(code_only(line)):
+                if nm in assigned_names(line):
                     return True
         return False
 

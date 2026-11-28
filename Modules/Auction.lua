@@ -192,6 +192,19 @@ function Auction.GainText(gain, perGold)
 	return text, gain > 0.01
 end
 
+local function AnchorCellText(cell, label)
+	if not (cell.Text and cell.Text.SetPoint) then
+		return
+	end
+	if label and label:IsShown() then
+		cell.Text:SetPoint("RIGHT", label, "LEFT", -6, 0)
+	elseif cell.ExtraInfo and cell.ExtraInfo.IsShown and cell.ExtraInfo:IsShown() then
+		cell.Text:SetPoint("RIGHT", cell.ExtraInfo, "LEFT", 0, 0)
+	else
+		cell.Text:SetPoint("RIGHT", cell, "RIGHT", 1, 0)
+	end
+end
+
 local function UpdateGainLabel(cell)
 	local gain, perGold
 	if not cell.Prefix and Rated() then
@@ -213,10 +226,9 @@ local function UpdateGainLabel(cell)
 	else
 		label:SetTextColor(GRAY_FONT_COLOR.r, GRAY_FONT_COLOR.g, GRAY_FONT_COLOR.b)
 	end
-	-- a name that runs into the label wins: no number over its letters
-	local room = cell:GetWidth() - (cell.Icon and cell.Icon:GetWidth() or 0) - 12
-	local nameWidth = cell.Text and cell.Text:GetStringWidth() or 0
-	label:SetShown(text ~= nil and nameWidth + label:GetStringWidth() <= room)
+	-- keep the rating visible and let long item names truncate before it (same anchor pattern as Blizzard's ExtraInfo)
+	label:SetShown(text ~= nil)
+	AnchorCellText(cell, label)
 end
 
 local function OnItemCell(cell, itemKey)
@@ -245,8 +257,17 @@ local function OnItemCellCleared(cell)
 	if itemArrows[cell] then
 		itemArrows[cell]:Hide()
 	end
-	if gainLabels[cell] then
-		gainLabels[cell]:Hide()
+	local label = gainLabels[cell]
+	if label then
+		label:Hide()
+		AnchorCellText(cell, label)
+	end
+end
+
+local function OnItemCellTruncated(cell)
+	local label = gainLabels[cell]
+	if label and label:IsShown() then
+		AnchorCellText(cell, label)
 	end
 end
 
@@ -853,7 +874,8 @@ function UpdateClearButton()
 end
 
 Auction.Filter = { Ensure = EnsureProvider, Profitable = Profitable, Sync = SyncFilter, Provider = SetFilterProvider, Page = PageFilter,
-	Apply = ApplyBuyFilter, ItemInfo = OnItemInfo, State = filter, ItemCell = OnItemCell }
+	Apply = ApplyBuyFilter, ItemInfo = OnItemInfo, State = filter, ItemCell = OnItemCell,
+	ItemCellCleared = OnItemCellCleared, ItemCellTruncated = OnItemCellTruncated }
 
 local function HookBuyFilter()
 	local browseFrame = AuctionHouseFrame and AuctionHouseFrame.BrowseResultsFrame
@@ -2039,6 +2061,9 @@ function Auction:OnLogin()
 			hooksecurefunc(itemCell, "UpdateDisplay", ns.Measured("Auction: upgrade arrow", OnItemCell))
 			if itemCell.ClearDisplay then
 				hooksecurefunc(itemCell, "ClearDisplay", ns.Measured("Auction: upgrade arrow", OnItemCellCleared))
+			end
+			if itemCell.HandleItemNameTruncation then
+				hooksecurefunc(itemCell, "HandleItemNameTruncation", ns.Measured("Auction: upgrade arrow", OnItemCellTruncated))
 			end
 		end
 		if AuctionHouseFrame then

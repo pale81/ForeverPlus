@@ -345,21 +345,22 @@ end)()
 	assert(A.GainText(5) == "+5.0" and select(2, A.GainText(5)) == true, "a gain shows green with its sign")
 	local worse, better = A.GainText(-2)
 	assert(worse == "-2.0" and better == false and A.GainText(nil) == nil, "a loss shows grey, no rating no label")
-	-- the label in the name cell: shown for rated rows while there is room, never over the name
+	-- the label in the name cell: always shown for rated rows, anchoring Text left of the label so long names truncate cleanly
 	local function fakeText(width)
 		local fs = { text = "", shown = false, w = width }
 		function fs:SetText(t) self.text = t end
 		function fs:GetStringWidth() return self.w or #self.text * 6 end
 		function fs:SetShown(v) self.shown = v end
+		function fs:IsShown() return self.shown end
 		function fs:Hide() self.shown = false end
-		function fs:SetPoint() end
+		function fs:SetPoint(point, rel, relPoint, x, y) self.right = { point, rel, relPoint, x, y } end
 		function fs:SetTextColor() end
 		return fs
 	end
 	local made
 	local function cell(rowData, nameWidth)
 		return { rowData = rowData, Icon = { IsShown = function() return true end, GetWidth = function() return 14 end },
-			Text = fakeText(nameWidth), GetWidth = function() return 200 end,
+			Text = fakeText(nameWidth), ExtraInfo = fakeText(0), GetWidth = function() return 200 end,
 			CreateFontString = function() made = fakeText() return made end }
 	end
 	local savedUpgrade = ns.ItemLinkUpgradeState
@@ -367,9 +368,28 @@ end)()
 	local c = cell(r[3], 100)
 	F.ItemCell(c, r[3].itemKey)
 	assert(made and made.text == "+5.0" and made.shown, "the gain of a rated row is shown")
+	assert(c.Text.right and c.Text.right[2] == made and c.Text.right[3] == "LEFT", "Text right anchor yields room to the label")
 	made = nil
-	F.ItemCell(cell(r[3], 170), r[3].itemKey)
-	assert(made and not made.shown, "a long name keeps its room")
+	local longCell = cell(r[3], 190)
+	F.ItemCell(longCell, r[3].itemKey)
+	local longLabel = made
+	assert(longLabel and longLabel.shown, "a long item name still shows the gain/value label")
+	assert(longCell.Text.right and longCell.Text.right[2] == longLabel and longCell.Text.right[3] == "LEFT",
+		"long item name truncates before the label instead of hiding it")
+	-- Blizzard's HandleItemNameTruncation (OnShow/OnSizeChanged) must not move Text back over the visible label
+	longCell.Text:SetPoint("RIGHT", longCell.ExtraInfo, "LEFT")
+	F.ItemCellTruncated(longCell)
+	assert(longCell.Text.right[2] == longLabel and longCell.Text.right[3] == "LEFT",
+		"truncation hook keeps Text anchored left of the visible label")
+	-- clearing or reusing the cell for an unrated row hides the label and restores Blizzard's right anchor
+	F.ItemCellCleared(longCell)
+	assert(not longLabel.shown and longCell.Text.right[2] == longCell and longCell.Text.right[3] == "RIGHT",
+		"ClearDisplay hides the label and restores Text's right anchor")
+	longCell.rowData = r[2]
+	longCell.ExtraInfo:SetShown(true)
+	F.ItemCell(longCell, r[2].itemKey)
+	assert(not longLabel.shown and longCell.Text.right[2] == longCell.ExtraInfo and longCell.Text.right[3] == "LEFT",
+		"reused cell without rating restores ExtraInfo anchor when ExtraInfo is shown")
 	made = nil
 	F.ItemCell(cell(r[2], 100), r[2].itemKey)
 	assert(made == nil, "no label without a comparison")

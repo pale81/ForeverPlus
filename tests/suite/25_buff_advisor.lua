@@ -176,6 +176,17 @@ local function RunBuffAdvisorTests()
 	assert(advisor.Best("seals", 30, "group", true).key == "sealFury", "Protection with shield prefers Seal of Fury")
 	assert(advisor.Best("auras", 30, "group", true).key == "devotion", "Protection prefers Devotion Aura")
 
+	-- Holy seal values follow the client's triggered spells (20351: 90 mana, 20340: 94 healing).
+	tree = 1
+	advisor.Invalidate()
+	local holySeals = {}
+	for _, group in ipairs(advisor.Evaluate(30, "group", true).groups) do
+		if group.id == "seals" then
+			for _, entry in ipairs(group.entries) do holySeals[entry.key] = entry.score end
+		end
+	end
+	assert(holySeals.sealWisdom == 1090 and holySeals.sealLight == 594, "Holy seal values match the client spells")
+
 	-- Solo Retribution prefers Retribution Aura; Group DD drops Retribution Aura to 0 hit DPS.
 	tree, hasShield = 3, false
 	advisor.Invalidate()

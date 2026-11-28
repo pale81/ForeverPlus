@@ -291,10 +291,15 @@ end
 
 -- Data on first use (the map open with an option on); the NPCs arrive a few
 -- frames later and are drawn then.
+local RefreshAreaTexts
+
 function Symbols.Refresh()
 	if not (P.layer and WorldMapFrame:IsShown()) then
 		StopCalendarTimer()
 		Draw()
+		if RefreshAreaTexts then
+			RefreshAreaTexts()
+		end
 		return
 	end
 	local db = Options()
@@ -309,6 +314,9 @@ function Symbols.Refresh()
 		BuildQuestStarts(lib, Draw)
 	end
 	Draw()
+	if RefreshAreaTexts then
+		RefreshAreaTexts()
+	end
 	CheckCalendarWhileShown()
 end
 
@@ -333,7 +341,7 @@ end
 
 local function UpdateAreaText(label)
 	local db = Options()
-	local name = db.placeInfo and db.areaInfo and label.Name:GetText() or nil
+	local name = db.areaInfo and label.Name:GetText() or nil
 	if name == label.fpName then
 		return
 	end
@@ -347,7 +355,7 @@ end
 
 -- The area label of the map is Blizzard's; our line is added below it.
 local function HookAreaLabel()
-	for provider in pairs(WorldMapFrame.dataProviders or {}) do
+	for provider in pairs(WorldMapFrame and WorldMapFrame.dataProviders or {}) do
 		local label = type(provider) == "table" and provider.Label
 		if label and label.EvaluateLabels and label.Description and not label.fpInfo then
 			local line = label:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
@@ -357,6 +365,16 @@ local function HookAreaLabel()
 			line:SetShadowOffset(1, -1)
 			label.fpInfo = line
 			hooksecurefunc(label, "EvaluateLabels", ns.Measured("Map: area text", UpdateAreaText))
+		end
+	end
+end
+
+RefreshAreaTexts = function()
+	HookAreaLabel()
+	for provider in pairs(WorldMapFrame and WorldMapFrame.dataProviders or {}) do
+		local label = type(provider) == "table" and provider.Label
+		if label and label.fpInfo then
+			UpdateAreaText(label)
 		end
 	end
 end

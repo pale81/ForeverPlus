@@ -883,3 +883,87 @@ assert(loadfile("quest_calendar.lua"))(ns, uv, setuv)
 	wm.cdb.collectedDiscoveries = savedMarks
 	print("map discoveries OK")
 end)()
+;(function()
+	-- Area info under Blizzard's top area label works independently of shown place names and placeInfo tooltips.
+	local wm, symbols = ns:GetModule("WorldMap"), ns.MapSymbols
+	local savedDB = {}
+	for _, key in ipairs({ "entrances", "flightPoints", "inns", "weaponMasters", "places", "placeInfo", "areaInfo",
+		"questStarts", "questTurnIns", "discoveries" }) do
+		savedDB[key] = wm.db[key]
+		wm.db[key] = false
+	end
+	local optByKey = {}
+	for _, opt in ipairs(wm.options) do
+		if opt.key then optByKey[opt.key] = opt end
+	end
+	assert(optByKey.placeInfo and not optByKey.placeInfo.parent, "placeInfo is not nested under places")
+	assert(optByKey.areaInfo and not optByKey.areaInfo.parent, "areaInfo is not nested under places/placeInfo")
+
+	local savedWorldMap, savedLayer, savedAreaInfo = WorldMapFrame, ns.MapSymbolsPrivate.layer, C_Map.GetAreaInfo
+	local savedSecret, savedHook = rawget(_G, "issecretvalue"), hooksecurefunc
+	hooksecurefunc = function(object, method, callback)
+		if type(object) == "table" then
+			local orig = object[method]
+			object[method] = function(...)
+				orig(...)
+				callback(...)
+			end
+		end
+	end
+	local function mockText()
+		local fs, text = CreateFrame("Frame"), nil
+		fs.SetText = function(_, value) text = value end
+		fs.GetText = function() return text end
+		return fs
+	end
+	local label = {
+		CreateFontString = function() return mockText() end,
+		Name = mockText(),
+		Description = mockText(),
+		EvaluateLabels = function() end,
+	}
+	local canvas = CreateFrame("Frame")
+	canvas.GetWidth = function() return 1000 end
+	canvas.GetHeight = function() return 600 end
+	WorldMapFrame = CreateFrame("Frame")
+	WorldMapFrame.GetCanvas = function() return canvas end
+	WorldMapFrame.GetCanvasScale = function() return 1 end
+	WorldMapFrame.GetMapID = function() return 1436 end
+	WorldMapFrame.EnumeratePinsByTemplate = function() return function() end end
+	WorldMapFrame.dataProviders = { [{ Label = label }] = true }
+	ns.MapSymbolsPrivate.layer = nil
+	C_Map.GetAreaInfo = function(id) return id == 20 and "Moonbrook" or "" end
+	local refreshAreaTexts = uv(symbols.Refresh, "RefreshAreaTexts")
+	local updateAreaText = uv(refreshAreaTexts, "UpdateAreaText")
+	local areaTextFn = uv(updateAreaText, "AreaText")
+	local savedAreaTexts = uv(areaTextFn, "areaTexts")
+	setuv(areaTextFn, "areaTexts", nil)
+
+	wm.db.areaInfo = true
+	wm:Apply()
+	assert(ns.MapSymbolsPrivate.layer ~= nil and label.fpInfo ~= nil, "areaInfo alone sets up MapSymbols and hooks AreaLabel")
+	label.Name:SetText("Moonbrook")
+	label:EvaluateLabels()
+	assert(type(label.fpInfo:GetText()) == "string" and label.fpInfo:GetText():find("Defias", 1, true) ~= nil,
+		"areaInfo displays place text even when places and placeInfo are off")
+
+	wm.db.areaInfo = false
+	wm:Apply()
+	assert(label.fpInfo:GetText() == "", "toggling areaInfo off clears the displayed text immediately")
+
+	wm.db.areaInfo = true
+	wm:Apply()
+	assert(label.fpInfo:GetText():find("Defias", 1, true) ~= nil, "toggling areaInfo back on restores text immediately")
+
+	_G.issecretvalue = function(value) return value == "SECRET_AREA" end
+	label.Name:SetText("SECRET_AREA")
+	label:EvaluateLabels()
+	assert(label.fpInfo:GetText() == "", "secret area names are ignored safely")
+
+	_G.issecretvalue, hooksecurefunc = savedSecret, savedHook
+	setuv(areaTextFn, "areaTexts", savedAreaTexts)
+	C_Map.GetAreaInfo = savedAreaInfo
+	WorldMapFrame, ns.MapSymbolsPrivate.layer = savedWorldMap, savedLayer
+	for key, value in pairs(savedDB) do wm.db[key] = value end
+	print("world map area info independence OK")
+end)()

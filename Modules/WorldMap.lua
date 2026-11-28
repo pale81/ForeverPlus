@@ -545,12 +545,21 @@ function WorldMap.ChooseTint()
 	})
 end
 
--- Our own entries in the filter menu of the map: the symbols and names.
+-- Our own entries in the filter menu of the map: unexplored areas, symbols, names and map helpers.
 ns.AddMapFilterEntry(function(root)
 	if ns.MapOverlays then
-		-- A submenu: on or off, how opaque, tinted green.
-		local reveal = root:CreateButton(L.WORLDMAP_REVEAL)
-		ns.CreateOptionCheckbox(reveal, L.WORLDMAP_REVEAL_SHOW, "WorldMap", "reveal", L.WORLDMAP_REVEAL_DESC)
+		-- Direct toggle with submenu for tint, colour and opacity.
+		local reveal = ns.CreateOptionCheckbox(root, L.WORLDMAP_REVEAL, "WorldMap", "reveal", L.WORLDMAP_REVEAL_DESC)
+		ns.CreateOptionCheckbox(reveal, L.WORLDMAP_REVEAL_TINT, "WorldMap", "revealTint", L.WORLDMAP_REVEAL_TINT_DESC)
+		-- Blizzard's own colour entry: the name and a swatch of the current colour on the right.
+		local r, g, b = WorldMap.TintColor({ revealTint = true, revealColor = WorldMap.db.revealColor })
+		local swatch = reveal:CreateColorSwatch(L.WORLDMAP_REVEAL_COLOR, WorldMap.ChooseTint, { r = r, g = g, b = b })
+		if swatch and swatch.SetTooltip then
+			swatch:SetTooltip(function(tip)
+				GameTooltip_SetTitle(tip, L.WORLDMAP_REVEAL_COLOR)
+				GameTooltip_AddNormalLine(tip, L.WORLDMAP_REVEAL_COLOR_DESC)
+			end)
+		end
 		reveal:CreateTitle(L.WORLDMAP_REVEAL_ALPHA)
 		for _, percent in ipairs({ 20, 40, 60, 80, 100 }) do
 			ns.CreateMenuRadio(reveal, ("%d %%"):format(percent), function()
@@ -559,15 +568,20 @@ ns.AddMapFilterEntry(function(root)
 				ns.SetOption("WorldMap", "revealAlpha", percent)
 			end)
 		end
-		ns.CreateOptionCheckbox(reveal, L.WORLDMAP_REVEAL_TINT, "WorldMap", "revealTint", L.WORLDMAP_REVEAL_TINT_DESC)
-		ns.CreateOptionCheckbox(reveal, L.WORLDMAP_REVEAL_AREAS, "WorldMap", "revealAreas", L.WORLDMAP_REVEAL_AREAS_DESC)
-		-- Blizzard's own colour entry: the name and a swatch of the current colour on the right.
-		local r, g, b = WorldMap.TintColor({ revealTint = true, revealColor = WorldMap.db.revealColor })
-		local swatch = reveal:CreateColorSwatch(L.WORLDMAP_REVEAL_COLOR, WorldMap.ChooseTint, { r = r, g = g, b = b })
-		if swatch and swatch.SetTooltip then
-			swatch:SetTooltip(function(tip)
-				GameTooltip_SetTitle(tip, L.WORLDMAP_REVEAL_COLOR)
-				GameTooltip_AddNormalLine(tip, L.WORLDMAP_REVEAL_COLOR_DESC)
+		-- Core area outlines directly on the top level of the map filter menu.
+		local areas = root:CreateCheckbox(L.WORLDMAP_REVEAL_AREAS, function()
+			return WorldMap.db.reveal and WorldMap.db.revealAreas and true or false
+		end, function()
+			local on = not (WorldMap.db.reveal and WorldMap.db.revealAreas)
+			if on and not WorldMap.db.reveal then
+				ns.SetOption("WorldMap", "reveal", true)
+			end
+			ns.SetOption("WorldMap", "revealAreas", on)
+		end)
+		if areas and areas.SetTooltip then
+			areas:SetTooltip(function(tip)
+				GameTooltip_SetTitle(tip, L.WORLDMAP_REVEAL_AREAS)
+				GameTooltip_AddNormalLine(tip, L.WORLDMAP_REVEAL_AREAS_DESC)
 			end)
 		end
 	end
@@ -582,10 +596,21 @@ ns.AddMapFilterEntry(function(root)
 	ns.CreateOptionCheckbox(root, L.WORLDMAP_QUEST_TURN_INS, "WorldMap", "questTurnIns", L.WORLDMAP_QUEST_TURN_INS_DESC)
 	local discoveries = root:CreateButton(L.WORLDMAP_DISCOVERIES_MENU)
 	ns.CreateOptionCheckbox(discoveries, L.WORLDMAP_DISCOVERIES, "WorldMap", "discoveries", L.WORLDMAP_DISCOVERIES_DESC)
+	ns.CreateOptionCheckbox(discoveries, L.WORLDMAP_DISCOVERY_WAYPOINT, "WorldMap", "discoveryWaypoint")
+	discoveries:CreateButton(L.WORLDMAP_DISCOVERY_RESET, ns.MapSymbols.ResetDiscoveryMarks)
 	ns.CreateOptionCheckbox(discoveries, L.LIBRARY_SYMBOLS, "Library", "symbols", L.LIBRARY_SYMBOLS_DESC)
+	ns.CreateOptionCheckbox(root, L.WORLDMAP_ZONE_LEVELS, "WorldMap", "zoneLevels", L.WORLDMAP_ZONE_LEVELS_DESC)
+	ns.CreateOptionCheckbox(root, L.MINIMAP_WORLDMAP_COORDS, "Minimap", "worldMapCoords", L.MINIMAP_WORLDMAP_COORDS_DESC)
 	ns.CreateSizeMenu(root, L.WORLDMAP_SYMBOL_SCALE, "WorldMap", "symbolScale")
 	ns.CreateSizeMenu(root, L.WORLDMAP_LABEL_SCALE, "WorldMap", "labelScale")
-	ns.CreateOptionCheckbox(root, L.WORLDMAP_LABELS_MOVABLE, "WorldMap", "labelsMovable", L.WORLDMAP_LABELS_MOVABLE_DESC)
+	local movable = ns.CreateOptionCheckbox(root, L.WORLDMAP_LABELS_MOVABLE, "WorldMap", "labelsMovable", L.WORLDMAP_LABELS_MOVABLE_DESC)
+	local resetNames = movable and movable:CreateButton(L.WORLDMAP_LABELS_RESET_MENU, ns.MapSymbols.ResetNames)
+	if resetNames and resetNames.SetTooltip then
+		resetNames:SetTooltip(function(tip)
+			GameTooltip_SetTitle(tip, L.WORLDMAP_LABELS_RESET)
+			GameTooltip_AddNormalLine(tip, L.WORLDMAP_LABELS_RESET_DESC)
+		end)
+	end
 end)
 
 -- The section of the map's filter menu (Blizzard's "Show" menu): a title and

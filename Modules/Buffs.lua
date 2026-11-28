@@ -70,7 +70,7 @@ local REMINDERS = {
 		{ key = "blessing", auras = { 19740, 19742, 20217, 1038, 19977, 20911, 25782, 25894, 25898, 25895, 25890, 25899 },
 			cast = { 19740, 19742, 20217, 1038, 19977, 20911 }, others = true, blessings = true },
 		{ key = "aura", auras = { 465, 7294, 19746, 19876, 19888, 19891, 20218 },
-			cast = { 465, 7294, 19746, 20218, 19876, 19888, 19891 } },
+			cast = { 465, 7294, 19746, 20218, 19876, 19888, 19891 }, advisorGroup = "auras" },
 		{ key = "righteousFury", auras = { RIGHTEOUS_FURY }, cast = { RIGHTEOUS_FURY }, default = false },
 		{ key = "senseUndead", tracking = true, auras = { 5502 }, cast = { 5502 }, default = false },
 	},
@@ -86,8 +86,8 @@ local REMINDERS = {
 			auras = { 1494, 19883, 19884, 19885, 19880, 19878, 19882, 19879 }, cast = { 1494, 19883, 19884, 19885, 19880, 19878, 19882, 19879 } },
 	},
 	SHAMAN = {
-		{ key = "shield", auras = { 324 }, cast = { 324 } },
-		{ key = "weapon", weapon = "MainHand", cast = { 8232, 8024, 8017, 8033 } },
+		{ key = "shield", auras = { 324, 408510 }, cast = { 324, 408510 }, advisorGroup = "shields", choiceNew = true },
+		{ key = "weapon", weapon = "MainHand", cast = { 8232, 8024, 8017, 8033 }, advisorGroup = "imbues" },
 	},
 	ROGUE = {
 		{ key = "poisonMain", weapon = "MainHand", slot = INVSLOT_MAINHAND, items = "poisons" },
@@ -238,10 +238,35 @@ local function ChoiceKey(reminder)
 	return reminder.key .. "Choice"
 end
 
+local ADVISOR_SPELLS = {
+	auras = { devotion = 465, retribution = 7294, concentration = 19746 },
+	imbues = { rock = 8017, fire = 8024, frost = 8033, wind = 8232 },
+	shields = { lightningShield = 324, waterShield = 408510 },
+}
+
+local function AdvisorSpell(reminder)
+	local map = reminder.advisorGroup and ADVISOR_SPELLS[reminder.advisorGroup]
+	if not (map and ns.BuffAdvisor and ns.BuffAdvisor.Best) then
+		return nil
+	end
+	local best = ns.BuffAdvisor.Best(reminder.advisorGroup, nil, nil, true)
+	if not best or (reminder.advisorGroup == "imbues" and not (best.dps and best.dps > 0)) then
+		return nil
+	end
+	local spellID = map[best.key]
+	if spellID and IsKnown(spellID) then
+		return spellID
+	end
+end
+
 local function PickSpell(reminder)
 	local choice = P.classDB[ChoiceKey(reminder)]
 	if choice and choice ~= 0 and IsKnown(choice) then
 		return choice
+	end
+	local advised = AdvisorSpell(reminder)
+	if advised then
+		return advised
 	end
 	for _, spellID in ipairs(reminder.cast) do
 		if IsKnown(spellID) then

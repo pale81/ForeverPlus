@@ -228,36 +228,51 @@ local function IsPaladinTank(unit)
 		return true
 	end
 	if unit == "player" then
-		local _, _, tree = ns.TalentTreeOf()
-		if tree == 2 then -- Protection is the second Paladin tree.
-			return true
+		local items = ns:GetModule("Items")
+		local scoreSpec = items and items.cdb and items.cdb.scoreSpec
+		if scoreSpec and scoreSpec ~= 0 then
+			if scoreSpec == 2 then
+				return true
+			end
+		else
+			local _, _, tree = ns.TalentTreeOf()
+			if tree == 2 then -- Protection is the second Paladin tree.
+				return true
+			end
 		end
 	end
 	local name = SpellName(RIGHTEOUS_FURY)
 	return name and C_UnitAuras.GetAuraDataBySpellName(unit, name, "HELPFUL") ~= nil
 end
 
+local function AdvisorBlessingKind(level, paladinTank)
+	if not (ns.BuffAdvisor and ns.BuffAdvisor.Best) then
+		return nil
+	end
+	local best = ns.BuffAdvisor.Best("blessings", nil, nil, true)
+	local kind = best and best.key
+	if kind and BLESSING_KINDS[kind] and CanSuggestBlessing(kind, level, paladinTank, nil) then
+		return kind
+	end
+end
+
 -- Shown, seconds until the next check, only expiring, the blessing to cast.
 OwnBlessing = function(reminder, threshold, powerStates)
 	local paladinTank = IsPaladinTank("player")
-	-- Automatic selection for a tank uses the tank order. The dropdown still allows a manual choice.
-	local preferred
-	if paladinTank then
-		local choice = P.classDB[ChoiceKey(reminder)]
-		if choice and choice ~= 0 and IsKnown(choice) then
-			preferred = choice
+	local level = ns.Number(UnitLevel("player"), 0)
+	local choice = P.classDB[ChoiceKey(reminder)]
+	local preferred = choice and choice ~= 0 and IsKnown(choice) and choice or nil
+	local preferredKind
+	if preferred then
+		for kind, spellIDs in pairs(BLESSING_KINDS) do
+			if spellIDs[1] == preferred or spellIDs[2] == preferred then
+				preferredKind = kind
+				break
+			end
 		end
 	else
-		preferred = PickSpell(reminder)
+		preferredKind = AdvisorBlessingKind(level, paladinTank)
 	end
-	local preferredKind
-	for kind, spellIDs in pairs(BLESSING_KINDS) do
-		if spellIDs[1] == preferred or spellIDs[2] == preferred then
-			preferredKind = kind
-			break
-		end
-	end
-	local level = ns.Number(UnitLevel("player"), 0)
 	local kind, renew, recheck = Buffs.ChooseBlessing("PALADIN", true, KnownBlessings(), UnitBlessings("player"), threshold,
 		level, paladinTank, preferredKind)
 	if not kind then
@@ -447,6 +462,9 @@ local function Update()
 	local active = Buffs.db.enabled and not flying and not fishing and not resting and not UnitIsDeadOrGhost("player")
 	local target = active and Buffs.db.targetBuffs and FriendlyTarget()
 	if active then
+		if (P.playerClass == "PALADIN" or P.playerClass == "SHAMAN") and ns.BuffAdvisor and ns.BuffAdvisor.Invalidate then
+			ns.BuffAdvisor.Invalidate()
+		end
 		local threshold = Buffs.db.threshold * 60
 		for _, reminder in ipairs(P.reminders) do
 			if IsEnabled(reminder) and count < MAX_BUTTONS then
@@ -563,12 +581,34 @@ local function CreateBar()
 	P.events:RegisterEvent("PLAYER_REGEN_ENABLED")
 	P.events:RegisterEvent("PLAYER_ENTERING_WORLD")
 	P.events:RegisterEvent("SPELLS_CHANGED")
+	local usesAdvisor = P.playerClass == "PALADIN" or P.playerClass == "SHAMAN"
+	local function RegisterAdvisorUnitEvents(frame)
+		if not usesAdvisor then
+			return
+		end
+		for _, event in ipairs({ "UNIT_STATS", "UNIT_ATTACK_POWER" }) do
+			if C_EventUtils.IsEventValid(event) then
+				frame:RegisterUnitEvent(event, "player")
+			end
+		end
+	end
 	if P.playerClass == "PALADIN" then
 		P.events:RegisterUnitEvent("UNIT_LEVEL", "player", "target")
-		for _, event in ipairs({ "PLAYER_ROLES_ASSIGNED", "GROUP_ROSTER_UPDATE", "TRAIT_CONFIG_UPDATED", "ACTIVE_TALENT_GROUP_CHANGED" }) do
+		if C_EventUtils.IsEventValid("PLAYER_ROLES_ASSIGNED") then
+			P.events:RegisterEvent("PLAYER_ROLES_ASSIGNED")
+		end
+	end
+	if usesAdvisor then
+		for _, event in ipairs({ "GROUP_ROSTER_UPDATE", "TRAIT_CONFIG_UPDATED", "ACTIVE_TALENT_GROUP_CHANGED",
+			"TRAIT_TREE_CURRENCY_INFO_UPDATED", "PLAYER_SPECIALIZATION_CHANGED", "PLAYER_EQUIPMENT_CHANGED",
+			"SPELL_POWER_CHANGED" }) do
 			if C_EventUtils.IsEventValid(event) then
 				P.events:RegisterEvent(event)
 			end
+		end
+		RegisterAdvisorUnitEvents(P.events)
+		if ns.BuffAdvisor and ns.BuffAdvisor.OnSettingsChanged then
+			ns.BuffAdvisor.OnSettingsChanged(P.RequestUpdate)
 		end
 	end
 	P.events:RegisterEvent("UPDATE_BINDINGS")
@@ -591,9 +631,14 @@ local function CreateBar()
 			wheelBoundName = nil -- SecureHandlerStateTemplate clears the override bindings on combat entry
 			self:UnregisterEvent("UNIT_AURA")
 			self:UnregisterEvent("UNIT_POWER_UPDATE")
+			if usesAdvisor then
+				self:UnregisterEvent("UNIT_STATS")
+				self:UnregisterEvent("UNIT_ATTACK_POWER")
+			end
 			return
 		elseif event == "PLAYER_REGEN_ENABLED" then
 			self:RegisterUnitEvent("UNIT_AURA", "player", "target")
+			RegisterAdvisorUnitEvents(self)
 		elseif event == "UNIT_POWER_UPDATE" then
 			for spell, lackedPower in pairs(watchedPower) do
 				if LacksPower(spell) ~= lackedPower then
@@ -717,7 +762,8 @@ function Buffs:options()
 		elseif #reminder.cast > 1 then
 			options[#options + 1] = {
 				key = ChoiceKey(reminder), type = "dropdown", name = L.BUFFS_CHOICE, db = P.classDB, parent = reminder.key,
-				default = 0, values = SpellChoices(reminder), variable = P.playerClass .. "_" .. ChoiceKey(reminder), newScope = newScope,
+				default = 0, values = SpellChoices(reminder), variable = P.playerClass .. "_" .. ChoiceKey(reminder),
+				newScope = newScope, new = reminder.choiceNew,
 			}
 		end
 	end

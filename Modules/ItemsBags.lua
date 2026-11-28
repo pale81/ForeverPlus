@@ -218,6 +218,9 @@ local function QueueWeighRefresh()
 		weighRefreshQueued = false
 		ClearWeights()
 		ClearWeighCaches()
+		if ns.BuffAdvisor and ns.BuffAdvisor.NotifySettingsChanged then
+			ns.BuffAdvisor.NotifySettingsChanged("Items")
+		end
 		local statRank = ns:GetModule("StatRank")
 		if statRank and statRank.db.enabled then
 			statRank.Refresh()

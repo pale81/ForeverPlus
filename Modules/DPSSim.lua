@@ -468,7 +468,7 @@ local function CreateWindow()
 	frame.note = MakeLabel(frame, "GameFontHighlightSmall", -218)
 	frame.armor = MakeButton(frame, "", 150, 16, -266, function()
 		Sim.cdb.armor = ARMOR_PRESETS[Sim.cdb.armor]
-		if ns.BuffAdvisor then ns.BuffAdvisor.NotifySettingsChanged() end
+		if ns.BuffAdvisor then ns.BuffAdvisor.NotifySettingsChanged("DPSSim") end
 		Refresh()
 	end)
 	local assumptions = MakeLabel(frame, "GameFontHighlightSmall", -251)
@@ -486,7 +486,7 @@ local function CreateWindow()
 	frame.advisorTitle:SetPoint("RIGHT", -224, 0)
 	frame.context = MakeButton(frame, "", 166, 322, ADVISOR_TOP - 1, function()
 		Sim.cdb.context = CONTEXT_PRESETS[Sim.cdb.context] or "solo"
-		if ns.BuffAdvisor then ns.BuffAdvisor.NotifySettingsChanged() end
+		if ns.BuffAdvisor then ns.BuffAdvisor.NotifySettingsChanged("DPSSim") end
 		Refresh()
 	end)
 	local refreshBtn = CreateFrame("Button", nil, frame)
@@ -525,6 +525,13 @@ local function CreateWindow()
 	frame:HookScript("OnHide", ns.Measured("DPSSim: live watch off", function(self)
 		SetLiveWatch(self, false)
 	end))
+	if ns.BuffAdvisor and ns.BuffAdvisor.OnSettingsChanged then
+		ns.BuffAdvisor.OnSettingsChanged(function(source)
+			if source ~= "DPSSim" then
+				QueueLiveRefresh()
+			end
+		end)
+	end
 	return frame
 end
 

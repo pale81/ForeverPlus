@@ -350,10 +350,15 @@ end)()
 				setters[name] = { set = onClick, color = color }
 				return { SetTooltip = function() end }
 			end,
-			CreateButton = function(_, name)
+			CreateButton = function(_, name, onClick)
 				texts[#texts + 1] = (depth > 0 and "  " or "") .. name
 				nested = nested + 1
-				return node(depth + 1, name)
+				if onClick then
+					setters[name] = { set = onClick, parent = parent }
+				end
+				local btn = node(depth + 1, name)
+				btn.SetTooltip = function() end
+				return btn
 			end,
 			CreateCheckbox = function(_, name, isOn, set)
 				texts[#texts + 1] = (depth > 0 and "  " or "") .. name
@@ -372,6 +377,35 @@ end)()
 	assert(texts[1] == "# " .. ns.L.MENU_EXTRAS, "localized heading for the extra map filters")
 	assert(setters[ns.L.WORLDMAP_FLIGHTS] and setters[ns.L.WORLDMAP_INNS] and setters[ns.L.LIBRARY_SYMBOLS]
 		and setters[ns.L.TRANSPORTS_DOCKS] and setters[ns.L.RADAR_TITLE], "symbols, books, docks and radar present")
+	local reveal, areas = setters[ns.L.WORLDMAP_REVEAL], setters[ns.L.WORLDMAP_REVEAL_AREAS]
+	assert(reveal and reveal.parent == nil and areas and areas.parent == nil,
+		"unexplored reveal and core area markers are top-level checkboxes in the map filter menu")
+	local savedReveal, savedAreas = WM.db.reveal, WM.db.revealAreas
+	WM.db.reveal, WM.db.revealAreas = false, true
+	assert(not areas.isOn(), "core area checkbox shows off when unexplored reveal is off")
+	areas.set()
+	assert(values.ForeverPlus_WorldMap_reveal == true and values.ForeverPlus_WorldMap_revealAreas == true,
+		"enabling core areas from the map filter menu also turns on unexplored reveal")
+	values.ForeverPlus_WorldMap_reveal, values.ForeverPlus_WorldMap_revealAreas = nil, nil
+	WM.db.reveal, WM.db.revealAreas = true, true
+	assert(areas.isOn(), "core area checkbox shows on when both reveal and revealAreas are on")
+	areas.set()
+	assert(values.ForeverPlus_WorldMap_reveal == nil and values.ForeverPlus_WorldMap_revealAreas == false,
+		"disabling core areas leaves unexplored reveal enabled")
+	WM.db.reveal, WM.db.revealAreas = savedReveal, savedAreas
+	local zoneLevels, mapCoords = setters[ns.L.WORLDMAP_ZONE_LEVELS], setters[ns.L.MINIMAP_WORLDMAP_COORDS]
+	assert(zoneLevels and zoneLevels.parent == nil and mapCoords and mapCoords.parent == nil,
+		"zone levels and world map coordinates are directly in the map filter menu")
+	local discoveryWaypoint = setters[ns.L.WORLDMAP_DISCOVERY_WAYPOINT]
+	local discoveryReset = setters[ns.L.WORLDMAP_DISCOVERY_RESET]
+	local labelsReset = setters[ns.L.WORLDMAP_LABELS_RESET_MENU]
+	assert(discoveryWaypoint and discoveryWaypoint.parent == ns.L.WORLDMAP_DISCOVERIES_MENU
+		and discoveryReset and discoveryReset.parent == ns.L.WORLDMAP_DISCOVERIES_MENU
+		and discoveryReset.set == ns.MapSymbols.ResetDiscoveryMarks,
+		"discovery waypoint toggle and reset action are in the Secrets submenu")
+	assert(labelsReset and labelsReset.parent == ns.L.WORLDMAP_LABELS_MOVABLE
+		and labelsReset.set == ns.MapSymbols.ResetNames,
+		"reset moved place names is in the movable labels submenu")
 	local discoveries, books = setters[ns.L.WORLDMAP_DISCOVERIES], setters[ns.L.LIBRARY_SYMBOLS]
 	assert(discoveries and books and discoveries.parent == ns.L.WORLDMAP_DISCOVERIES_MENU and books.parent == ns.L.WORLDMAP_DISCOVERIES_MENU,
 		"discoveries and books are in the Secrets submenu")

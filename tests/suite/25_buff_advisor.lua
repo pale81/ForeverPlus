@@ -371,6 +371,128 @@ local function RunBuffAdvisorTests()
 	panel.refresh:GetScript("OnClick")(panel.refresh)
 	sim.cdb.context = savedContext
 
+	-- 4. BuffAdvisor respects manual scoreSpec (weightTree) over active talent tree,
+	-- and Buffs automatic choice follows BuffAdvisor for Paladin blessings/auras and Shaman imbues/shields.
+	local buffsMod = ns:GetModule("Buffs")
+	local itemsMod = ns:GetModule("Items")
+	local buffsUpdate = uv(buffsMod.OnLogin, "Update")
+	local buffsEvaluate = uv(uv(buffsUpdate, "EvaluateOwn"), "Evaluate")
+	local savedBuffsClassDB = ns.BuffsPrivate.classDB
+	local savedScoreSpec = itemsMod.cdb.scoreSpec
+	local savedTalentTreeOf = ns.TalentTreeOf
+	local savedFindAura = uv(buffsEvaluate, "FindAura")
+	local savedWeaponEnchant = uv(buffsEvaluate, "WeaponEnchantTime")
+	local savedHasWeapon = uv(buffsEvaluate, "HasWeapon")
+	local savedIsUsable = C_Spell.IsSpellUsable
+	local savedGetAuraByName = C_UnitAuras.GetAuraDataBySpellName
+	local savedUnitGroupRoles = rawget(_G, "UnitGroupRolesAssigned")
+
+	local buffChoices = {}
+	ns.BuffsPrivate.classDB = buffChoices
+	setuv(buffsEvaluate, "FindAura", function() return nil end)
+	setuv(buffsEvaluate, "WeaponEnchantTime", function() return nil end)
+	setuv(buffsEvaluate, "HasWeapon", function() return true end)
+	C_Spell.IsSpellUsable = function() return true, false end
+	local singleAuras = {}
+	C_UnitAuras.GetAuraDataBySpellName = function(_, name) return singleAuras[name] end
+	UnitGroupRolesAssigned = function() return "NONE" end
+
+	local blessingRem = { key = "blessing", blessings = true, cast = { 19740, 19742, 20217, 1038, 19977, 20911 } }
+	local auraRem = { key = "aura", auras = { 465, 7294, 19746 }, cast = { 465, 7294, 19746 }, advisorGroup = "auras" }
+	local weaponRem = { key = "weapon", weapon = "MainHand", cast = { 8232, 8024, 8017, 8033 }, advisorGroup = "imbues" }
+	local shieldRem = { key = "shield", auras = { 324, 408510 }, cast = { 324, 408510 }, advisorGroup = "shields" }
+
+	-- Regression: Protection scoreSpec (weightTree = 2) with Retribution talents (activeTree = 3),
+	-- solo and without Righteous Fury -> advisor uses Prot hitRate (3.25 DPS) and Buffs offers Kings, never Might.
+	class, tree = "PALADIN", 2
+	itemsMod.cdb.scoreSpec = 2
+	ns.TalentTreeOf = function() return "Retribution", nil, 3 end
+	stats = { 65, 40, 75, 45, 35 }
+	known = { [19740] = true, [19834] = true, [19742] = true, [20217] = true, [643] = true, [465] = true, [7294] = true, [19746] = true }
+	spellNames[19834] = "Blessing of Might"
+	spellNames[643] = "Devotion Aura"
+	advisor.Invalidate()
+	local protOverride = advisor.Evaluate(30, "solo", true)
+	local protRetAura
+	for _, g in ipairs(protOverride.groups) do
+		for _, e in ipairs(g.entries) do
+			if e.key == "retribution" then protRetAura = e end
+		end
+	end
+	assert(protRetAura and math.abs(protRetAura.dps - 3.25) < 0.05,
+		"BuffAdvisor uses weightTree (Protection 0.65 hitRate) over active talent tree")
+	assert(select(4, buffsEvaluate(blessingRem, 60)) == 20217,
+		"Buffs offers Kings (not Might) when Protection scoreSpec is set without Righteous Fury")
+	assert(select(4, buffsEvaluate(auraRem, 60)) == 465,
+		"Buffs offers Devotion Aura for Protection matching BuffAdvisor")
+
+	-- Non-tank Retribution Paladin: automatic blessing follows BuffAdvisor (low gear -> Might, high gear -> Kings).
+	itemsMod.cdb.scoreSpec = 0
+	tree = 3
+	stats = { 50, 30, 45, 35, 30 }
+	known = { [25291] = true, [19740] = true, [19742] = true, [20217] = true, [10301] = true, [7294] = true, [465] = true }
+	advisor.Invalidate()
+	assert(select(4, buffsEvaluate(blessingRem, 60)) == 19740,
+		"low-gear Retribution automatic blessing follows BuffAdvisor -> Might")
+	assert(select(4, buffsEvaluate(auraRem, 60)) == 7294,
+		"solo Retribution automatic aura follows BuffAdvisor -> Retribution Aura")
+	stats = { 280, 160, 260, 190, 80 }
+	advisor.Invalidate()
+	assert(select(4, buffsEvaluate(blessingRem, 60)) == 20217,
+		"high-gear Retribution automatic blessing follows BuffAdvisor -> Kings (not PickSpell Might)")
+	singleAuras["Blessing of Kings"] = { expirationTime = GetTime() + 600, sourceUnit = "party1" }
+	assert(select(4, buffsEvaluate(blessingRem, 60)) == 19742,
+		"another Paladin's Kings is not overwritten; next free blessing (Wisdom) is chosen")
+	singleAuras["Blessing of Kings"] = nil
+	buffChoices.blessingChoice = 19740
+	assert(select(4, buffsEvaluate(blessingRem, 60)) == 19740, "manual blessing choice overrides BuffAdvisor")
+	buffChoices.blessingChoice = 0
+	-- Secret/unreadable stats: Buffs falls back to BLESSING_ORDER.PALADIN (Kings), not hardcoded Might.
+	local savedUnitStat = UnitStat
+	UnitStat = function() return nil, nil, nil, nil end
+	advisor.Invalidate()
+	assert(select(4, buffsEvaluate(blessingRem, 60)) == 20217,
+		"unreadable stats fall back to Paladin blessing order (Kings), never forced Might")
+	UnitStat = savedUnitStat
+
+	-- Shaman automatic weapon imbue & elemental shield in Buffs follow BuffAdvisor.
+	class, tree = "SHAMAN", 2
+	known = {
+		[16316] = true, [8017] = true, [16342] = true, [8024] = true,
+		[16356] = true, [8033] = true, [16362] = true, [8232] = true,
+		[10432] = true, [324] = true, [408510] = true,
+	}
+	mainEnchant, speed, low, high, equipLoc, fireSP, maxMana = nil, 1.5, 50, 70, "INVTYPE_WEAPON", 450, 1800
+	advisor.Invalidate()
+	assert(select(4, buffsEvaluate(weaponRem, 60)) == 8024,
+		"Buffs Shaman weapon imbue picks Flametongue when BuffAdvisor ranks it first")
+	assert(select(4, buffsEvaluate(shieldRem, 60)) == 324,
+		"Buffs solo Enhancement Shaman picks Lightning Shield")
+	speed, low, high, equipLoc, fireSP = 3.5, 420, 480, "INVTYPE_2HWEAPON", 20
+	advisor.Invalidate()
+	assert(select(4, buffsEvaluate(weaponRem, 60)) == 8232,
+		"Buffs Shaman weapon imbue switches to Windfury on slow heavy 2H")
+	tree, maxMana = 3, 6000
+	advisor.Invalidate()
+	assert(select(4, buffsEvaluate(shieldRem, 60)) == 408510,
+		"Buffs Restoration Shaman picks Water Shield matching BuffAdvisor")
+
+	-- Changing scoreSpec triggers BuffAdvisor settings listeners.
+	local notified = 0
+	advisor.OnSettingsChanged(function() notified = notified + 1 end)
+	itemsMod:OnOptionChanged("scoreSpec")
+	assert(notified >= 1, "changing Items scoreSpec notifies BuffAdvisor listeners")
+
+	UnitGroupRolesAssigned = savedUnitGroupRoles
+	C_UnitAuras.GetAuraDataBySpellName = savedGetAuraByName
+	C_Spell.IsSpellUsable = savedIsUsable
+	setuv(buffsEvaluate, "FindAura", savedFindAura)
+	setuv(buffsEvaluate, "WeaponEnchantTime", savedWeaponEnchant)
+	setuv(buffsEvaluate, "HasWeapon", savedHasWeapon)
+	ns.TalentTreeOf = savedTalentTreeOf
+	itemsMod.cdb.scoreSpec = savedScoreSpec
+	ns.BuffsPrivate.classDB = savedBuffsClassDB
+
 	visuals.db.shamanRecommendations = savedShamanOpt
 	ActionBarButtonEventsFrame.frames, GetActionInfo = savedButtons, savedGetAction
 	ns.StatWeights = oldStatWeights

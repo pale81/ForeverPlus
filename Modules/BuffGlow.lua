@@ -226,10 +226,21 @@ function Advisor.UpdateShamanWatch()
 	UpdateShamanHighlights()
 end
 
-function Advisor.NotifySettingsChanged()
+local settingsListeners = {}
+
+function Advisor.OnSettingsChanged(callback)
+	if type(callback) == "function" then
+		settingsListeners[#settingsListeners + 1] = callback
+	end
+end
+
+function Advisor.NotifySettingsChanged(source)
 	Advisor.Invalidate()
 	if Advisor.onSettingsChanged then
-		Advisor.onSettingsChanged()
+		Advisor.onSettingsChanged(source)
+	end
+	for _, callback in ipairs(settingsListeners) do
+		callback(source)
 	end
 	UpdateShamanHighlights()
 end

@@ -242,11 +242,7 @@ local function ReadState(armorPct, contextMode)
 	if class ~= "PALADIN" and class ~= "SHAMAN" then return nil, "unsupported" end
 	local weights, specName, weightTree = ns.StatWeights()
 	if type(weights) ~= "table" then return nil, "unavailable" end
-	local activeTree
-	if ns.TalentTreeOf then
-		activeTree = select(3, ns.TalentTreeOf())
-	end
-	local tree = activeTree or weightTree or 1
+	local tree = weightTree or (ns.TalentTreeOf and select(3, ns.TalentTreeOf())) or 1
 
 	local stats, statsReadable = {}, true
 	for index, key in ipairs({ "STR", "AGI", "STA", "INT", "SPI" }) do

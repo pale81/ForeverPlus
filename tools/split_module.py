@@ -495,7 +495,7 @@ def verify(args):
         for _ in range(8):
             code, out, miss, asserts = run_logged(".", counter)
             new = new_misses(miss, base_miss)
-            if code == 0 or not args.private or not new:
+            if not args.private or not new:
                 break
             if not retarget(".", new, args.private):
                 break

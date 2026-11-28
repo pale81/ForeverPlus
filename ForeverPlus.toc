@@ -82,6 +82,8 @@ Modules\Helpers.lua
 Modules\QoL.lua
 Modules\Info.lua
 Modules\Quests.lua
+Modules\QuestsQuestTracker.lua
+Modules\QuestsTabsOn.lua
 Modules\QuestPreview.lua
 Modules\DataCapture.lua
 Modules\Transports.lua

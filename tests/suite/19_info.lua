@@ -149,9 +149,9 @@
 	-- 9. Quests: QueueDistanceSort skips QueueSort when the player has not moved.
 	local queueDistSort = uv(quests.UpdateTrackerSort, "QueueDistanceSort")
 	local savedMapBest, savedMapPos = C_Map.GetBestMapForUnit, C_Map.GetPlayerMapPosition
-	local savedQueueSort = uv(queueDistSort, "QueueSort")
+	local savedQueueSort = ns.QuestsPrivate.QueueSort
 	local distSorts, px, py = 0, 0.5, 0.5
-	setuv(queueDistSort, "QueueSort", function() distSorts = distSorts + 1 end)
+	ns.QuestsPrivate.QueueSort = function() distSorts = distSorts + 1 end
 	setuv(queueDistSort, "lastDistMap", nil)
 	C_Map.GetBestMapForUnit = function() return 1453 end
 	C_Map.GetPlayerMapPosition = function() return { GetXY = function() return px, py end } end
@@ -161,7 +161,7 @@
 	px = 0.51
 	queueDistSort()
 	assert(distSorts == 2, "QueueDistanceSort runs again once the player moves")
-	setuv(queueDistSort, "QueueSort", savedQueueSort)
+	ns.QuestsPrivate.QueueSort = savedQueueSort
 	C_Map.GetBestMapForUnit, C_Map.GetPlayerMapPosition = savedMapBest, savedMapPos
 
 	-- 10. Landing: OnUpdate skips GetTime and Blocked checks while grounded.

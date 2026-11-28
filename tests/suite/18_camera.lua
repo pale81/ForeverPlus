@@ -284,7 +284,7 @@ end)()
 
 	-- Quests: WriteWatches preserves unchanged suffix/prefix after order verification.
 	local quests = ns:GetModule("Quests")
-	local qSort = uv(uv(quests.UpdateTrackerSort, "QueueSort"), "SortTracker")
+	local qSort = ns.QuestsPrivate.SortTracker
 	local writeWatches = uv(qSort, "WriteWatches")
 	local qSaved = { C_QuestLog.RemoveQuestWatch, C_QuestLog.AddQuestWatch, C_SuperTrack.GetSuperTrackedQuestID }
 	local removed, added = 0, 0

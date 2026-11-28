@@ -20,7 +20,7 @@ C_QuestLog.GetQuestObjectives = function() return {} end
 GetZoneText = function() return "Brachland" end
 strcmputf8i = function(a, b) return a < b and -1 or (a > b and 1 or 0) end
 CopyTable = function(t) local c = {} for k, v in pairs(t) do c[k] = v end return c end
-local sort = uv(uv(q.UpdateTrackerSort, "QueueSort"), "SortTracker")
+local sort = ns.QuestsPrivate.SortTracker
 q.cdb = q.cdb or {}
 q.cdb.watched, q.cdb.trackerTab = nil, "world"
 q.db.classFirst, q.db.instanceTab, q.db.regionOnly = false, false, false
@@ -72,7 +72,7 @@ end
 q.cdb.trackerTab = "instance"; sort()
 assert(table.concat(watches, ",") == "15", "instance tab")
 do
-	local updateTabs = uv(sort, "UpdateTabs")
+	local updateTabs = ns.QuestsPrivate.UpdateTabs
 	local savedTabs = uv(updateTabs, "tabs")
 	local textWrites, highlightWrites = 0, 0
 	local function Tab()

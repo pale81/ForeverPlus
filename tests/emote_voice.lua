@@ -7,6 +7,7 @@ local nativeCalls, nativeFunction = 0
 local available = true
 local now, resting, onTaxi, flying, dead = 1000, false, false, false, false
 local mirrorProgress, channelName, channelSpellID, itemQualityOverride
+local playerAuras, aurasSecret = {}, false
 local notices = {}
 local env = setmetatable({}, { __index = _G })
 env._G = env
@@ -19,6 +20,23 @@ env.IsResting = function() return resting end
 env.UnitOnTaxi = function() return onTaxi end
 env.IsFlying = function() return flying end
 env.UnitIsDeadOrGhost = function() return dead end
+env.C_Secrets = {
+	ShouldAurasBeSecret = function() return aurasSecret end,
+}
+env.C_UnitAuras = {
+	GetPlayerAuraBySpellID = function(spellID)
+		for _, aura in ipairs(playerAuras) do
+			if type(aura) == "table" and aura ~= secret and aura.spellId == spellID then
+				return aura
+			end
+		end
+	end,
+	GetAuraDataByIndex = function(unit, index, filter)
+		if unit == "player" and filter == "HELPFUL" then
+			return playerAuras[index]
+		end
+	end,
+}
 env.GetMirrorTimerProgress = function(name) return name == "BREATH" and mirrorProgress or nil end
 env.UnitChannelInfo = function(unit)
 	if unit == "player" and (channelName or channelSpellID) then
@@ -350,6 +368,92 @@ resting = false
 
 	-- Restore clean state for subsequent sections.
 	now, resting, onTaxi, flying, dead = 4500, false, false, false, false
+	voice.ResetSituationalState()
+end)()
+
+-- 1c. Sleeping bag / portable rest suppression: own cast (429961), active tracking/resting auras
+-- (429960, icons 133662 / 6403297, localized names), delayed aura arrival after PLAYER_UPDATE_RESTING,
+-- and ensuring the persistent 2 h Well-Rested XP buff (429959) does NOT silence real inns.
+;(function()
+	local savedBefore = #played
+	now, resting, onTaxi, flying, dead = 4500, false, false, false, false
+	playerAuras, aurasSecret = {}, false
+	voice.ResetSituationalState()
+
+	-- Own Cozy Sleeping Bag cast (429961 Unroll Bag) suppresses INN even without a visible aura,
+	-- and preserves away time so walking into a real inn afterwards still triggers INN.
+	now = 4650
+	voice:UNIT_SPELLCAST_SUCCEEDED("UNIT_SPELLCAST_SUCCEEDED", "player", nil, 429961)
+	now = 4651
+	resting = true
+	voice:PLAYER_UPDATE_RESTING("PLAYER_UPDATE_RESTING")
+	assert(#played == savedBefore, "unrolling own sleeping bag suppresses INN")
+	now = 4670
+	resting = false
+	voice:PLAYER_UPDATE_RESTING("PLAYER_UPDATE_RESTING")
+	now = 4680 -- > 8 s after cast, now enters a real inn while carrying the 2 h Well-Rested XP buff (429959)
+	playerAuras = { { spellId = 429959, icon = 132802, name = "Gut erholt" } }
+	resting = true
+	voice:PLAYER_UPDATE_RESTING("PLAYER_UPDATE_RESTING")
+	assert(#played == savedBefore + 1 and LastClip():find("^INN_%d$"),
+		"2 h Well-Rested buff (429959) does not silence real inns and away time survives sleeping bag use")
+
+	-- Another player's sleeping bag: aura arrives AFTER PLAYER_UPDATE_RESTING (before 0.35 s confirm timer).
+	now, resting, onTaxi, flying, dead = 4700, false, false, false, false
+	playerAuras, aurasSecret = {}, false
+	voice.ResetSituationalState()
+	savedBefore = #played
+	local queued = {}
+	local origAfter = fixture.After
+	fixture.After = function(_, _, callback) queued[#queued + 1] = callback end
+	now = 4850
+	resting = true
+	voice:PLAYER_UPDATE_RESTING("PLAYER_UPDATE_RESTING")
+	assert(#queued == 1 and #played == savedBefore, "INN waits for short confirmation window")
+	-- Sleeping bag aura appears before the timer fires.
+	playerAuras = { { spellId = 429960, icon = 133662, name = "Verfolgungsaura für 'Gut erholt'" } }
+	queued[1]()
+	assert(#played == savedBefore, "delayed Well-Rested Tracking Aura (429960) suppresses INN")
+	queued = {}
+	resting = false
+	voice:PLAYER_UPDATE_RESTING("PLAYER_UPDATE_RESTING")
+	-- Camping / sleeping bag active "Ausruhen" / "Resting" aura (icons 133662 and 6403297 or name).
+	for _, aura in ipairs({
+		{ spellId = 999001, icon = 133662, name = "Ausruhen" },
+		{ spellId = 999002, icon = 6403297, name = "Camping" },
+		{ spellId = 999003, icon = 132792, name = "Resting" },
+	}) do
+		playerAuras = { aura }
+		resting = true
+		voice:PLAYER_UPDATE_RESTING("PLAYER_UPDATE_RESTING")
+		assert(#queued == 0 and #played == savedBefore, "portable rest aura immediately suppresses INN")
+		resting = false
+		voice:PLAYER_UPDATE_RESTING("PLAYER_UPDATE_RESTING")
+	end
+	-- Leaving a real inn before the 0.35 s confirmation fires cancels the pending check.
+	playerAuras = {}
+	resting = true
+	voice:PLAYER_UPDATE_RESTING("PLAYER_UPDATE_RESTING")
+	assert(#queued == 1)
+	resting = false
+	voice:PLAYER_UPDATE_RESTING("PLAYER_UPDATE_RESTING")
+	queued[1]()
+	assert(#played == savedBefore, "briefly touching a resting border cancels the pending INN check")
+	fixture.After = origAfter
+
+	-- Secret auras and secret UNIT_SPELLCAST_SUCCEEDED arguments do not error.
+	aurasSecret = true
+	playerAuras = { secret, { spellId = secret, icon = secret, name = secret } }
+	voice:UNIT_SPELLCAST_SUCCEEDED("UNIT_SPELLCAST_SUCCEEDED", secret, nil, 429961)
+	voice:UNIT_SPELLCAST_SUCCEEDED("UNIT_SPELLCAST_SUCCEEDED", "player", nil, secret)
+	now = 5000
+	resting = true
+	voice:PLAYER_UPDATE_RESTING("PLAYER_UPDATE_RESTING")
+	assert(#played == savedBefore + 1 and LastClip():find("^INN_%d$"),
+		"secret aura state degrades safely without errors")
+
+	playerAuras, aurasSecret = {}, false
+	now, resting, onTaxi, flying, dead = 5100, false, false, false, false
 	voice.ResetSituationalState()
 end)()
 

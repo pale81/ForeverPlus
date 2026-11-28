@@ -20,6 +20,8 @@ local SITUATIONAL_MEDIA = [[Interface\AddOns\ForeverPlus\Media\SituationalVoice\
 local SITUATIONAL_LOCALES = { deDE = true, enUS = true }
 local LOGIN_GRACE = 5
 local INN_MIN_AWAY = 120
+local INN_CONFIRM_DELAY = 0.35
+local PORTABLE_REST_CAST_WINDOW = 8
 local FLIGHT_MIN_DURATION = 60
 local BREATH_LOW_RATIO = 0.25
 local FISHING_DRY_TARGET = 10
@@ -76,6 +78,26 @@ local FISHING_SPELLS = {
 	[33095] = true,
 }
 
+local PORTABLE_REST_CAST_SPELLS = {
+	[429961] = true, -- Unroll Bag (Cozy Sleeping Bag)
+}
+local PORTABLE_REST_AURA_SPELLS = {
+	[429960] = true, -- Well-Rested Tracking Aura (Cozy Sleeping Bag)
+}
+local PORTABLE_REST_EXCLUDED_SPELLS = {
+	[429959] = true, -- Well-Rested (2 h XP buff that remains after leaving the sleeping bag)
+}
+local PORTABLE_REST_AURA_ICONS = {
+	[133662] = true, -- inv_misc_bag_bigbagofenchantments (Cozy Sleeping Bag resting/tracking aura)
+	[6403297] = true, -- ui_campcollection (camping resting aura)
+}
+local PORTABLE_REST_AURA_NAMES = {
+	["Resting"] = true,
+	["Ausruhen"] = true,
+	["Well-Rested Tracking Aura"] = true,
+	["Verfolgungsaura für 'Gut erholt'"] = true,
+}
+
 local SITUATIONAL_EVENTS = {
 	"PLAYER_ENTERING_WORLD",
 	"PLAYER_UPDATE_RESTING",
@@ -89,6 +111,7 @@ local SITUATIONAL_EVENTS = {
 	"PLAYER_DEAD",
 	"PLAYER_ALIVE",
 	"PLAYER_UNGHOST",
+	"UNIT_SPELLCAST_SUCCEEDED",
 	"UNIT_SPELLCAST_CHANNEL_START",
 	"UNIT_SPELLCAST_CHANNEL_STOP",
 	"LOOT_OPENED",
@@ -103,6 +126,7 @@ local soundHandle
 
 local loginAt
 local wasResting, notRestingSince
+local innCheckToken, portableRestCastAt = 0, nil
 local breath
 local wasOnTaxi, taxiStartedAt
 local wasDead
@@ -154,6 +178,67 @@ local function IsPlayerInFlight()
 		return true
 	end
 	return false
+end
+
+local function AurasAreSecret()
+	return C_Secrets and C_Secrets.ShouldAurasBeSecret and SafeBool(C_Secrets.ShouldAurasBeSecret()) == true or false
+end
+
+local function IsPortableRestAura(aura)
+	if type(aura) ~= "table" or ns.Secret(aura) then
+		return false
+	end
+	local spellID = ns.Number(aura.spellId)
+	if spellID and PORTABLE_REST_EXCLUDED_SPELLS[spellID] then
+		return false
+	end
+	if spellID and PORTABLE_REST_AURA_SPELLS[spellID] then
+		return true
+	end
+	local icon = ns.Number(aura.icon)
+	if icon and PORTABLE_REST_AURA_ICONS[icon] then
+		return true
+	end
+	local name = aura.name
+	if type(name) == "string" and not ns.Secret(name) and PORTABLE_REST_AURA_NAMES[name] then
+		return true
+	end
+	return false
+end
+
+local function HasPortableRestAura()
+	if not C_UnitAuras or AurasAreSecret() then
+		return false
+	end
+	if type(C_UnitAuras.GetPlayerAuraBySpellID) == "function" then
+		for spellID in pairs(PORTABLE_REST_AURA_SPELLS) do
+			local ok, aura = pcall(C_UnitAuras.GetPlayerAuraBySpellID, spellID)
+			if ok and IsPortableRestAura(aura) then
+				return true
+			end
+		end
+	end
+	if type(C_UnitAuras.GetAuraDataByIndex) == "function" then
+		local index = 1
+		while true do
+			local ok, aura = pcall(C_UnitAuras.GetAuraDataByIndex, "player", index, "HELPFUL")
+			if not ok or not aura or ns.Secret(aura) then
+				break
+			end
+			if IsPortableRestAura(aura) then
+				return true
+			end
+			index = index + 1
+		end
+	end
+	return false
+end
+
+local function IsPortableRestActive(now)
+	if portableRestCastAt and (now - portableRestCastAt) <= PORTABLE_REST_CAST_WINDOW then
+		return true
+	end
+	return HasPortableRestAura()
 end
 
 local function Build()
@@ -273,6 +358,7 @@ local function SyncInitialState(resetGrace)
 	local now = GetTime()
 	if resetGrace or not loginAt then
 		loginAt = now
+		innCheckToken = innCheckToken + 1
 	end
 	local resting = IsResting and SafeBool(IsResting())
 	if resting ~= nil then
@@ -393,6 +479,7 @@ local function UpdateTaxiState()
 		wasOnTaxi = false
 		local started = taxiStartedAt
 		taxiStartedAt = nil
+		innCheckToken = innCheckToken + 1
 		local resting = IsResting and SafeBool(IsResting())
 		if resting ~= nil then
 			wasResting = resting
@@ -459,6 +546,7 @@ function Voice:PLAYER_UPDATE_RESTING()
 	end
 	local now = GetTime()
 	if IsPlayerInFlight() then
+		innCheckToken = innCheckToken + 1
 		wasResting = resting
 		if not resting and not notRestingSince then
 			notRestingSince = now
@@ -467,16 +555,47 @@ function Voice:PLAYER_UPDATE_RESTING()
 	end
 	if resting and not wasResting then
 		wasResting = true
-		local away = notRestingSince and (now - notRestingSince) or 0
-		notRestingSince = nil
-		if loginAt and (now - loginAt) >= LOGIN_GRACE and away >= INN_MIN_AWAY and not IsPlayerDead() then
-			PlaySituational("INN")
+		if IsPortableRestActive(now) then
+			return
 		end
+		local away = notRestingSince and (now - notRestingSince) or 0
+		innCheckToken = innCheckToken + 1
+		local token = innCheckToken
+		ns.After("EmoteVoice: inn check", INN_CONFIRM_DELAY, function()
+			if token ~= innCheckToken or not Voice.db.situational or not Voice.IsSituationalSupported() then
+				return
+			end
+			if not (IsResting and SafeBool(IsResting()) == true) then
+				return
+			end
+			local checkNow = GetTime()
+			if IsPlayerInFlight() or IsPlayerDead() or IsPortableRestActive(checkNow) then
+				return
+			end
+			notRestingSince = nil
+			if loginAt and (checkNow - loginAt) >= LOGIN_GRACE and away >= INN_MIN_AWAY then
+				PlaySituational("INN")
+			end
+		end)
 	elseif not resting then
-		if wasResting or not notRestingSince then
+		innCheckToken = innCheckToken + 1
+		if not notRestingSince then
 			notRestingSince = now
 		end
 		wasResting = false
+	end
+end
+
+function Voice:UNIT_SPELLCAST_SUCCEEDED(_, unit, _, spellID)
+	if not self.db.situational or not self.IsSituationalSupported() then
+		return
+	end
+	if ns.Secret(unit) or unit ~= "player" then
+		return
+	end
+	local id = ns.Number(spellID)
+	if id and PORTABLE_REST_CAST_SPELLS[id] then
+		portableRestCastAt = GetTime()
 	end
 end
 
@@ -699,6 +818,7 @@ end
 function Voice.ResetSituationalState()
 	loginAt = nil
 	wasResting, notRestingSince = nil, nil
+	innCheckToken, portableRestCastAt = innCheckToken + 1, nil
 	breath = nil
 	wasOnTaxi, taxiStartedAt = nil, nil
 	wasDead = nil
@@ -717,6 +837,7 @@ function Voice:Apply()
 		self:ToggleEvent(event, sitOn)
 	end
 	if not sitOn then
+		innCheckToken = innCheckToken + 1
 		breath = nil
 		fishingChannel = false
 		fishingLooted = false

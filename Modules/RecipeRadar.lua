@@ -451,8 +451,12 @@ ns.AddItemSection(30, function(data)
 		return
 	end
 	local gold = { 1, 0.82, 0 }
+	local vendorCovered, questCovered = false, false
+	if ns.ItemSourceShown then
+		vendorCovered, questCovered = ns.ItemSourceShown(data.id)
+	end
 	local lines, shown = {}, 0
-	for _, npc in ipairs(recipe.vendors or {}) do
+	for _, npc in ipairs(not vendorCovered and recipe.vendors or {}) do
 		local team = NpcTeam(npc)
 		if team and (team == "N" or team == playerTeam) then
 			shown = shown + 1
@@ -463,7 +467,7 @@ ns.AddItemSection(30, function(data)
 			lines[#lines + 1] = { left = L.RADAR_SOURCE_VENDOR:format(NpcName(npc) or "?"), right = ZoneName(npc), lc = gold }
 		end
 	end
-	for i, questID in ipairs(recipe.quests or {}) do
+	for i, questID in ipairs(not questCovered and recipe.quests or {}) do
 		if i > TOOLTIP_MAX_QUESTS then
 			break
 		end

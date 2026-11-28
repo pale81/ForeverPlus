@@ -120,12 +120,14 @@ local function ItemSection(data)
 	if not lines then
 		return
 	end
-	-- The loot sources (Modules/LootSources.lua) show where it drops, with shares.
+	-- The loot sources (Modules/LootSources.lua) show where it drops, with shares;
+	-- Modules/TooltipSources.lua shows vendor goods with price and zone.
 	local loot = ns:GetModule("LootSources")
 	local dropsCovered = loot.db.tooltip and #loot.Sources(itemID) > 0
+	local vendorCovered = ns.ItemSourceShown and ns.ItemSourceShown(itemID)
 	local result = {}
 	for _, line in ipairs(lines) do
-		if not (dropsCovered and line[1] == L.QDB_DROPS) then
+		if not (dropsCovered and line[1] == L.QDB_DROPS) and not (vendorCovered and line[1] == L.QDB_VENDORS) then
 			result[#result + 1] = { left = ("%s %s"):format(SOURCE_COLOR:format(line[1]), line[2]), wrap = true }
 		end
 	end

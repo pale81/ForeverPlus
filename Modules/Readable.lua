@@ -57,9 +57,11 @@ local STYLES = {
 local FONTS = { P = "QuestFont_Large", H1 = "Fancy32Font", H2 = "Fancy24Font",
 	H3 = "Fancy22Font" }
 local WHEEL_STEP = 40
--- The game's book has an ornament in the middle of each page's lower edge: the page number stands above it
--- (the text ends that much higher), not on it.
+-- The game's book has an ornament in the middle of the left page's lower edge: the page numbers stand above it
+-- (the text ends that much higher), on both pages at the same height.
 local NUMBER_LIFT = 28
+-- The running head on later pages: the title's ornate font, small.
+local HEAD_FONT = "Fancy16Font"
 
 -- What the text is printed on: an open book (several pages, or the game's large parchment) or a single plate
 -- of its material (parchment, stone, marble, bronze, silver; others on parchment).
@@ -512,7 +514,7 @@ local function Draw(look, material, pages, quest)
 		holder:SetShown(area ~= nil and page ~= nil)
 		if area and page then
 			local top = area[2] + (index == 1 and first and 70 or 0)
-			local bottom = area[4] + (gameBook and NUMBER_LIFT or 0)
+			local bottom = gameBook and geometry.pages[1][4] + NUMBER_LIFT or area[4]
 			holder:ClearAllPoints()
 			holder:SetPoint("TOPLEFT", area[1], -top)
 			holder:SetPoint("BOTTOMRIGHT", -area[3], bottom)
@@ -542,6 +544,13 @@ local function Draw(look, material, pages, quest)
 			holder.Number:SetPoint("TOP", holder, "BOTTOM", 0, gameBook and -6 or -12)
 			holder.Head:SetText(not first and title or "")
 			holder.Head:SetTextColor(style.divider[1], style.divider[2], style.divider[3])
+			-- Like the number: a font without outline (the appearance option outlines the game's fonts) and the
+			-- shadow of the material instead of a dark one.
+			local headFont = ns.PlainFont(HEAD_FONT)
+			if headFont then
+				holder.Head:SetFontObject(headFont)
+			end
+			holder.Head:SetShadowColor(unpack(style.shadow or { 0, 0, 0, 0 }))
 		end
 	end
 	-- Title and divider above the first page.

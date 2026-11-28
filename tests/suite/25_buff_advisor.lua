@@ -318,6 +318,15 @@ local function RunBuffAdvisorTests()
 		"high-gear Retribution Paladin highlights Kings even when an unrelated aura lacks auraInstanceID")
 	assert(palGlows[btnRetAura] and palGlows[btnRetAura]:IsShown(),
 		"StanceBar aura button lights up alongside the recommended blessing")
+	-- A stat event in combat must not replace the ranking with the talent-tree default (Might) until the next refresh.
+	known[19740] = true -- in the game the spellbook finds Might by name, so the default would pick it
+	inCombat = true
+	ns.VisualsPrivate.refreshPaladinSpells = true
+	ns.VisualsPrivate.UpdatePaladinHighlights(true)
+	inCombat = false
+	ns.VisualsPrivate.UpdatePaladinHighlights()
+	assert(palGlows[btnKings]:IsShown() and not (palGlows[btnMight] and palGlows[btnMight]:IsShown()),
+		"after a stat change in combat the glow still follows the ranking (Kings), not the default (Might)")
 	visuals.db.paladinRecommendations = savedPalOpt
 	visuals:OnOptionChanged("paladinRecommendations")
 

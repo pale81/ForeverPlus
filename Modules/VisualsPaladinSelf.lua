@@ -122,7 +122,9 @@ end
 
 function P.UpdatePaladinHighlights(force)
 	if P.paladinEnabled and P.refreshPaladinSpells then
-		if ns.BuffAdvisor then
+		-- Stats are unreadable in combat: keep the advisor's last ranking and rank again after combat.
+		local inCombat = InCombatLockdown()
+		if ns.BuffAdvisor and not inCombat then
 			ns.BuffAdvisor.Invalidate()
 		end
 		local _, _, tree = ns.TalentTreeOf()
@@ -132,7 +134,7 @@ function P.UpdatePaladinHighlights(force)
 		paladinSeal = DynamicPaladinChoice("seals", profile.seals)
 		paladinBlessingNames = BuffFamilyNames(PALADIN_BLESSINGS)
 		paladinAuraNames = BuffFamilyNames(PALADIN_AURAS)
-		P.refreshPaladinSpells = false
+		P.refreshPaladinSpells = inCombat
 		force = true
 	end
 	local readable = P.paladinEnabled and Visuals.db.paladinRecommendations and P.auraReadable

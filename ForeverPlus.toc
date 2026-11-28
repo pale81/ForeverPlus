@@ -111,6 +111,7 @@ Modules\Scout.lua
 Modules\Upgrades.lua
 Modules\Flight.lua
 Modules\Waypoint.lua
+Modules\WaypointBlizzardQuest.lua
 Modules\GuidingWind.lua
 Modules\Moments.lua
 Modules\Chronicle.lua

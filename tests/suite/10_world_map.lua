@@ -257,6 +257,77 @@ end)()
 		queued()
 		assert(scans == 1 and history[1] == wrapped and history[3] == wrapped and history[2] == indent.Wrap(frame, nextMessage),
 			"the single history pass wraps both distinct messages and the duplicate")
+		-- Non-timestamped lines (e.g. system/addon messages) stay flush left when timestamps are enabled.
+		local systemMsg = "Denkt daran, verantwortungsbewusst zu handeln, Eure persoenlichen Informationen zu schuetzen."
+		assert(indent.Wrap(frame, systemMsg) == nil, "no timestamped indent for non-timestamped line when timestamps are on")
+		-- Colored 12.0 timestamps (|cAARRGGBB and |cnNAME:) still align continuation lines to the timestamp width.
+		local coloredMsg = "|cffa0a0a012:34|r aaaa bbbb cccc dddd eeee ffff gggg hhhh iiii jjjj kkkk llll"
+		local wrappedColored = indent.Wrap(frame, coloredMsg)
+		assert(wrappedColored and wrappedColored:match("\n( +)"):len() == 6, "colored timestamp keeps exact width")
+		local namedColorMsg = "|cnGRAY_FONT_COLOR:12:34|r aaaa bbbb cccc dddd eeee ffff gggg hhhh iiii jjjj kkkk llll"
+		local origMeasure = indent.measure
+		indent.measure = function(text)
+			return #(text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|cn[^:]+:", ""):gsub("|r", ""):gsub("|H.-|h(.-)|h", "%1"))
+		end
+		local wrappedNamed = indent.Wrap(frame, namedColorMsg)
+		assert(wrappedNamed and wrappedNamed:match("\n( +)"):len() == 6, "named-color timestamp keeps exact width")
+		-- ScrollBar outside the chat frame (Blizzard FloatingChatFrame default) must not shrink available width.
+		local outerBarFrame = {
+			GetWidth = function() return 60 end,
+			GetRight = function() return 100 end,
+			GetFontObject = function() return nil end,
+			ScrollBar = { IsShown = function() return true end, GetWidth = function() return 20 end, GetLeft = function() return 100 end },
+		}
+		local innerBarFrame = {
+			GetWidth = function() return 60 end,
+			GetRight = function() return 100 end,
+			GetFontObject = function() return nil end,
+			ScrollBar = { IsShown = function() return true end, GetWidth = function() return 20 end, GetLeft = function() return 80 end },
+		}
+		local borderMsg = "12:34 aaaa bbbb cccc dddd eeee ffff gggg hhhh iiii"
+		assert(indent.Wrap(outerBarFrame, borderMsg) == nil, "outside scrollbar does not shorten line width")
+		assert(indent.Wrap(innerBarFrame, borderMsg) ~= nil, "overlapping scrollbar reduces available width")
+		-- With timestamps turned off, continuation lines get the subtle 2-blank fallback indent.
+		ChatFrameUtil = { GetTimestampFormat = function() return nil end }
+		local wrappedNoTs = indent.Wrap(frame, systemMsg)
+		assert(wrappedNoTs and wrappedNoTs:match("\n( +)[^ ]") == "  ", "fallback 2-blank indent when timestamps are off: " .. tostring(wrappedNoTs))
+		-- MakePad calibrates the number of blanks against the actual measured width of repeated spaces.
+		ChatFrameUtil = { GetTimestampFormat = function() return "%H:%M " end }
+		indent.measure = function(text)
+			local plain = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|cn[^:]+:", ""):gsub("|r", ""):gsub("|H.-|h(.-)|h", "%1")
+			local spaces = select(2, plain:gsub(" ", ""))
+			local nonSpaces = #plain - spaces
+			-- Simulate wide digits / narrow spaces (4px space, 10px char -> "12:34 " = 54px -> 14 spaces * 4 = 56px vs 13 * 4 = 52px; 13.5 -> 14).
+			-- With a +2px leading-space bias, MakePad picks the closer blank count directly via PaddedWidth.
+			return nonSpaces * 10 + spaces * 4 + (plain:match("^ ") and 2 or 0)
+		end
+		local wideFrame = { GetWidth = function() return 300 end, GetFontObject = function() return nil end }
+		local calMsg = "12:34 " .. ("word "):rep(12) .. "tail"
+		local calWrapped = indent.Wrap(wideFrame, calMsg)
+		local calPad = calWrapped and calWrapped:match("\n( +)")
+		-- "12:34 " = 5*10 + 1*4 = 54px. With +2px bias, 13 spaces = 54px exact (vs 14 spaces = 58px).
+		assert(calPad and #calPad == 13, "MakePad calibrates blanks to exact measured width: " .. tostring(calPad and #calPad))
+		-- Apply disables Blizzard's SetIndentedWordWrap while active and restores it when turned off.
+		local wrapFlag, wrapCalls = true, 0
+		local fakeWin = {
+			GetWidth = function() return 300 end,
+			AddMessage = function() end,
+			TransformMessages = function() end,
+			HookScript = function() end,
+			GetIndentedWordWrap = function() return wrapFlag end,
+			SetIndentedWordWrap = function(_, v) wrapFlag = v wrapCalls = wrapCalls + 1 end,
+		}
+		local savedChatFrames, savedWin = CHAT_FRAMES, _G.ChatFrameIndentTest
+		CHAT_FRAMES = { "ChatFrameIndentTest" }
+		_G.ChatFrameIndentTest = fakeWin
+		indent.db.enabled = true
+		indent:Apply()
+		assert(wrapFlag == false and wrapCalls == 1, "Apply disables Blizzard indented word wrap")
+		indent.db.enabled = false
+		indent:Apply()
+		assert(wrapFlag == true and wrapCalls == 2, "Apply restores Blizzard indented word wrap")
+		CHAT_FRAMES, _G.ChatFrameIndentTest = savedChatFrames, savedWin
+		indent.measure = origMeasure
 		C_Timer.After, indent.db.enabled = savedAfter, enabled
 		print("chat indent OK")
 	else

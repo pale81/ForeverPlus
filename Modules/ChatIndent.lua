@@ -1,8 +1,9 @@
--- Chat with hanging indent: a message that wraps puts its next lines under the text, not under the
--- timestamp. The game's own indented wrapping only indents a little, so the message is wrapped here
--- (measured with the font of the chat window) and the continuation lines start with blanks of the width
--- of the timestamp. Done after the message was added, with the chat window's own TransformMessages;
--- Blizzard's functions stay untouched. The saved chat log keeps the unwrapped text.
+-- Chat with hanging indent: a message with a timestamp that wraps puts its next lines under the text,
+-- not under the timestamp. Blizzard's built-in indented word wrap is turned off while active so it does
+-- not stack on top of our padding; lines without a timestamp wrap flush left when timestamps are on, or
+-- with a subtle fallback indent when timestamps are off. Done after the message was added, with the chat
+-- window's own TransformMessages; Blizzard's functions stay untouched. The saved chat log keeps the
+-- unwrapped text.
 local _, ns = ...
 local L = ns.L
 
@@ -15,18 +16,19 @@ local Indent = ns:NewModule("ChatIndent", {
 })
 
 local MARGIN = 6          -- pixels kept free at the right edge (measuring is not exact)
-local FALLBACK_BLANKS = 2 -- indentation without a timestamp
+local FALLBACK_BLANKS = 2 -- subtle indentation when timestamps are turned off
 local MAX_REMEMBERED = 400
 local MAX_WIDTHS = 512
 
-local meter
-local meterFont, meterFile, meterSize, meterFlags
+local meterHost, meter
+local meterFont, meterFile, meterSize, meterFlags, meterMeasure
 local widths = {}         -- token -> width for the current font
 local widthCount = 0
 local spaceWidth = 4
 local originals = {}     -- wrapped text -> original text
 local remembered = 0
 local hooked = {}
+local savedIndentedWrap = {}
 
 -- Width of a text in the font of the chat window; replaceable for tests.
 function Indent.measure(text)
@@ -37,19 +39,28 @@ end
 
 local function PrepareMeter(frame)
 	if not meter then
-		meter = ns.hider:CreateFontString(nil, "ARTWORK")
+		meterHost = CreateFrame("Frame", nil, UIParent)
+		meterHost:Hide()
+		meter = meterHost:CreateFontString(nil, "ARTWORK")
+		if meter.SetIndentedWordWrap then
+			meter:SetIndentedWordWrap(false)
+		end
 	end
-	local object = frame:GetFontObject()
+	local object = frame.GetFontObject and frame:GetFontObject()
 	if object and object ~= meterFont then
 		meter:SetFontObject(object)
+		if meter.SetIndentedWordWrap then
+			meter:SetIndentedWordWrap(false)
+		end
 		meterFont = object
 	end
 	local file, size, flags = meter:GetFont()
-	if file ~= meterFile or size ~= meterSize or flags ~= meterFlags then
+	if meterMeasure ~= Indent.measure or file ~= meterFile or size ~= meterSize or flags ~= meterFlags then
+		meterMeasure = Indent.measure
 		meterFile, meterSize, meterFlags = file, size, flags
 		wipe(widths)
 		widthCount = 0
-		spaceWidth = math.max(1, Indent.measure("a a") - Indent.measure("aa"))
+		spaceWidth = math.max(1, (Indent.measure("a          a") - Indent.measure("aa")) / 10)
 	end
 end
 
@@ -70,6 +81,36 @@ end
 -- Width of a text including blanks at its end (a measured string may leave those out).
 local function PaddedWidth(text)
 	return math.max(0, Indent.measure(text .. "a") - TokenWidth("a"))
+end
+
+-- Blanks whose measured width matches indent as closely as possible.
+local function MakePad(indent)
+	local blanks = math.max(1, math.floor(indent / spaceWidth + 0.5))
+	local pad = (" "):rep(blanks)
+	local padWidth = PaddedWidth(pad)
+	while blanks > 1 do
+		local narrower = (" "):rep(blanks - 1)
+		local narrowerWidth = PaddedWidth(narrower)
+		if math.abs(narrowerWidth - indent) < math.abs(padWidth - indent) then
+			blanks, pad, padWidth = blanks - 1, narrower, narrowerWidth
+		else
+			break
+		end
+	end
+	while blanks < 64 do
+		local wider = (" "):rep(blanks + 1)
+		local widerWidth = PaddedWidth(wider)
+		if math.abs(widerWidth - indent) < math.abs(padWidth - indent) then
+			blanks, pad, padWidth = blanks + 1, wider, widerWidth
+		else
+			break
+		end
+	end
+	return pad, padWidth
+end
+
+local function StripColor(text)
+	return (text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|cn[^:]+:", ""):gsub("|r", ""))
 end
 
 -- Words, split at blanks outside of links; nil for texts that already have line breaks or escapes
@@ -120,20 +161,39 @@ local function TimestampSample()
 		tsSampleCache = nil
 		return nil
 	end
-	tsSampleCache = (sample:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
+	tsSampleCache = StripColor(sample)
 	return tsSampleCache
 end
 
--- Whether the message itself starts with the timestamp (else the chat window puts it in front when it draws the
--- line, and the first line has that much less room).
+-- The timestamp prefix actually present at the start of the message, or nil if the message has none.
 local function MessageTimestamp(message, sample)
-	local plain = message:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+	local plain = StripColor(message)
 	local prefix = plain:sub(1, #sample)
-	return (prefix:gsub("%d", "#")) == (sample:gsub("%d", "#")) and prefix or sample
+	if #prefix == #sample and (prefix:gsub("%d", "#")) == (sample:gsub("%d", "#")) then
+		return prefix
+	end
+	return nil
+end
+
+-- Only subtract the scroll bar when it actually overlaps the chat frame's text width.
+-- In Blizzard's FloatingChatFrame the scroll bar is anchored outside (TOPLEFT to frame TOPRIGHT).
+local function ScrollBarOverlap(frame)
+	local scrollBar = frame.ScrollBar
+	if not (scrollBar and scrollBar.IsShown and scrollBar:IsShown()) then
+		return 0
+	end
+	if scrollBar.GetLeft and frame.GetRight then
+		local barLeft = ns.Number(scrollBar:GetLeft())
+		local frameRight = ns.Number(frame:GetRight())
+		if barLeft and frameRight then
+			return math.max(0, frameRight - barLeft)
+		end
+	end
+	return 0
 end
 
 -- The message with line breaks and blanks in front of the continuation lines; nil when it fits or
--- cannot be wrapped.
+-- cannot be wrapped (or needs no hanging indent).
 function Indent.Wrap(frame, message)
 	if type(message) ~= "string" or ns.Secret(message) or not message:find(" ", 1, true) then
 		return nil
@@ -142,10 +202,14 @@ function Indent.Wrap(frame, message)
 	if width < 50 then
 		return nil
 	end
-	-- Room for the scroll bar at the right edge (the text area is narrower than the window).
-	local scrollBar = frame.ScrollBar
-	local barWidth = scrollBar and scrollBar.IsShown and scrollBar:IsShown() and ns.Number(scrollBar:GetWidth(), 0) or 0
-	local available = width - MARGIN - barWidth
+	local sample = TimestampSample()
+	local prefix = sample and MessageTimestamp(message, sample) or nil
+	-- With timestamps enabled, lines without a timestamp (system, loot, addon messages) start at the
+	-- left edge and should wrap flush left rather than hanging under an absent timestamp.
+	if sample and not prefix then
+		return nil
+	end
+	local available = width - MARGIN - ScrollBarOverlap(frame)
 	PrepareMeter(frame)
 	if Indent.measure(message) <= available then
 		return nil
@@ -154,14 +218,8 @@ function Indent.Wrap(frame, message)
 	if not tokens or #tokens < 2 then
 		return nil
 	end
-	-- The indent is the width of the timestamp as it stands in the message (a message of the chat events carries its
-	-- own); lines without one (messages of addons) get the width the timestamp would have, so all continuation
-	-- lines stand in one column.
-	local sample = TimestampSample()
-	local indent = sample and PaddedWidth(MessageTimestamp(message, sample)) or spaceWidth * FALLBACK_BLANKS
-	local blanks = math.max(1, math.floor(indent / spaceWidth + 0.5))
-	local pad = (" "):rep(blanks)
-	local padWidth = blanks * spaceWidth
+	local indent = prefix and PaddedWidth(prefix) or spaceWidth * FALLBACK_BLANKS
+	local pad, padWidth = MakePad(indent)
 	-- The timestamp is part of the first word; the first line is measured as it is.
 	local lines, line, lineWidth = {}, nil, 0
 	for _, token in ipairs(tokens) do
@@ -288,6 +346,21 @@ local function OnSizeChanged(frame, width)
 	end)
 end
 
+local function ApplyFrameWrapMode(frame, enabled)
+	if not frame.SetIndentedWordWrap then
+		return
+	end
+	if enabled then
+		if savedIndentedWrap[frame] == nil then
+			savedIndentedWrap[frame] = frame.GetIndentedWordWrap and frame:GetIndentedWordWrap() or false
+		end
+		frame:SetIndentedWordWrap(false)
+	elseif savedIndentedWrap[frame] ~= nil then
+		frame:SetIndentedWordWrap(savedIndentedWrap[frame])
+		savedIndentedWrap[frame] = nil
+	end
+end
+
 local function Hook(frame)
 	if hooked[frame] or not frame.TransformMessages then
 		return
@@ -296,6 +369,15 @@ local function Hook(frame)
 	lastWidths[frame] = FrameWidth(frame)
 	hooksecurefunc(frame, "AddMessage", ns.Measured("Chat: indented wrap", OnAddMessage))
 	frame:HookScript("OnSizeChanged", OnSizeChanged)
+end
+
+local function RedoAll()
+	for _, name in ipairs(CHAT_FRAMES) do
+		local frame = _G[name]
+		if frame and frame ~= COMBATLOG and hooked[frame] then
+			Redo(frame, true)
+		end
+	end
 end
 
 function Indent:Apply()
@@ -307,6 +389,7 @@ function Indent:Apply()
 		-- The combat log is far too busy.
 		if frame and frame ~= COMBATLOG then
 			Hook(frame)
+			ApplyFrameWrapMode(frame, self.db.enabled)
 			if not self.db.enabled then
 				Redo(frame, false)
 			end
@@ -318,7 +401,39 @@ function Indent:Apply()
 	end
 end
 
+local hooksInstalled
+
 function Indent:OnLogin()
+	if not hooksInstalled then
+		hooksInstalled = true
+		local apply = ns.Measured("ChatIndent: new window", function()
+			self:Apply()
+		end)
+		for _, name in ipairs({ "FCF_OpenNewWindow", "FCF_OpenTemporaryWindow" }) do
+			if _G[name] then
+				hooksecurefunc(name, apply)
+			end
+		end
+		if _G.FCF_SetChatWindowFontSize then
+			hooksecurefunc("FCF_SetChatWindowFontSize", ns.Measured("ChatIndent: font size", function(_, chatFrame)
+				if not self.db.enabled then
+					return
+				end
+				local target = chatFrame or (FCF_GetCurrentChatFrame and FCF_GetCurrentChatFrame())
+				if target and target ~= COMBATLOG and hooked[target] then
+					Redo(target, true)
+				end
+			end))
+		end
+		self:RegisterEvent("CVAR_UPDATE", function(_, _, name)
+			if name == "showTimestamps" then
+				tsFormatCache, tsTimeCache, tsSampleCache = nil, nil, nil
+				if self.db.enabled then
+					RedoAll()
+				end
+			end
+		end)
+	end
 	self:Apply()
 end
 

@@ -484,9 +484,9 @@ end)()
 	-- The earlier world map test set up the layer on its own map mock.
 	local refresh = S.Refresh
 	local draw = uv(refresh, "Draw")
-	setuv(refresh, "layer", nil)
-	setuv(refresh, "entrances", nil)
-	setuv(uv(refresh, "BuildNpcs"), "npcs", nil)
+	ns.MapSymbolsPrivate.layer = nil
+	ns.MapSymbolsPrivate.entrances = nil
+	ns.MapSymbolsPrivate.npcs = nil
 	for _, source in ipairs(uv(uv(S.Count, "Collect"), "sources")) do
 		local continent, place = uv(source, "Continent"), uv(source, "PlacePosition")
 		if continent then setuv(continent, "continents", {}) end
@@ -496,7 +496,7 @@ end)()
 	wm:Apply()
 	local function active()
 		local list, frames = {}, uv(draw, "frames")
-		for i = 1, uv(draw, "used") do list[#list + 1] = frames[i].symbol end
+		for i = 1, ns.MapSymbolsPrivate.used do list[#list + 1] = frames[i].symbol end
 		return list
 	end
 	local function kinds(list)
@@ -795,8 +795,8 @@ assert(loadfile("quest_calendar.lua"))(ns, uv, setuv)
 	for _, source in ipairs(uv(collect, "sources")) do
 		if uv(source, "QuestStartAvailable") then questSource = source end
 	end
-	local savedStarts, savedActive, savedOption = uv(questSource, "questStarts"), C_QuestLog.GetLogIndexForQuestID, db.questStarts
-	setuv(questSource, "questStarts", { [1432] = { { x = 50.6, y = 53.4, data = { id = 86614 } } } })
+	local savedStarts, savedActive, savedOption = ns.MapSymbolsPrivate.questStarts, C_QuestLog.GetLogIndexForQuestID, db.questStarts
+	ns.MapSymbolsPrivate.questStarts = { [1432] = { { x = 50.6, y = 53.4, data = { id = 86614 } } } }
 	C_QuestLog.GetLogIndexForQuestID = function() return nil end
 	ns.QuestieDB.Get = function() return {} end
 	db.questStarts = true
@@ -805,7 +805,7 @@ assert(loadfile("quest_calendar.lua"))(ns, uv, setuv)
 	local starts = 0
 	questSource(1432, function() starts = starts + 1 end)
 	assert(starts == 1, "the ordinary quest start is restored when discoveries are disabled")
-	setuv(questSource, "questStarts", savedStarts)
+	ns.MapSymbolsPrivate.questStarts = savedStarts
 	C_QuestLog.GetLogIndexForQuestID, db.questStarts = savedActive, savedOption
 	UnitFactionGroup, C_QuestLog.IsQuestFlaggedCompleted, ns.QuestieDB.Get = savedFaction, savedComplete, savedLib
 	C_Item.GetItemCount, C_PetJournal, symbols.Refresh = savedCount, savedJournal, savedRefresh

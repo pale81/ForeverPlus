@@ -60,6 +60,8 @@ Data\MapDiscoveries.lua
 Modules\WorldMap.lua
 Modules\MapQuestCalendar.lua
 Modules\MapSymbols.lua
+Modules\MapSymbolsSources.lua
+Modules\MapSymbolsFrames.lua
 Modules\DungeonJournal.lua
 Data\ProcRates.lua
 Modules\Items.lua

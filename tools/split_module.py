@@ -430,11 +430,13 @@ def call_args(text, start):
     return None, None
 
 
-def rewrite_calls(line, name, target):
-    """uv(f, "name") / upvalue(f, "name") -> target; setuv(f, "name", v) -> target = v."""
+def rewrite_calls(line, name, target, first=0, last=None):
+    """uv(f, "name") / upvalue(f, "name") -> target; setuv(f, "name", v) -> target = v. Only calls that start
+    between first and last (character positions) are rewritten; they may run on past last."""
+    last = len(line) if last is None else last
     out, pos, n = [], 0, 0
     for m in re.finditer(r"(?<![\w.:])(uv|setuv|upvalue)\(", line):
-        if m.start() < pos:
+        if m.start() < pos or m.start() < first or m.start() >= last:
             continue
         args, end = call_args(line, m.end())
         if not args or len(args) < 2 or args[1] != '"%s"' % name:
@@ -462,13 +464,13 @@ def retarget(root, misses, private):
     changed = 0
     for (rel, lineno), names in where.items():
         path = os.path.join(root, "tests", rel)
-        lines = open(path, encoding="utf-8").read().split("\n")
-        line = lines[lineno - 1]
+        text = open(path, encoding="utf-8").read()
         for nm in names:
-            line, n = rewrite_calls(line, nm, "ns.%sPrivate.%s" % (private, nm))
+            lines = text.split("\n")
+            first = sum(len(l) + 1 for l in lines[:lineno - 1])
+            text, n = rewrite_calls(text, nm, "ns.%sPrivate.%s" % (private, nm), first, first + len(lines[lineno - 1]))
             changed += n
-        lines[lineno - 1] = line
-        open(path, "w", encoding="utf-8").write("\n".join(lines))
+        open(path, "w", encoding="utf-8").write(text)
     return changed
 
 

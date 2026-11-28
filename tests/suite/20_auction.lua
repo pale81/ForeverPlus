@@ -199,7 +199,7 @@ end)()
 		if uv(source, "QuestStartAvailable") then questSource = source end
 	end
 	assert(questSource, "quest start source registered")
-	local savedStarts, savedLib = uv(questSource, "questStarts"), ns.QuestieDB.Get
+	local savedStarts, savedLib = ns.MapSymbolsPrivate.questStarts, ns.QuestieDB.Get
 	local savedComplete, savedActive, savedTitle = C_QuestLog.IsQuestFlaggedCompleted, C_QuestLog.GetLogIndexForQuestID, C_QuestLog.GetTitleForQuestID
 	local savedLevel, savedProfs, savedProfInfo = UnitLevel, GetProfessions, GetProfessionInfo
 	local savedOption, savedDisc = wm.db.questStarts, wm.db.discoveries
@@ -216,7 +216,7 @@ end)()
 		if i == 2 then return "Alchemie", 1, 50, 75, 0, 0, 171 end
 	end
 
-	setuv(questSource, "questStarts", {
+	ns.MapSymbolsPrivate.questStarts = {
 		[1429] = {
 			-- Two quests on the same NPC + one slightly offset within 0.8% -> merged into 1 pin, duplicate ID deduped.
 			{ x = 42.1, y = 65.9, data = { id = 1001, name = "Alpha Quest" } },
@@ -232,7 +232,7 @@ end)()
 			-- Separate location >0.8% away -> second pin.
 			{ x = 48.9, y = 41.6, data = { id = 1008, name = "Northshire Quest" } },
 		},
-	})
+	}
 
 	local pins = {}
 	questSource(1429, function(x, y, symbol)
@@ -260,7 +260,7 @@ end)()
 	assert(lines[1] == ns.L.WORLDMAP_QUEST_START_GROUP:format(18) and lines[17] == ns.L.WORLDMAP_QUEST_START_MORE:format(3),
 		"large group tooltips cap lines and show remainder count")
 
-	setuv(questSource, "questStarts", savedStarts)
+	ns.MapSymbolsPrivate.questStarts = savedStarts
 	ns.QuestieDB.Get, C_QuestLog.IsQuestFlaggedCompleted, C_QuestLog.GetLogIndexForQuestID, C_QuestLog.GetTitleForQuestID =
 		savedLib, savedComplete, savedActive, savedTitle
 	UnitLevel, GetProfessions, GetProfessionInfo = savedLevel, savedProfs, savedProfInfo

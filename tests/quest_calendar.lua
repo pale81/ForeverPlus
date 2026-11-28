@@ -63,11 +63,11 @@ local starts
 for _, source in ipairs(uv(collect, "sources")) do
 	if uv(source, "QuestStartAvailable") then starts = source break end
 end
-local savedStarts, savedLog, savedReady, savedCVar = uv(starts, "questStarts"), C_QuestLog, ns.IsQuestReady, GetCVarBool
+local savedStarts, savedLog, savedReady, savedCVar = ns.MapSymbolsPrivate.questStarts, C_QuestLog, ns.IsQuestReady, GetCVarBool
 local savedStartOption, savedEndOption, savedDiscoveryOption = db.questStarts, db.questTurnIns, db.discoveries
-setuv(starts, "questStarts", { [1436] = {
+ns.MapSymbolsPrivate.questStarts = { [1436] = {
 	{ x = 30, y = 40, data = { id = 6961 } }, { x = 30, y = 40, data = { id = 844 } },
-} })
+} }
 C_QuestLog = {
 	IsQuestFlaggedCompleted = function() return false end,
 	GetLogIndexForQuestID = function() return nil end,
@@ -137,7 +137,7 @@ assert(timer.cancelled, "closing the map cancels the calendar timer")
 ns.NewTimer, WorldMapFrame.IsShown = savedTimer, savedShown
 setuv(checkTimer, "Draw", savedDraw)
 
-setuv(starts, "questStarts", savedStarts)
+ns.MapSymbolsPrivate.questStarts = savedStarts
 C_QuestLog, ns.IsQuestReady, GetCVarBool = savedLog, savedReady, savedCVar
 db.questStarts, db.questTurnIns, db.discoveries = savedStartOption, savedEndOption, savedDiscoveryOption
 C_Calendar, C_DateAndTime = savedCalendar, savedClock

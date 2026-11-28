@@ -2,6 +2,8 @@
 -- bar to lock), movable ForeverPlus displays, and Edit Mode integration for
 -- frames created by ForeverPlus.
 local _, ns = ...
+local P = {} -- shared with the Mover*.lua files after this one in ForeverPlus.toc
+ns.MoverPrivate = P
 local L = ns.L
 
 local Mover = ns:NewModule("Mover", {
@@ -24,16 +26,12 @@ local blocked = {
 	ItemRefTooltip = true,
 }
 
-local saved          -- ForeverPlusDB.frames
 local hooked = {}    -- frames with an OnShow re-apply hook
-local moving         -- frame currently dragged
 local startLeft, startTop
 local pending = {}   -- frames to re-apply after combat
 local displays = {}  -- ForeverPlus displays (coordinates, FPS/MS, …)
 local displayOf = {} -- display frame -> entry
 local movingKey
-local editModeCenter -- the Center button of Blizzard's Edit Mode dialog
-local SetupEditModeDialog
 
 -- Everything starts locked; right-click unlocks single elements and
 -- one switch locks everything again.
@@ -41,7 +39,6 @@ local function IsLocked(key)
 	return ns.db.lockAll or not ns.db.unlocked[key]
 end
 
-local RefreshDisplays
 
 -- A clear sound on the Master channel (the quiet checkbox click was easy to miss): a lock snapping
 -- shut when locking, an opening sound when unlocking. Also for the switch "lock everything".
@@ -65,7 +62,7 @@ local function ToggleLock(key)
 		ns.Print(locked and L.DISPLAY_LOCKED or L.DISPLAY_UNLOCKED)
 	end
 	PlayLockSound(locked)
-	RefreshDisplays()
+	P.RefreshDisplays()
 	if Mover.UpdateCatcher then
 		Mover.UpdateCatcher()
 	end
@@ -173,7 +170,7 @@ local function NearestPoint(frame, relativeTo)
 end
 
 local function ApplyDisplay(entry)
-	local frame, data = entry.frame, saved[entry.key]
+	local frame, data = entry.frame, P.saved[entry.key]
 	frame:SetScale(data and data.scale or 1)
 	frame:ClearAllPoints()
 	if data and data.x then
@@ -184,7 +181,7 @@ local function ApplyDisplay(entry)
 end
 
 local function Apply(frame)
-	local data = saved[frame:GetName()]
+	local data = P.saved[frame:GetName()]
 	if not data then
 		return
 	end
@@ -222,10 +219,10 @@ local function Save(frame, key)
 	if not point then
 		return
 	end
-	local data = saved[key] or {}
+	local data = P.saved[key] or {}
 	data.point, data.x, data.y = point, x, y
 	data.scale = data.scale or (frame:GetScale() ~= 1 and frame:GetScale() or nil)
-	saved[key] = data
+	P.saved[key] = data
 	if entry then
 		ApplyDisplay(entry)
 	else
@@ -234,7 +231,7 @@ local function Save(frame, key)
 end
 
 local function ApplyAllShown()
-	for name in pairs(saved) do
+	for name in pairs(P.saved) do
 		local frame = _G[name]
 		if type(frame) == "table" and frame.IsShown and not frame:IsForbidden() and frame:IsShown() then
 			Apply(frame)
@@ -269,12 +266,12 @@ local function StartMoving(frame, key)
 	frame:SetClampedToScreen(true)
 	startLeft, startTop = frame:GetLeft(), frame:GetTop()
 	frame:StartMoving()
-	moving, movingKey = frame, key
+	P.moving, movingKey = frame, key
 end
 
 local function StopMoving()
-	local frame = moving
-	moving = nil
+	local frame = P.moving
+	P.moving = nil
 	if not frame then
 		return
 	end
@@ -294,7 +291,6 @@ end
 -- Windows also without Alt, but only on their own background or title area:
 -- clicks on buttons, items, lists and other child frames stay untouched.
 local wheelWindows = {} -- window -> true when ForeverPlus handles its wheel
-local ScaleFrame -- below
 
 -- The plain wheel scales an unlocked window. Locked windows leave the wheel
 -- alone, so it keeps its key bindings (camera zoom, action bar paging).
@@ -312,7 +308,7 @@ local function UpdateWindowWheel(frame, key)
 		frame:HookScript("OnMouseWheel", function(self, delta)
 			local name = self:GetName()
 			if Mover.db.enabled and name and not IsLocked(name) and GetMouseFoci()[1] == self then
-				ScaleFrame(self, name, delta)
+				P.ScaleFrame(self, name, delta)
 			end
 		end)
 	end
@@ -329,7 +325,6 @@ local function UpdateAllWindowWheels()
 	end
 end
 
-local altToggled -- the global handler toggled on this right-click already
 
 -- Use the window's title container when it has one. Custom windows without
 -- one use the top strip, with inset controls such as Close excluded.
@@ -354,9 +349,9 @@ Mover.InTitleBar = InTitleBar
 
 function Mover:GLOBAL_MOUSE_DOWN(_, button)
 	if button == "RightButton" then
-		altToggled = false
+		P.altToggled = false
 	end
-	if moving then
+	if P.moving then
 		return
 	end
 	local foci = GetMouseFoci()
@@ -372,7 +367,7 @@ function Mover:GLOBAL_MOUSE_DOWN(_, button)
 	local alt = IsAltKeyDown()
 	if button == "RightButton" then
 		if (isWindow and InTitleBar(frame, region)) or (not isWindow and alt) then
-			altToggled = true
+			P.altToggled = true
 			ToggleLock(key)
 		end
 		return
@@ -396,7 +391,7 @@ function Mover:GLOBAL_MOUSE_DOWN(_, button)
 end
 
 function Mover:GLOBAL_MOUSE_UP(_, button)
-	if button == "LeftButton" and moving then
+	if button == "LeftButton" and P.moving then
 		StopMoving()
 	end
 end
@@ -455,7 +450,7 @@ local function UpdateCatcherTarget(force)
 	end
 end
 
-function ScaleFrame(frame, key, delta)
+function P.ScaleFrame(frame, key, delta)
 	if not frame or (InCombatLockdown() and frame:IsProtected()) then
 		return
 	end
@@ -470,13 +465,13 @@ function ScaleFrame(frame, key, delta)
 		frame:ClearAllPoints()
 		frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left * oldScale / newScale, top * oldScale / newScale)
 	end
-	saved[key] = saved[key] or {}
-	saved[key].scale = newScale
+	P.saved[key] = P.saved[key] or {}
+	P.saved[key].scale = newScale
 	Save(frame, key)
 end
 
 catcher:SetScript("OnMouseWheel", function(self, delta)
-	ScaleFrame(self.target, self.key, delta)
+	P.ScaleFrame(self.target, self.key, delta)
 end)
 
 local function StopCatcher()
@@ -558,7 +553,7 @@ end
 ---------------------------------------------------------------------------
 function Mover:Refresh()
 	local enabled = self.db.enabled
-	RefreshDisplays()
+	P.RefreshDisplays()
 	self:ToggleEvent("GLOBAL_MOUSE_DOWN", enabled)
 	self:ToggleEvent("GLOBAL_MOUSE_UP", enabled)
 	self:ToggleEvent("MODIFIER_STATE_CHANGED", enabled)
@@ -583,13 +578,13 @@ local function Migrate()
 			moduleDB[legacy[2]], moduleDB.lockMessage = nil, nil
 		end
 	end
-	saved["D:MinimapCoords"], saved["D:Performance"], saved.WorldMapCoords = nil, nil, nil
+	P.saved["D:MinimapCoords"], P.saved["D:Performance"], P.saved.WorldMapCoords = nil, nil, nil
 	-- Blizzard's world map panel was replaced by an own display.
-	saved["M:WorldMapCoords"] = nil
+	P.saved["M:WorldMapCoords"] = nil
 	-- Minimap displays were saved relative to the screen; they belong to the
 	-- minimap now and start at their default place once.
 	for _, key in ipairs({ "M:Performance", "M:MinimapCoords" }) do
-		local data = saved[key]
+		local data = P.saved[key]
 		if data and data.x and not data.point then
 			data.x, data.y = nil, nil
 		end
@@ -597,7 +592,7 @@ local function Migrate()
 end
 
 function Mover:OnInitialize()
-	saved = ns.db.frames
+	P.saved = ns.db.frames
 	-- Former list of locked elements: everything starts locked now.
 	ns.db.locked = nil
 	ns.db.unlocked = ns.db.unlocked or {}
@@ -614,502 +609,17 @@ function Mover:OnInitialize()
 	self:Refresh()
 end
 
----------------------------------------------------------------------------
--- Several windows at once: selected panels leave Blizzard's panel manager, so
--- opening one no longer closes or pushes the others (and bags can open next
--- to them). Escape still closes them. Protected frames and taint sensitive
--- windows (game menu, settings, spell book, collections, LFG, …) stay managed.
----------------------------------------------------------------------------
-local FREE_WINDOWS = {
-	"CharacterFrame", "FriendsFrame", "MerchantFrame", "GossipFrame", "QuestFrame",
-	"TradeFrame", "MailFrame", "DressUpFrame", "ItemTextFrame", "TabardFrame",
-	"PetitionFrame", "GuildRegistrarFrame", "HelpFrame", "ChatConfigFrame",
-	"QuestLogPopupDetailFrame", "TaxiFrame", "AddonList",
-	"EncounterJournal", "AchievementFrame", "ClassTrainerFrame", "InspectFrame",
-	"MacroFrame", "ProfessionsBookFrame",
-}
-local freed = {}
-
--- Freed windows that the player has not moved line up to the right of the
--- panels Blizzard still manages, in the order they were opened, so no
--- window covers another whichever opens first.
-local MANAGED_AREAS = { "left", "center", "right", "doublewide", "fullscreen" }
-local WINDOW_TOP, WINDOW_GAP = -116, 8
-local freeOrder = {}
-
-local function RightEdge(frame)
-	local right = frame:GetRight()
-	if not right then
-		return nil
-	end
-	return right * frame:GetEffectiveScale() / UIParent:GetEffectiveScale()
-end
-
-local function LayoutFreeWindows()
-	if not Mover.db.multiWindow or not GetUIPanel then
-		return
-	end
-	local x = 16
-	for _, area in ipairs(MANAGED_AREAS) do
-		local panel = GetUIPanel(area)
-		local right = panel and panel:IsShown() and RightEdge(panel)
-		if right then
-			x = math.max(x, right + WINDOW_GAP)
-		end
-	end
-	for _, frame in ipairs(freeOrder) do
-		if frame:IsShown() and not saved[frame:GetName()] and not (InCombatLockdown() and frame:IsProtected()) then
-			local ratio = UIParent:GetEffectiveScale() / frame:GetEffectiveScale()
-			frame:ClearAllPoints()
-			frame:SetPoint("TOPLEFT", UIParent, "TOPLEFT", x * ratio, WINDOW_TOP * ratio)
-			x = x + frame:GetWidth() * frame:GetEffectiveScale() / UIParent:GetEffectiveScale() + WINDOW_GAP
-		end
-	end
-end
-
-local function PlaceFreeWindow(frame)
-	for i = #freeOrder, 1, -1 do
-		if freeOrder[i] == frame then
-			table.remove(freeOrder, i)
-		end
-	end
-	freeOrder[#freeOrder + 1] = frame
-	LayoutFreeWindows()
-end
-
-local function FreeWindow(name)
-	local frame = _G[name]
-	if type(frame) ~= "table" or freed[frame] or not frame.SetAttributeNoHandler
-		or frame:IsForbidden() or frame:IsProtected() or InCombatLockdown() then
-		return
-	end
-	freed[frame] = true
-	frame:SetAttributeNoHandler("UIPanelLayout-defined", true)
-	frame:SetAttributeNoHandler("UIPanelLayout-area", nil)
-	if not tContains(UISpecialFrames, name) then
-		tinsert(UISpecialFrames, name)
-	end
-	frame:HookScript("OnShow", ns.Measured("Mover: PlaceFreeWindow", PlaceFreeWindow))
-end
-
-local function FreeWindows()
-	if Mover.db.multiWindow then
-		for _, name in ipairs(FREE_WINDOWS) do
-			FreeWindow(name)
-		end
-	end
-end
-
-function Mover:OnLogin()
-	ns.OnAddOnLoaded("Blizzard_EditMode", SetupEditModeDialog)
-	-- The panel manager's delegate frame is local and forbidden; its public entry
-	-- points position the panels synchronously, so re-apply right after them.
-	local applyAll = ns.Measured("Mover: ApplyAllShown", ApplyAllShown)
-	for _, func in ipairs({ "ShowUIPanel", "HideUIPanel", "UpdateUIPanelPositions", "UpdateContainerFrameAnchors" }) do
-		if type(_G[func]) == "function" then
-			hooksecurefunc(func, applyAll)
-		end
-	end
-	-- A managed panel opening or closing moves the freed windows beside it.
-	local layoutFree = ns.Measured("Mover: LayoutFreeWindows", LayoutFreeWindows)
-	for _, func in ipairs({ "ShowUIPanel", "HideUIPanel", "UpdateUIPanelPositions" }) do
-		if type(_G[func]) == "function" then
-			hooksecurefunc(func, layoutFree)
-		end
-	end
-	for name in pairs(saved) do
-		local frame = _G[name]
-		if type(frame) == "table" and frame.HookScript then
-			HookWindow(frame)
-		end
-	end
-	ns.RunOutOfCombat(FreeWindows)
-	-- Load-on-demand windows appear later.
-	self:RegisterEvent("ADDON_LOADED", function()
-		ns.RunOutOfCombat(FreeWindows)
-		for name in pairs(saved) do
-			local frame = _G[name]
-			if type(frame) == "table" and frame.HookScript and not hooked[frame] then
-				HookWindow(frame)
-				if frame:IsShown() then
-					Apply(frame)
-				end
-			end
-		end
-	end)
-end
-
-function Mover:OnOptionChanged(key, value)
-	if key == "centerButton" then
-		for _, entry in pairs(ns.editFrames) do
-			if entry.selection then
-				entry.selection.CenterButton:SetShown(value)
-			end
-		end
-		if editModeCenter then
-			editModeCenter:SetShown(value)
-		end
-	end
-	self:Refresh()
-	if key == "multiWindow" then
-		if value then
-			ns.RunOutOfCombat(FreeWindows)
-		else
-			ns.Print(L.RELOAD_REQUIRED)
-		end
-	end
-end
-
----------------------------------------------------------------------------
--- Movable displays (coordinates, FPS/MS, …): handled like windows
----------------------------------------------------------------------------
-
--- Own displays also work without Alt: drag moves, right-click locks, the
--- mouse wheel scales. The wheel is only taken while unlocked, so a locked
--- display inside the minimap leaves zooming to the minimap.
-function RefreshDisplays()
-	local enabled = Mover.db.enabled
-	for _, entry in ipairs(displays) do
-		entry.frame:EnableMouseWheel(enabled and not IsLocked(entry.key) or false)
-	end
-	UpdateAllWindowWheels()
-end
-
--- placeDefault(frame) sets the default point; the saved position is kept
--- relative to relativeTo (default UIParent).
-function ns:RegisterDisplay(frame, key, placeDefault, relativeTo)
-	local entry = { frame = frame, key = "M:" .. key, placeDefault = placeDefault, relativeTo = relativeTo or UIParent }
-	displays[#displays + 1] = entry
-	displayOf[frame] = entry
-	frame:SetMovable(true)
-	frame:SetClampedToScreen(true)
-	frame:EnableMouse(true)
-	frame:RegisterForDrag("LeftButton")
-	frame:SetScript("OnDragStart", function(display)
-		if Mover.db.enabled and not moving and not IsLocked(entry.key) then
-			StartMoving(display, entry.key)
-		end
-	end)
-	frame:SetScript("OnDragStop", StopMoving)
-	frame:HookScript("OnMouseUp", function(_, mouseButton)
-		-- Alt + right-click is handled by the global mouse handler.
-		if mouseButton == "RightButton" and Mover.db.enabled and not IsAltKeyDown() and not altToggled then
-			ToggleLock(entry.key)
-		end
-	end)
-	frame:SetScript("OnMouseWheel", function(display, delta)
-		if not IsLocked(entry.key) then
-			ScaleFrame(display, entry.key, delta)
-		end
-	end)
-	ApplyDisplay(entry)
-	RefreshDisplays()
-	return entry
-end
-
-function ns:ApplyDisplay(entry)
-	ApplyDisplay(entry)
-end
-
--- Frames created later (e.g. popups): saved positions apply on every show.
-function ns.HookSavedWindow(frame)
-	HookWindow(frame)
-end
-
--- Applies a saved position now; true if there is one.
-function ns.ApplySavedWindow(frame)
-	local data = saved[frame:GetName()]
-	if data and data.x then
-		Apply(frame)
-		return true
-	end
-	return false
-end
-
-function ns:HasSavedPosition(entry)
-	local data = saved[entry.key]
-	return data and data.x ~= nil
-end
-
-function ns:SetAllLocked(locked)
-	PlayLockSound(locked)
-	RefreshDisplays()
-	ns.Print(locked and L.LOCK_ALL_DONE or L.UNLOCK_ALL_DONE)
-end
-
-function ns:ResetFramePositions()
-	for key, data in pairs(saved) do
-		local frame = _G[key]
-		if data.scale and type(frame) == "table" and frame.SetScale and not frame:IsForbidden()
-			and not (InCombatLockdown() and frame:IsProtected()) then
-			frame:SetScale(1)
-		end
-	end
-	wipe(saved)
-	wipe(ns.db.unlocked)
-	RefreshDisplays()
-	for _, data in pairs(ns.editFrames or {}) do
-		data.reset()
-	end
-	for _, entry in ipairs(displays) do
-		ApplyDisplay(entry)
-	end
-	ns.Print(L.MOVER_RESET_DONE)
-end
-
-Mover.options = {
-	{ key = "enabled", type = "toggle", name = L.MOVER_ENABLE, desc = L.MOVER_ENABLE_DESC },
-	{ key = "multiWindow", type = "toggle", name = L.MOVER_MULTI, desc = L.MOVER_MULTI_DESC },
-	{ key = "centerButton", type = "toggle", name = L.MOVER_CENTER_OPTION, desc = L.MOVER_CENTER_OPTION_DESC },
-}
-
----------------------------------------------------------------------------
--- Edit Mode integration for ForeverPlus frames
----------------------------------------------------------------------------
-local SelectionLayout = {
-	["TopRightCorner"] = { atlas = "%s-NineSlice-Corner", mirrorLayout = true, x = 8, y = 8 },
-	["TopLeftCorner"] = { atlas = "%s-NineSlice-Corner", mirrorLayout = true, x = -8, y = 8 },
-	["BottomLeftCorner"] = { atlas = "%s-NineSlice-Corner", mirrorLayout = true, x = -8, y = -8 },
-	["BottomRightCorner"] = { atlas = "%s-NineSlice-Corner", mirrorLayout = true, x = 8, y = -8 },
-	["TopEdge"] = { atlas = "_%s-NineSlice-EdgeTop" },
-	["BottomEdge"] = { atlas = "_%s-NineSlice-EdgeBottom" },
-	["LeftEdge"] = { atlas = "!%s-NineSlice-EdgeLeft" },
-	["RightEdge"] = { atlas = "!%s-NineSlice-EdgeRight" },
-	["Center"] = { atlas = "%s-NineSlice-Center", x = -8, y = 8, x1 = 8, y1 = -8 },
-}
-
-ns.editFrames = {}
-local editModeActive = false
-
--- Addon-owned controls can live in Edit Mode without registering game layout settings.
-function ns.SetEditTooltip(region, name, desc)
-	if not desc then
-		return
-	end
-	region:HookScript("OnEnter", ns.Measured("Edit Mode: option tooltip", function(self)
-		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-		GameTooltip_SetTitle(GameTooltip, name)
-		GameTooltip:AddLine(desc, nil, nil, nil, true)
-		GameTooltip:Show()
-	end))
-	region:HookScript("OnLeave", GameTooltip_Hide)
-end
-
-function ns.CreateEditSlider(parent, module, option)
-	local slider = CreateFrame("Frame", nil, parent, "MinimalSliderWithSteppersTemplate")
-	local labels = MinimalSliderWithSteppersMixin.Label
-	slider:Init(module.db[option.key], option.min, option.max, (option.max - option.min) / option.step, {
-		[labels.Right] = option.format,
-	})
-	local refreshing
-	slider:RegisterCallback("OnValueChanged", ns.Measured(module.name .. ": Edit Mode slider", function(_, value)
-		if not refreshing and value ~= module.db[option.key] then
-			ns.SetOption(module.name, option.key, value)
-		end
-	end), slider)
-	ns.SetEditTooltip(slider.Slider, option.name, option.desc)
-	return slider, function()
-		refreshing = true
-		slider:SetValue(module.db[option.key])
-		refreshing = false
-	end
-end
-
-local function ApplyEditPosition(entry)
-	local frame, pos = entry.frame, entry.db
-	frame:ClearAllPoints()
-	if pos.x then
-		frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", pos.x, pos.y)
-	else
-		frame:SetPoint(unpack(entry.defaultPoint))
-	end
-end
-
--- Puts the frame on the vertical centre line of the screen (its height stays).
-local function CenterEntry(entry)
-	local frame = entry.frame
-	if InCombatLockdown() and frame:IsProtected() then
-		ns.Print(L.MOVER_CENTER_COMBAT)
-		return
-	end
-	local width, top = frame:GetWidth(), entry.db.y or frame:GetTop()
-	if not (width and top) then
-		return
-	end
-	local screen = UIParent:GetWidth() * UIParent:GetEffectiveScale() / frame:GetEffectiveScale()
-	entry.db.x, entry.db.y = (screen - width) / 2, top
-	ApplyEditPosition(entry)
-end
-
-local function CreateSelection(entry)
-	local frame = entry.frame
-	local sel = CreateFrame("Frame", nil, frame, "NineSliceCodeTemplate")
-	sel:SetAllPoints()
-	sel:SetFrameStrata("MEDIUM")
-	sel:SetFrameLevel(1000)
-	sel:EnableMouse(true)
-	sel:RegisterForDrag("LeftButton")
-	sel:SetIgnoreParentAlpha(true)
-	NineSliceUtil.ApplyLayout(sel, SelectionLayout, "editmode-actionbar-highlight")
-	sel.Label = sel:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-	sel.Label:SetPoint("CENTER")
-	sel.Label:SetText(entry.label)
-	local dragged
-	sel:SetScript("OnDragStart", ns.Measured("Mover: start Edit Mode drag", function()
-		dragged = true
-		if InCombatLockdown() and frame:IsProtected() then
-			return
-		end
-		frame:SetMovable(true)
-		frame:StartMoving()
-	end))
-	sel:SetScript("OnDragStop", function()
-		frame:StopMovingOrSizing()
-		frame:SetUserPlaced(false)
-		entry.db.x, entry.db.y = frame:GetLeft(), frame:GetTop()
-		ApplyEditPosition(entry)
-	end)
-	sel:SetScript("OnMouseDown", ns.Measured("Mover: press Edit Mode selection", function(self, button)
-		if button == "LeftButton" then
-			dragged = false
-		end
-		NineSliceUtil.ApplyLayout(self, SelectionLayout, "editmode-actionbar-selected")
-	end))
-	sel:SetScript("OnMouseUp", ns.Measured("Mover: release Edit Mode selection", function(self, button)
-		NineSliceUtil.ApplyLayout(self, SelectionLayout, "editmode-actionbar-highlight")
-		if entry.onClick and button == "LeftButton" and dragged == false and self:IsMouseOver() then
-			entry.onClick(frame)
-		end
-		dragged = nil
-	end))
-	-- Below the frame: "centre" puts it on the vertical centre line of the screen.
-	local center = CreateFrame("Button", nil, sel, "UIPanelButtonTemplate")
-	center:SetSize(76, 20)
-	center:SetPoint("TOP", sel, "BOTTOM", 0, -4)
-	center:SetText(L.MOVER_CENTER)
-	center:SetScript("OnClick", function()
-		CenterEntry(entry)
-	end)
-	center:SetScript("OnEnter", function(button)
-		GameTooltip:SetOwner(button, "ANCHOR_BOTTOM")
-		GameTooltip_SetTitle(GameTooltip, L.MOVER_CENTER)
-		GameTooltip:AddLine(L.MOVER_CENTER_TIP, nil, nil, nil, true)
-		GameTooltip:Show()
-	end)
-	center:SetScript("OnLeave", GameTooltip_Hide)
-	center:SetShown(Mover.db.centerButton)
-	sel.CenterButton = center
-	sel:Hide()
-	entry.selection = sel
-end
-
-local function SetEditMode(active)
-	editModeActive = active
-	for _, entry in pairs(ns.editFrames) do
-		if active and not entry.selection then
-			CreateSelection(entry)
-		end
-		if entry.selection then
-			ns.RunOutOfCombat(function()
-				entry.selection:SetShown(editModeActive)
-				if entry.onEditMode then
-					entry.onEditMode(editModeActive)
-				end
-			end)
-		end
-	end
-end
-
-function ns:IsEditModeActive()
-	return editModeActive
-end
-
--- Registers a ForeverPlus frame for Edit Mode dragging and Alt-drag exclusion.
--- defaultPoint: { point, relativeTo, relativePoint, x, y }
-function ns:RegisterEditFrame(frame, key, label, defaultPoint, onEditMode, onClick)
-	local positions = ns.db.frames
-	positions["FP:" .. key] = positions["FP:" .. key] or {}
-	local entry = {
-		frame = frame,
-		label = label,
-		defaultPoint = defaultPoint,
-		db = positions["FP:" .. key],
-		onEditMode = onEditMode,
-		onClick = onClick,
-	}
-	entry.reset = function()
-		positions["FP:" .. key] = {}
-		entry.db = positions["FP:" .. key]
-		ns.RunOutOfCombat(function()
-			ApplyEditPosition(entry)
-		end)
-	end
-	frame.fpEditFrame = true
-	ns.editFrames[key] = entry
-	ApplyEditPosition(entry)
-	if editModeActive then
-		SetEditMode(true)
-	end
-	return entry
-end
-
--- Blizzard's own Edit Mode systems (cast bar, action bars, unit frames, …): a
--- "Center" button below the settings dialog moves the selected one to the
--- vertical middle line, the way the arrow keys nudge it.
-local function CenterEditModeSystem(system)
-	if not system or InCombatLockdown() then
-		ns.Print(L.MOVER_CENTER_COMBAT)
-		return
-	end
-	local scale = ns.Number(system:GetEffectiveScale())
-	local center = system:GetCenter()
-	center = ns.Number(center)
-	if not (scale and scale > 0 and center) then
-		return
-	end
-	local delta = (UIParent:GetWidth() * UIParent:GetEffectiveScale() / 2 - center * scale) / scale
-	local ok = pcall(function()
-		if system.isManagedFrame and system:IsInDefaultPosition() then
-			system:BreakFromFrameManager()
-		end
-		if system == PlayerCastingBarFrame and Enum.EditModeCastBarSetting then
-			EditModeManagerFrame:OnSystemSettingChange(system, Enum.EditModeCastBarSetting.LockToPlayerFrame, 0)
-		end
-		system:ClearFrameSnap()
-		system:StopMovingOrSizing()
-		system:BreakFrameSnap(delta, 0)
-	end)
-	if not ok then
-		ns.Print(L.MOVER_CENTER_FAILED)
-	end
-end
-
-SetupEditModeDialog = function()
-	local dialog = EditModeSystemSettingsDialog
-	if not dialog or editModeCenter then
-		return
-	end
-	local button = CreateFrame("Button", nil, dialog, "UIPanelButtonTemplate")
-	button:SetSize(110, 22)
-	button:SetPoint("TOP", dialog, "BOTTOM", 0, -3)
-	button:SetText(L.MOVER_CENTER)
-	button:SetScript("OnClick", function()
-		CenterEditModeSystem(dialog.attachedToSystem)
-	end)
-	button:SetScript("OnEnter", function(self)
-		GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-		GameTooltip_SetTitle(GameTooltip, L.MOVER_CENTER)
-		GameTooltip:AddLine(L.MOVER_CENTER_TIP, nil, nil, nil, true)
-		GameTooltip:Show()
-	end)
-	button:SetScript("OnLeave", GameTooltip_Hide)
-	button:SetShown(Mover.db.centerButton)
-	editModeCenter = button
-end
-
-EventRegistry:RegisterCallback("EditMode.Enter", ns.Measured("Mover: EditMode enter", function()
-	SetEditMode(true)
-end), Mover)
-EventRegistry:RegisterCallback("EditMode.Exit", ns.Measured("Mover: EditMode exit", function()
-	SetEditMode(false)
-end), Mover)
+-- For the Mover*.lua files loaded after this one.
+P.Apply = Apply
+P.ApplyAllShown = ApplyAllShown
+P.ApplyDisplay = ApplyDisplay
+P.HookWindow = HookWindow
+P.IsLocked = IsLocked
+P.PlayLockSound = PlayLockSound
+P.StartMoving = StartMoving
+P.StopMoving = StopMoving
+P.ToggleLock = ToggleLock
+P.UpdateAllWindowWheels = UpdateAllWindowWheels
+P.displayOf = displayOf
+P.displays = displays
+P.hooked = hooked

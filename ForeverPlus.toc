@@ -23,6 +23,7 @@ Core\Widgets.lua
 Core\WidgetsArtPlayers.lua
 Core\QuestieDB.lua
 Core\Mover.lua
+Core\MoverSeveralWindows.lua
 
 Modules\Chat.lua
 Modules\ChatMessageFilters.lua

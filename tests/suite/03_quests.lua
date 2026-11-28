@@ -147,7 +147,7 @@ ns.db.lockSound = true
 mover:GLOBAL_MOUSE_DOWN("GLOBAL_MOUSE_DOWN", "RightButton")
 ns.db.lockAll = true
 mover:GLOBAL_MOUSE_DOWN("GLOBAL_MOUSE_DOWN", "LeftButton")
-assert(uv(mover.GLOBAL_MOUSE_UP, "moving") == nil, "locked: no move")
+assert(ns.MoverPrivate.moving == nil, "locked: no move")
 ns.db.lockAll = false
 ns:SetAllLocked(false)
 -- Window locking uses the title row, including when Alt is held.

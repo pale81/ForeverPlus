@@ -81,9 +81,9 @@
 	pendingAfter[1]()
 	assert(#playedFiles == 2, "drip follow-up sound played")
 
-	local dropPoolRef = uv(wr.TriggerWater, "dropPool")
-	local beadPoolRef = uv(wr.TriggerWater, "beadPool")
-	local sheetTexRef = uv(wr.TriggerWater, "sheetTexture")
+	local dropPoolRef = ns.WorldReactionsPrivate.dropPool
+	local beadPoolRef = ns.WorldReactionsPrivate.beadPool
+	local sheetTexRef = ns.WorldReactionsPrivate.sheetTexture
 	assert(sheetTexRef, "receding lens water meniscus texture created")
 	assert(beadPoolRef and #beadPoolRef > 0, "clinging lens bead pool created")
 	local recordedSize, recordedY = {}, {}
@@ -593,8 +593,8 @@ end)()
 	local ov = _G.ForeverPlusWorldReactions
 	assert(ov and ov:IsShown() and wr.GetState().campfireDesired, "Cozy Fire shows overlay")
 	local ensureOverlay = uv(wr.TriggerWater, "EnsureOverlay")
-	local emberPoolRef = uv(ensureOverlay, "emberPool")
-	local glowTexRef = uv(ensureOverlay, "glowTexture")
+	local emberPoolRef = ns.WorldReactionsPrivate.emberPool
+	local glowTexRef = ns.WorldReactionsPrivate.glowTexture
 	local clearCalls, emberSetPoints, glowSetSizes = 0, 0, 0
 	local origGlowSize = glowTexRef.SetSize
 	glowTexRef.SetSize = function(self, w, h)

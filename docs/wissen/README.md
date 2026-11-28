@@ -11,6 +11,7 @@ Belegte Spielregeln (Klassen, Völker, Zauber, Forever-Abweichungen), damit sie 
 ## Wo was steht
 | Frage | Quelle |
 |---|---|
+| Was eine Spieler-Abkürzung bedeutet (SdM, SdK, BoM …) | `abkuerzungen.md`, Namen aus `SpellName` mit `&locale=deDE` |
 | Welche Klasse hat welchen Zauber | Client-Tabelle `SkillLineAbility` (Spalten `Spell`, `SkillLine`, `ClassMask`), siehe `klassen.md` |
 | Was ein Lehrer lehrt, ab welcher Stufe | `Data/TrainerSpells.lua` (bisher nur Schamane) |
 | Quests mit Klassen-, Volks-, Stufenbedingungen | `Data/Database.lua` (`requiredRaces`, `requiredClasses`, `requiredLevel`), `Data/QuestsEG.lua` |

@@ -378,6 +378,53 @@ def moved_state(root, private):
     return used - exported
 
 
+def call_args(text, start):
+    """Arguments of the call whose "(" ends just before start, and the index after its ")"."""
+    depth, args, cur, i, quote = 0, [], start, start, None
+    while i < len(text):
+        c = text[i]
+        if quote:
+            if c == "\\":
+                i += 1
+            elif c == quote:
+                quote = None
+        elif c in "\"'":
+            quote = c
+        elif c in "({[":
+            depth += 1
+        elif c in ")}]":
+            if depth == 0:
+                args.append(text[cur:i].strip())
+                return args, i + 1
+            depth -= 1
+        elif c == "," and depth == 0:
+            args.append(text[cur:i].strip())
+            cur = i + 1
+        i += 1
+    return None, None
+
+
+def rewrite_calls(line, name, target):
+    """uv(f, "name") / upvalue(f, "name") -> target; setuv(f, "name", v) -> target = v."""
+    out, pos, n = [], 0, 0
+    for m in re.finditer(r"(?<![\w.:])(uv|setuv|upvalue)\(", line):
+        if m.start() < pos:
+            continue
+        args, end = call_args(line, m.end())
+        if not args or len(args) < 2 or args[1] != '"%s"' % name:
+            continue
+        if m.group(1) == "setuv" and len(args) == 3:
+            new = "%s = %s" % (target, args[2])
+        elif m.group(1) != "setuv" and len(args) == 2:
+            new = target
+        else:
+            continue
+        out.append(line[pos:m.start()] + new)
+        pos, n = end, n + 1
+    out.append(line[pos:])
+    return "".join(out), n
+
+
 def retarget(root, misses, private):
     """Rewrites the test calls behind the given misses of moved state to use ns.<private>Private."""
     state = moved_state(root, private)
@@ -392,11 +439,8 @@ def retarget(root, misses, private):
         lines = open(path, encoding="utf-8").read().split("\n")
         line = lines[lineno - 1]
         for nm in names:
-            line, n1 = re.subn(r'(?<![\w.:])setuv\(([^,()]|\([^()]*\))+,\s*"%s",\s*' % nm,
-                               "ns.%sPrivate.%s = (" % (private, nm), line)
-            line, n2 = re.subn(r'(?<![\w.:])(uv|upvalue)\((([^()]|\([^()]*\))+),\s*"%s"\)' % nm,
-                               "ns.%sPrivate.%s" % (private, nm), line)
-            changed += n1 + n2
+            line, n = rewrite_calls(line, nm, "ns.%sPrivate.%s" % (private, nm))
+            changed += n
         lines[lineno - 1] = line
         open(path, "w", encoding="utf-8").write("\n".join(lines))
     return changed

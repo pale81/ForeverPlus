@@ -255,6 +255,35 @@ setmetatable(_G, { __index = function(_, k) return Mock(k) end })
 dofile("qdb.lua")
 -- Load files from the TOC
 root = arg[1]
+-- Loads a module file and the parts split off from it (the files after it in ForeverPlus.toc that share its
+-- ns.<Name>Private), each called with the given arguments; env, when given, becomes their environment.
+function LoadModuleFiles(path, env, ...)
+	local stem, folder = path:match("([%w_]+)%.lua$"), path:match("^(.-)[^/]+$")
+	local files, found = {}, false
+	for line in io.lines(root .. "/ForeverPlus.toc") do
+		line = line:gsub("\r$", ""):gsub("\\", "/")
+		if line == path then
+			found, files[1] = true, line
+		elseif found then
+			local part = line:sub(1, #folder) == folder and line:match("^.-/(" .. stem .. "[%w_]+)%.lua$")
+			local file = part and io.open(root .. "/" .. line)
+			local text = file and file:read("*a")
+			if file then file:close() end
+			if not (text and text:find("ns." .. stem .. "Private", 1, true)) then
+				break
+			end
+			files[#files + 1] = line
+		end
+	end
+	assert(found, path .. " is not in ForeverPlus.toc")
+	for _, file in ipairs(files) do
+		local chunk = assert(loadfile(root .. "/" .. file))
+		if env then
+			setfenv(chunk, env)
+		end
+		chunk(...)
+	end
+end
 tinsert, tremove = table.insert, table.remove
 SELL_PRICE = "Verkaufspreis"
 strsplit = function(sep, str)

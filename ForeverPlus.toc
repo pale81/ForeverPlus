@@ -33,6 +33,7 @@ Modules\TooltipTrainer.lua
 Modules\QuestieInfo.lua
 Data\EmitterSounds.lua
 Modules\Minimap.lua
+Modules\MinimapEmitterSounds.lua
 Modules\Teleports.lua
 Modules\InstanceStats.lua
 Data\MapOverlays.lua

@@ -576,10 +576,11 @@ end)()
 			module.db = ns.CopyDefaults(spec.defaults, {})
 			return module
 		end,
+		GetModule = function() return module end,
 		OnAddOnLoaded = function(name, fn) if name == "Blizzard_Minimap" then fn() end end,
 		RegisterDisplay = function() end,
 	}, { __index = ns })
-	assert(loadfile(root .. "/Modules/Minimap.lua"))("ForeverPlus", fixture)
+	LoadModuleFiles("Modules/Minimap.lua", nil, "ForeverPlus", fixture)
 	module.db.mutedEmitters[7079224] = true
 	module:OnLogin()
 	assert(trigger:IsShown() and muted[7079224], "login installs the right-click trigger and reapplies saved mutes")

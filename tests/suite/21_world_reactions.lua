@@ -654,7 +654,7 @@ end)()
 	tickers = {}
 	fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cf-guid", 1307227)
 	assert(ns.HasTrackedCampfires(), "placing a campfire tracks it on Minimap")
-	local holder = uv(mm.OnLogin, "campfireHolder")
+	local holder = ns.MinimapPrivate.campfireHolder
 	assert(holder and not holder:GetScript("OnUpdate"), "Minimap campfire uses ticker instead of per-frame OnUpdate")
 	local cfTicker = tickers[#tickers]
 	assert(cfTicker and cfTicker.name == "Minimap: campfire update" and cfTicker.interval == 1.0,

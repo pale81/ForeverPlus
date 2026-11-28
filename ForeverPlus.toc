@@ -15,6 +15,7 @@ Locales\enUS.lua
 Locales\deDE.lua
 
 Core\Core.lua
+Core\CoreModules.lua
 Data\Database.lua
 Data\DatabaseLoader.lua
 Core\Settings.xml

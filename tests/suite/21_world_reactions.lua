@@ -832,7 +832,7 @@ end)()
 	assert(cvars.nameplateShowAll == "1" and gnomeUF.a == 0,
 		"temporary friendly NPC plates stay hidden during combat until CVars can restore")
 	inCombat = false
-	local queue = uv(ns.RunOutOfCombat, "regenQueue")
+	local queue = ns.CorePrivate.regenQueue
 	assert(#queue > 0, "combat lockdown queues CVar restore")
 	while #queue > 0 do
 		table.remove(queue, 1)()

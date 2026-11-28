@@ -1,5 +1,7 @@
 -- ForeverPlus core: namespace, event dispatch, saved variables and module registry.
 local addonName, ns = ...
+local P = {} -- shared with the Core*.lua files after this one in ForeverPlus.toc
+ns.CorePrivate = P
 
 ns.name = addonName
 ns.version = C_AddOns.GetAddOnMetadata(addonName, "Version") or "?"
@@ -67,10 +69,10 @@ end
 ns.CopyDefaults = CopyDefaults
 
 -- Runs fn now or as soon as combat lockdown ends.
-local regenQueue = {}
+P.regenQueue = {}
 function ns.RunOutOfCombat(fn)
 	if InCombatLockdown() then
-		regenQueue[#regenQueue + 1] = fn
+		P.regenQueue[#P.regenQueue + 1] = fn
 	else
 		fn()
 	end
@@ -333,7 +335,6 @@ local lastTop, lastTopTime, lastTopAt
 local frameCalls, frameCounts, frameMax, frameHasCalls = {}, {}, {}, false
 local lastCalls, lastCounts, lastMax, lastHasCalls = {}, {}, {}, false
 local previousFrameAt, previousFrameMem
-local sessionSampler
 local SESSION_CALL_MIN = 0.15
 local measureStartedAt
 local measureDepth, measureChild = 0, {}
@@ -410,7 +411,7 @@ local function RecordFrameCall(name, elapsed)
 end
 
 function ns.RecordTiming(name, elapsed)
-	if ns.measuring or (sessionSampler and elapsed >= SESSION_CALL_MIN) then
+	if ns.measuring or (P.sessionSampler and elapsed >= SESSION_CALL_MIN) then
 		RecordFrameCall(name, elapsed)
 	end
 	local entry = ns.timings[name]
@@ -452,9 +453,9 @@ spikeFrame:SetScript("OnUpdate", function()
 	local total
 	local currentMem = collectgarbage("count")
 	local frameGC = previousFrameMem ~= nil and currentMem < previousFrameMem
-	if sessionSampler then
+	if P.sessionSampler then
 		local start = debugprofilestop()
-		total = sessionSampler(now, name, elapsed, previousFrameAt, calls, counts, maxes, frameGC)
+		total = P.sessionSampler(now, name, elapsed, previousFrameAt, calls, counts, maxes, frameGC)
 		local duration = debugprofilestop() - start
 		if duration >= SESSION_CALL_MIN then
 			RecordFrameCall("Info: CPU sampler", duration)
@@ -479,7 +480,7 @@ spikeFrame:SetScript("OnUpdate", function()
 end)
 
 function ns.SetSessionProfiler(sample)
-	sessionSampler = sample
+	P.sessionSampler = sample
 	if not (sample or ns.measuring) then
 		previousFrameAt, previousFrameMem = nil, nil
 	end
@@ -493,7 +494,7 @@ function ns.SetMeasuring(on)
 		wipe(ns.timings)
 		ns.spikes = { samples = 0, count = 0, worst = 0 }
 		measureStartedAt = GetTime()
-		if not sessionSampler then
+		if not P.sessionSampler then
 			frameTop, frameTopTime, frameTopAt = nil, nil, nil
 			lastTop, lastTopTime, lastTopAt = nil, nil, nil
 			if frameHasCalls then
@@ -510,7 +511,7 @@ function ns.SetMeasuring(on)
 			end
 		end
 	end
-	spikeFrame:SetShown(ns.measuring or sessionSampler ~= nil)
+	spikeFrame:SetShown(ns.measuring or P.sessionSampler ~= nil)
 end
 
 function ns.FormatMeasuredFrames(stats)
@@ -571,7 +572,7 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
 					RecordFrameCall(SpikeName(EventLabel(owner, event), elapsed, memory), elapsed)
 				end
 			end
-		elseif sessionSampler then
+		elseif P.sessionSampler then
 			for owner, fn in pairs(set) do
 				local start = PushMeasure()
 				runningOwner = owner
@@ -612,7 +613,7 @@ function ns.Measured(name, fn)
 			end
 			return
 		end
-		if not sessionSampler then
+		if not P.sessionSampler then
 			fn(...)
 			return
 		end
@@ -644,7 +645,7 @@ function ns.MeasuredReturn(name, fn)
 			local start = PushMeasure()
 			return FinishMeasured(name, start, memBefore, measurement, fn(...))
 		end
-		if not sessionSampler then
+		if not P.sessionSampler then
 			return fn(...)
 		end
 		local start = PushMeasure()
@@ -694,7 +695,7 @@ function ns.RunSliced(name, count, fn, onDone, budget)
 			local doneElapsed = debugprofilestop() - doneStart
 			if measurement and measurement == ns.spikes and ns.measuring then
 				ns.RecordTiming(name .. " (done)", doneElapsed)
-			elseif sessionSampler and doneElapsed >= SESSION_CALL_MIN then
+			elseif P.sessionSampler and doneElapsed >= SESSION_CALL_MIN then
 				RecordFrameCall(name .. " (done)", doneElapsed)
 			end
 		end
@@ -767,361 +768,10 @@ function ns.PrintTimings()
 	end
 end
 
----------------------------------------------------------------------------
--- Modules
----------------------------------------------------------------------------
-local ModuleMixin = {}
-
-function ModuleMixin:RegisterEvent(event, fn)
-	ns:RegisterEvent(event, self, fn or self[event])
-end
-
-function ModuleMixin:UnregisterEvent(event)
-	ns:UnregisterEvent(event, self)
-end
-
--- Registers or unregisters an event depending on a condition.
-function ModuleMixin:ToggleEvent(event, enabled, fn)
-	if enabled then
-		self:RegisterEvent(event, fn)
-	else
-		self:UnregisterEvent(event)
-	end
-end
-
--- spec: { title = string, order = number, defaults = table, options = table }
-function ns:NewModule(name, spec)
-	local module = CreateFromMixins(ModuleMixin, spec or {})
-	module.name = name
-	self.modules[#self.modules + 1] = module
-	self.modules[name] = module
-	return module
-end
-
-function ns:GetModule(name)
-	return self.modules[name]
-end
-
----------------------------------------------------------------------------
--- Saved variables
----------------------------------------------------------------------------
-local DB_VERSION = 1
-
-local function InitDatabase()
-	ForeverPlusDB = ForeverPlusDB or {}
-	ForeverPlusCharDB = ForeverPlusCharDB or {}
-	local db, cdb = ForeverPlusDB, ForeverPlusCharDB
-
-	db.version = db.version or DB_VERSION
-	db.modules = db.modules or {}
-	db.frames = db.frames or {}
-	cdb.modules = cdb.modules or {}
-
-	for _, module in ipairs(ns.modules) do
-		db.modules[module.name] = CopyDefaults(module.defaults or {}, db.modules[module.name] or {})
-		module.db = db.modules[module.name]
-		if module.charDefaults then
-			cdb.modules[module.name] = CopyDefaults(module.charDefaults, cdb.modules[module.name] or {})
-			module.cdb = cdb.modules[module.name]
-		end
-	end
-
-	ns.db, ns.cdb = db, cdb
-end
-
-local loader = CreateFrame("Frame")
-loader:RegisterEvent("ADDON_LOADED")
-loader:RegisterEvent("PLAYER_LOGIN")
-loader:RegisterEvent("PLAYER_REGEN_ENABLED")
-loader:SetScript("OnEvent", function(self, event, arg1)
-	if event == "ADDON_LOADED" then
-		if arg1 ~= addonName then
-			return
-		end
-		InitDatabase()
-		for _, module in ipairs(ns.modules) do
-			if module.OnInitialize then
-				local start = debugprofilestop()
-				securecallfunction(module.OnInitialize, module)
-				ns.RecordLoad(module.name .. ": OnInitialize", debugprofilestop() - start)
-			end
-		end
-		local start = debugprofilestop()
-		ns:BuildSettings()
-		ns.RecordLoad("Settings", debugprofilestop() - start)
-	elseif event == "PLAYER_LOGIN" then
-		-- Select the installed data provider while the loading screen is up,
-		-- instead of on the first tooltip.
-		if ns.QuestieDB then
-			local start = debugprofilestop()
-			ns.QuestieDB.Get()
-			ns.RecordLoad("Database: provider", debugprofilestop() - start)
-		end
-		for _, module in ipairs(ns.modules) do
-			if module.OnLogin then
-				local start = debugprofilestop()
-				securecallfunction(module.OnLogin, module)
-				ns.RecordLoad(module.name .. ": OnLogin", debugprofilestop() - start)
-			end
-		end
-		self:UnregisterEvent("PLAYER_LOGIN")
-	elseif event == "PLAYER_REGEN_ENABLED" then
-		local queue = regenQueue
-		regenQueue = {}
-		if #queue > 0 and (ns.measuring or sessionSampler) then
-			local measurement = ActiveMeasurement()
-			local start = debugprofilestop()
-			for i = 1, #queue do
-				xpcall(queue[i], ErrorHandler)
-			end
-			local elapsed = debugprofilestop() - start
-			if measurement and measurement == ns.spikes and ns.measuring then
-				ns.RecordTiming("Core: RunOutOfCombat", elapsed)
-			elseif elapsed >= SESSION_CALL_MIN then
-				RecordFrameCall("Core: RunOutOfCombat", elapsed)
-			end
-		else
-			for i = 1, #queue do
-				xpcall(queue[i], ErrorHandler)
-			end
-		end
-	end
-end)
-
----------------------------------------------------------------------------
--- Mouse wheel check (/fp mausrad): for a minute, reports which frame takes
--- the wheel when Shift is pressed and whether the page commands run.
----------------------------------------------------------------------------
-local WHEEL_CHECK_SECONDS = 60
-local wheelCheckUntil, wheelCheckHooked
-local wheelCheckFrame = CreateFrame("Frame")
-
-local function WheelChecking()
-	return wheelCheckUntil and GetTime() < wheelCheckUntil
-end
-
-local function FrameLabel(frame)
-	local name = frame.GetDebugName and frame:GetDebugName() or frame:GetName()
-	return name and name ~= "" and name or tostring(frame)
-end
-
-local function ReportWheelTarget()
-	local foci = GetMouseFoci and GetMouseFoci() or {}
-	for _, region in ipairs(foci) do
-		local frame = region
-		while frame do
-			if frame.IsMouseWheelEnabled and frame:IsMouseWheelEnabled() then
-				ns.PrintAlways(ns.L.WHEEL_CHECK_FRAME:format(FrameLabel(frame)))
-				return
-			end
-			frame = frame.GetParent and frame:GetParent()
-		end
-	end
-	-- Frames that take the wheel without taking the mouse are not in the
-	-- focus list; look through all shown frames under the cursor.
-	local found = {}
-	local frame = EnumerateFrames()
-	while frame and #found < 5 do
-		if not frame:IsForbidden() and frame:IsVisible() and frame:IsMouseWheelEnabled() and frame:IsMouseOver() then
-			found[#found + 1] = FrameLabel(frame)
-		end
-		frame = EnumerateFrames(frame)
-	end
-	if #found > 0 then
-		ns.PrintAlways(ns.L.WHEEL_CHECK_FRAME:format(table.concat(found, ", ")))
-	else
-		ns.PrintAlways(ns.L.WHEEL_CHECK_WORLD)
-	end
-end
-
-local function PageCommand(direction)
-	return function()
-		if WheelChecking() then
-			ns.PrintAlways(ns.L.WHEEL_CHECK_COMMAND:format(direction, C_ActionBar.GetActionBarPage()))
-		end
-	end
-end
-
-wheelCheckFrame:SetScript("OnEvent", function(_, event, key, down)
-	if event == "MODIFIER_STATE_CHANGED" then
-		if (down == 1 or down == true) and (key == "LSHIFT" or key == "RSHIFT") then
-			ReportWheelTarget()
-			ns.PrintAlways(ns.L.WHEEL_CHECK_BINDINGS:format(
-				tostring(GetBindingAction("SHIFT-MOUSEWHEELUP", true)),
-				tostring(GetBindingAction("SHIFT-MOUSEWHEELDOWN", true)),
-				InCombatLockdown() and YES or NO))
-		end
-	else
-		ns.PrintAlways(ns.L.WHEEL_CHECK_PAGE:format(C_ActionBar.GetActionBarPage()))
-	end
-end)
-
-function ns.StartWheelCheck()
-	if not wheelCheckHooked then
-		wheelCheckHooked = true
-		hooksecurefunc("ActionBar_PageUp", PageCommand("+"))
-		hooksecurefunc("ActionBar_PageDown", PageCommand("-"))
-	end
-	wheelCheckUntil = GetTime() + WHEEL_CHECK_SECONDS
-	wheelCheckFrame:RegisterEvent("MODIFIER_STATE_CHANGED")
-	wheelCheckFrame:RegisterEvent("ACTIONBAR_PAGE_CHANGED")
-	ns.PrintAlways(ns.L.WHEEL_CHECK_START:format(WHEEL_CHECK_SECONDS))
-	ns.After("Core: wheel check end", WHEEL_CHECK_SECONDS, function()
-		if wheelCheckUntil and not WheelChecking() then
-			wheelCheckUntil = nil
-			wheelCheckFrame:UnregisterAllEvents()
-			ns.PrintAlways(ns.L.WHEEL_CHECK_END)
-		end
-	end)
-end
-
----------------------------------------------------------------------------
--- Slash command and addon compartment
----------------------------------------------------------------------------
-SLASH_FOREVERPLUS1 = "/fp"
-SLASH_FOREVERPLUS2 = "/foreverplus"
-local function RunSlashCommand(msg)
-	if msg == "errors" or msg == "fehler" then
-		local errors = ns:GetModule("Errors")
-		if errors then
-			errors:ShowMenu()
-		end
-	elseif msg == "messen" or msg == "profile" then
-		-- A timed measurement (30 s from the performance display) ends here too, so its result does not come twice.
-		if ns.measureTimer then
-			ns.measureTimer:Cancel()
-			ns.measureTimer, ns.measureUntil = nil, nil
-		end
-		ns.SetMeasuring(not ns.measuring)
-		if ns.measuring then
-			ns.PrintAlways(ns.L.TIMINGS_ON)
-		else
-			ns.PrintTimings()
-		end
-	elseif msg == "zeiten" or msg == "zeit" or msg == "timings" then
-		ns.PrintTimings()
-	elseif msg == "spitzen" or msg == "spikes" then
-		ns:GetModule("Info").ShowSpikes()
-	elseif msg == "kopieren" or msg == "copy" then
-		ns:GetModule("Chat"):CopyChat()
-	elseif msg == "hilfe" or msg == "help" or msg == "?" then
-		ns.PrintAlways(ns.L.SLASH_HELP)
-	elseif msg:find("^radar zur") or msg == "radar reset" then
-		ns:GetModule("RecipeRadar").ResetCollected()
-	elseif msg == "radar" then
-		ns:GetModule("RecipeRadar"):PrintStatus()
-	elseif msg == "diagnose" or msg == "diagnosis" then
-		ns:GetModule("DataCapture").Diagnose()
-	elseif msg == "talente" or msg == "talents" then
-		ns:GetModule("Talents"):PrintStatus()
-	elseif msg:find("^geld") or msg:find("^money") then
-		ns:GetModule("Items").MoneyCommand(msg:match("^%S+%s*(.*)"))
-	elseif msg == "logo" then
-		ns:GetModule("Quests").PrintLogoAtlases()
-	elseif msg == "grundwerte" or msg == "basesettings" then
-		ns:GetModule("QoL").ApplyBaseSettings()
-	elseif msg == "welttext" or msg == "worldtext" then
-		ns:GetModule("RepFlash").ResetWorldText(true)
-	elseif msg == "haltbarkeit" or msg == "durability" then
-		ns:GetModule("Durability"):PrintStatus()
-	elseif msg == "beute" or msg == "loot" then
-		ns:GetModule("Loot"):PrintStatus()
-	elseif msg == "würfel" or msg == "wuerfel" or msg == "roll" or msg == "rolls" then
-		ns:GetModule("LootRoll").Command()
-	elseif msg == "karte" or msg == "map" then
-		ns:GetModule("WorldMap"):PrintStatus()
-	elseif msg == "dungeon" or msg == "journal" then
-		ns:GetModule("DungeonJournal").Toggle()
-	elseif msg == "dps" or msg == "sim" then
-		ns:GetModule("DPSSim").Open()
-	elseif msg == "besser" or msg == "upgrades" then
-		ns:GetModule("Upgrades").Open()
-	elseif msg == "rp" then
-		ns:GetModule("Roleplay").OpenEditor()
-	elseif msg == "chronik" or msg == "chronicle" then
-		ns:GetModule("Chronicle").Open()
-	elseif msg == "mausrad" or msg == "wheel" then
-		ns.StartWheelCheck()
-	elseif msg == "schrift" or msg == "font" then
-		ns:GetModule("Fonts").Inspect()
-	elseif msg == "taschen verlauf" or msg == "bags trace" then
-		ns:GetModule("Items").PrintTrace()
-	elseif msg == "vergleich" or msg == "compare" then
-		ns:GetModule("Tooltip").PrintCompareTrace()
-	elseif msg == "aufwertung" or msg == "upgrade" then
-		ns:GetModule("Items").PreviewUpgrade()
-	elseif msg == "nat" or msg == "pagle" or msg == "angler"
-		or msg == "bär" or msg == "baer" or msg == "anglerbär" or msg == "anglerbaer" or msg == "bear" or msg == "anglerbear" then
-		ns:GetModule("Helpers").PreviewBear()
-	elseif msg == "brann" or msg == "wander" or msg == "wanderlust" then
-		ns.PortraitModes.PreviewFlash("wanderlust")
-	elseif msg == "chromie" or msg == "rpmodus" then
-		ns.PortraitModes.PreviewFlash("rp")
-	elseif msg == "berserker" then
-		ns.PortraitModes.PreviewFlash("berserker")
-	elseif msg == "muradin" then
-		ns.PortraitModes.PreviewFlash("berserker", "muradin")
-	elseif msg == "grommash" or msg == "grom" then
-		ns.PortraitModes.PreviewFlash("berserker", "grommash")
-	elseif msg == "junk" or msg == "schrott" then
-		ns:GetModule("Items"):ShowJunkMenu()
-	elseif msg == "export" then
-		ns:GetModule("DataCapture").Export()
-	elseif msg:find("^daten") or msg:find("^data") then
-		ns:GetModule("DataCapture").Command(msg)
-	elseif msg == "ziele verlauf" or msg == "objectives trace" then
-		ns:GetModule("Observations").PrintTrace()
-	elseif msg == "buff verlauf" or msg == "buff trace" then
-		ns:GetModule("Buffs").PrintTrace()
-	elseif msg == "gruppenquests" or msg == "group quests" then
-		ns:GetModule("GroupFinder").PrintQuests()
-	elseif msg == "buch verlauf" or msg == "book trace" then
-		ns:GetModule("Readable").PrintTrace()
-	elseif msg == "blase verlauf" or msg == "bubble trace" then
-		ns:GetModule("Dialog").PrintTrace()
-	elseif msg == "blase" or msg == "bubble" then
-		ns:GetModule("Dialog").PrintStatus()
-	elseif msg:find("^weg") or msg:find("^way") then
-		ns:GetModule("Waypoint").Command(msg)
-	elseif msg == "wind" or msg:find("^wind%s") then
-		ns:GetModule("GuidingWind").Command(msg)
-	elseif msg == "stimme" or msg:find("^stimme%s") or msg == "voice" or msg:find("^voice%s") then
-		ns:GetModule("EmoteVoice").Command(msg)
-	elseif msg:find("^nord") then
-		ns:GetModule("Teleports").Command(msg)
-	elseif msg:find("^bücher") or msg:find("^books") then
-		ns:GetModule("Library").Command(msg)
-	elseif msg:find("^gasthäuser") or msg:find("^inns") then
-		ns:GetModule("Innkeepers").Command(msg)
-	else
-		ns:OpenSettings()
-	end
-end
-
-SlashCmdList.FOREVERPLUS = function(msg)
-	msg = ns.LowerCommand(strtrim(msg or ""))
-	if not (ns.measuring or sessionSampler) then
-		RunSlashCommand(msg)
-		return
-	end
-	local measurement = ActiveMeasurement()
-	local label = "Slash: /fp" .. (msg ~= "" and (" " .. msg) or "")
-	local start = debugprofilestop()
-	RunSlashCommand(msg)
-	local elapsed = debugprofilestop() - start
-	if measurement and measurement == ns.spikes and ns.measuring then
-		ns.RecordTiming(label, elapsed)
-	elseif elapsed >= SESSION_CALL_MIN then
-		RecordFrameCall(label, elapsed)
-	end
-end
-
--- Short reload command.
-SLASH_FOREVERPLUSRL1 = "/rl"
-SlashCmdList.FOREVERPLUSRL = ReloadUI
-
-function ForeverPlus_OnAddonCompartmentClick()
-	ns:OpenSettings()
-end
-
-
+-- For the Core*.lua files loaded after this one.
+P.ActiveMeasurement = ActiveMeasurement
+P.CopyDefaults = CopyDefaults
+P.ErrorHandler = ErrorHandler
+P.RecordFrameCall = RecordFrameCall
+P.SESSION_CALL_MIN = SESSION_CALL_MIN
+P.addonName = addonName

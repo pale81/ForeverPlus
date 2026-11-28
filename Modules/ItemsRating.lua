@@ -439,10 +439,53 @@ local function IsTwoHand(link)
 	return link and select(4, C_Item.GetItemInfoInstant(link)) == "INVTYPE_2HWEAPON"
 end
 
+local MAIN_HAND_TYPES = { INVTYPE_WEAPON = true, INVTYPE_WEAPONMAINHAND = true }
+local OFF_HAND_TYPES = { INVTYPE_SHIELD = true, INVTYPE_HOLDABLE = true }
+
+-- Whether an item can go to the main hand (main true) or the off hand.
+local function FitsHand(equipLoc, main)
+	if main then
+		return MAIN_HAND_TYPES[equipLoc] or false
+	elseif equipLoc == "INVTYPE_WEAPON" or equipLoc == "INVTYPE_WEAPONOFFHAND" then
+		return CanDualWield()
+	end
+	return OFF_HAND_TYPES[equipLoc] or false
+end
+
+-- Set by CompareScores when its result depends on the bags; such results are not cached.
+local partnerDependent = false
+
+-- The best usable item in the bags for the other hand (main true: the main hand), skipping one copy of
+-- the compared item itself. Returns its score and bonus against Humanoids, nil when there is none.
+local function BestPartner(link, main)
+	local best, bestBonus
+	local skipped = false
+	for bag = BACKPACK_CONTAINER, NUM_TOTAL_EQUIPPED_BAG_SLOTS do
+		for slot = 1, C_Container.GetContainerNumSlots(bag) do
+			local info = C_Container.GetContainerItemInfo(bag, slot)
+			local other = info and info.hyperlink
+			if other == link and not skipped then
+				skipped = true
+			elseif other then
+				local _, _, _, equipLoc, _, classID, subClassID = C_Item.GetItemInfoInstant(other)
+				if FitsHand(equipLoc, main) and not (classID == Enum.ItemClass.Weapon and IGNORED_WEAPONS[subClassID])
+					and C_Item.IsItemDataCachedByID(other) and CanUse(bag, slot) then
+					local value, bonus = Score(other, false, not main)
+					if not best or value > best then
+						best, bestBonus = value, bonus
+					end
+				end
+			end
+		end
+	end
+	return best, bestBonus
+end
+
 -- Returns the weighted value of the item and of the weakest equipped item it
 -- could replace, with a second comparison against Humanoids when different.
 -- False if it is unsuitable for comparison, nil while loading.
 local function CompareScores(link)
+	partnerDependent = false
 	local _, _, _, equipLoc, _, classID, subClassID = C_Item.GetItemInfoInstant(link)
 	local slots = ns.EquipSlots(equipLoc)
 	if not slots or (classID == Enum.ItemClass.Weapon and IGNORED_WEAPONS[subClassID])
@@ -466,8 +509,30 @@ local function CompareScores(link)
 		equippedHumanoidScore = equippedScore + mainBonus + offBonus
 		score, bonus = Score(link, ranged)
 		humanoidScore = score + bonus
+	elseif (FitsHand(equipLoc, true) or FitsHand(equipLoc, false)) and IsTwoHand(EquippedLink(INVSLOT_MAINHAND)) then
+		-- Against a worn two-hand weapon: together with the best partner for the other hand from the bags.
+		-- Without a partner only an item better on its own counts (half a pair is not "worse").
+		partnerDependent = true
+		local worn, wornBonus = EquippedScore(INVSLOT_MAINHAND)
+		if worn == false then
+			return nil
+		end
+		for _, main in ipairs({ true, false }) do
+			if FitsHand(equipLoc, main) then
+				local own, ownBonus = Score(link, false, not main)
+				local partner, partnerBonus = BestPartner(link, not main)
+				local value = own + (partner or 0)
+				if (partner or value > worn) and (not score or value > score) then
+					score, bonus = value, ownBonus + (partnerBonus or 0)
+				end
+			end
+		end
+		if not score then
+			return false
+		end
+		equippedScore, equippedHumanoidScore, humanoidScore = worn, worn + wornBonus, score + bonus
 	elseif slots[1] == INVSLOT_OFFHAND and IsTwoHand(EquippedLink(INVSLOT_MAINHAND)) then
-		-- No off hand next to a two-hand weapon.
+		-- No off hand next to a two-hand weapon (one this class cannot pair).
 		return false
 	else
 		-- The slot with the largest gain; an off-hand weapon has no weapon speed rating.
@@ -536,7 +601,9 @@ local function BagComparisonState(bag, slot, link)
 	if result then
 		result = UsableArrowState(result, BagUseBlock(bag, slot))
 	end
-	upgradeCache[link] = result
+	if not partnerDependent then
+		upgradeCache[link] = result
+	end
 	return result
 end
 
@@ -562,7 +629,9 @@ local function LinkComparisonState(link)
 		end
 		result = UsableArrowState(result, Items.UseBlock(data.lines, LevelPattern()))
 	end
-	linkUpgradeCache[link] = result
+	if not partnerDependent then
+		linkUpgradeCache[link] = result
+	end
 	return result
 end
 

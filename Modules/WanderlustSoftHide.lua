@@ -248,6 +248,31 @@ local function FadeSlice(state, list, childCount, first)
 	end
 end
 
+-- Frames whose alpha comes back after a soft-hide ended: { frame, alpha, frame, alpha, ..., next = index }. Also in
+-- slices (restoring all at once took 5 ms in game); `all` finishes them now, before a new soft-hide reads alphas.
+local function RestoreFrames(queue, all)
+	if P.restoreQueue ~= queue then return end
+	local start, count, index = debugprofilestop(), #queue, queue.next
+	while index < count do
+		local frame, orig = queue[index], queue[index + 1]
+		index = index + 2
+		if CanFadeFrame(frame) then
+			frame:SetAlpha(orig)
+		end
+		if not all and debugprofilestop() - start > FADE_BUDGET_MS then
+			break
+		end
+	end
+	queue.next = index
+	if index < count then
+		ns.NextFrame("Wanderlust: show interface (frames)", function()
+			RestoreFrames(queue)
+		end)
+	else
+		P.restoreQueue = nil
+	end
+end
+
 -- The parts of hiding the interface, each in the measurement (`/fp messen`), to find a slow one.
 local MeasuredMinimapEntries = ns.Measured("Wanderlust: hide interface (minimap)", function(state, qol)
 	RecordSoftEntry(state.minimap, MinimapCluster, qol)
@@ -259,12 +284,12 @@ local MeasuredMinimapEntries = ns.Measured("Wanderlust: hide interface (minimap)
 	wipe(softVisited)
 end)
 
-local MeasuredQoLSuppress = ns.Measured("Wanderlust: hide interface (mouseover)", function(qol)
-	qol.SetWanderlustSuppressed(true)
+local MeasuredQoLSuppress = ns.Measured("Wanderlust: hide interface (mouseover)", function(qol, suppressed)
+	qol.SetWanderlustSuppressed(suppressed)
 end)
 
-local MeasuredPortraitHidden = ns.Measured("Wanderlust: hide interface (portrait)", function()
-	ns.PortraitModes.SetWanderlustHidden(true)
+local MeasuredPortraitHidden = ns.Measured("Wanderlust: hide interface (portrait)", function(hidden)
+	ns.PortraitModes.SetWanderlustHidden(hidden)
 end)
 
 local function SyncSoftChat()
@@ -334,10 +359,13 @@ end
 
 local function EnterSoftHide()
 	if P.softHidden then return end
+	if P.restoreQueue then
+		RestoreFrames(P.restoreQueue, true)
+	end
 	P.EnsureUIHideHook()
 	local qol = QoLModule()
 	if qol and qol.SetWanderlustSuppressed then
-		MeasuredQoLSuppress(qol)
+		MeasuredQoLSuppress(qol, true)
 	end
 	local state = { frames = {}, extra = {}, minimap = {}, minimapShown = nil, bags = nil, bagsShown = nil }
 	P.softHidden = state
@@ -376,7 +404,7 @@ local function EnterSoftHide()
 		end)
 	end
 	if ns.PortraitModes and ns.PortraitModes.SetWanderlustHidden then
-		MeasuredPortraitHidden()
+		MeasuredPortraitHidden(true)
 	end
 end
 
@@ -388,10 +416,17 @@ local function ExitSoftHide()
 	P.lastMinimapHover = nil
 	P.SyncEscGuard()
 	RestoreFishingExtras(saved)
+	-- The faded frames come back from the next frame on, in slices.
+	local queue = { next = 1 }
 	for frame, orig in pairs(saved.frames) do
-		if CanFadeFrame(frame) then
-			frame:SetAlpha(orig)
-		end
+		queue[#queue + 1] = frame
+		queue[#queue + 1] = orig
+	end
+	if queue[1] then
+		P.restoreQueue = queue
+		ns.NextFrame("Wanderlust: show interface (frames)", function()
+			RestoreFrames(queue)
+		end)
 	end
 	for frame, info in pairs(saved.minimap) do
 		if CanFadeFrame(frame) then
@@ -403,11 +438,11 @@ local function ExitSoftHide()
 		saved.bags.frame:SetAlpha(saved.bags.restore)
 	end
 	if ns.PortraitModes and ns.PortraitModes.SetWanderlustHidden then
-		ns.PortraitModes.SetWanderlustHidden(false)
+		MeasuredPortraitHidden(false)
 	end
 	local qol = QoLModule()
 	if qol and qol.SetWanderlustSuppressed then
-		qol.SetWanderlustSuppressed(false)
+		MeasuredQoLSuppress(qol, false)
 	end
 end
 

@@ -722,8 +722,31 @@ end)()
 		and volumes.Sound_SFXVolume == "0.65" and volumes.Sound_MusicVolume == "0.1",
 		"a real Fishing channel softly hides HUD and minimap blips without SetUIVisibility and boosts effects")
 	volumes.Sound_DialogVolume = "0.7"
+	-- The end of a cast waits a moment: a recast keeps interface and volumes, no switching per cast.
+	local savedNewTimer = ns.NewTimer
+	local endTimers = {}
+	ns.NewTimer = function(name, delay, fn)
+		local timer = { name = name, delay = delay, fn = fn }
+		function timer:Cancel() self.cancelled = true end
+		endTimers[#endTimers + 1] = timer
+		return timer
+	end
 	spellID = nil
 	event(nil, "UNIT_SPELLCAST_CHANNEL_STOP", "player")
+	RunFrames()
+	assert(#endTimers == 1 and endTimers[1].delay == 2 and wanderlust.IsSoftHidden() and hudFrame:GetAlpha() == 0
+		and volumes.Sound_SFXVolume == "0.65", "a cast that just ended keeps the presentation for a moment")
+	spellID = 7620
+	event(nil, "UNIT_SPELLCAST_CHANNEL_START", "player")
+	RunFrames()
+	assert(endTimers[1].cancelled and wanderlust.IsSoftHidden() and volumes.Sound_SFXVolume == "0.65",
+		"a recast keeps interface and volumes as they are")
+	spellID = nil
+	event(nil, "UNIT_SPELLCAST_CHANNEL_STOP", "player")
+	assert(#endTimers == 2, "the next end waits again")
+	endTimers[2].fn()
+	ns.NewTimer = savedNewTimer
+	assert(not wanderlust.IsSoftHidden() and hudFrame:GetAlpha() == 0, "the interface comes back from the next frame on")
 	RunFrames()
 	assert(UIParent:IsShown() and visCalls == 0 and not wanderlust.IsSoftHidden()
 		and hudFrame:GetAlpha() == 0.85 and fakeMinimap.shown

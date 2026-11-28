@@ -131,12 +131,32 @@ local function SetFishingPresentation(active, immediate)
 	SetFishingSound(active and Helpers.db.fishingSound, immediate)
 end
 
-local fishingRefreshPending
+-- After a cast ends the presentation stays this long: a recast keeps interface and volumes as they are instead
+-- of switching both back and forth with every cast.
+local FISHING_END_GRACE = 2
+local fishingRefreshPending, fishingEndTimer
+
+local function CancelFishingEnd()
+	if fishingEndTimer then
+		fishingEndTimer:Cancel()
+		fishingEndTimer = nil
+	end
+end
+
 local function RefreshFishingPresentation()
 	fishingRefreshPending = nil
 	local db = Helpers.db
-	SetFishingPresentation(db.fishing and (db.fishingHideUI or db.fishingSound)
-		and not InCombatLockdown() and not UnitIsDeadOrGhost("player") and IsFishingChannel())
+	local active = db.fishing and (db.fishingHideUI or db.fishingSound)
+		and not InCombatLockdown() and not UnitIsDeadOrGhost("player") and IsFishingChannel()
+	if active or not (fishingHidUI or soundWanted) then
+		CancelFishingEnd()
+		SetFishingPresentation(active)
+	elseif not fishingEndTimer then
+		fishingEndTimer = ns.NewTimer("Helpers: end fishing presentation", FISHING_END_GRACE, function()
+			fishingEndTimer = nil
+			SetFishingPresentation(false)
+		end)
+	end
 end
 
 local function FishingChannelChanged(_, _, unit)
@@ -148,6 +168,7 @@ local function FishingChannelChanged(_, _, unit)
 end
 
 local function EndFishingPresentation()
+	CancelFishingEnd()
 	SetFishingPresentation(false, true)
 end
 

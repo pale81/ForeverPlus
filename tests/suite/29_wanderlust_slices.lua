@@ -56,7 +56,34 @@
 	assert(Faded() == #children and not timers[1], "all interface frames are faded in the end")
 	assert(target.alpha == 0, "the hidden target frame is faded too")
 	P.ExitSoftHide()
+	assert(Faded() == #children and #timers == 1 and timers[1].name == "Wanderlust: show interface (frames)",
+		"the alpha comes back from the next frame on")
+	table.remove(timers, 1).fn()
+	local back = #children - Faded()
+	assert(back > 0 and back < #children and #timers == 1, "the first slice restores only part of the interface")
+	while timers[1] do
+		table.remove(timers, 1).fn()
+	end
 	assert(Faded() == 0 and children[1].alpha == 0.9 and target.alpha == 1, "leaving the soft-hide restores the alpha")
+
+	-- A new soft-hide while frames still come back finishes the restore first, so it records the real alpha.
+	P.EnterSoftHide()
+	while timers[1] do
+		table.remove(timers, 1).fn()
+	end
+	P.ExitSoftHide()
+	table.remove(timers, 1).fn()
+	timers = {}
+	P.EnterSoftHide()
+	assert(Faded() == 0 and children[#children].alpha == 0.9, "the pending restore is finished at once")
+	while timers[1] do
+		table.remove(timers, 1).fn()
+	end
+	P.ExitSoftHide()
+	while timers[1] do
+		table.remove(timers, 1).fn()
+	end
+	assert(Faded() == 0 and children[1].alpha == 0.9, "the alpha after the second soft-hide is the real one")
 
 	-- A frame the angler mode already faded as an extra in the meantime stays with the angler mode.
 	timers = {}
@@ -69,6 +96,9 @@
 	end
 	assert(P.softHidden.frames[last] == nil, "the slices skip frames faded as angler extras")
 	P.ExitSoftHide()
+	while timers[1] do
+		table.remove(timers, 1).fn()
+	end
 	assert(last.alpha == 0.9, "the angler extra gets its own alpha back")
 
 	-- A soft-hide that ends before the slices finish leaves the rest alone.

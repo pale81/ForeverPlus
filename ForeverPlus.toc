@@ -63,6 +63,7 @@ Modules\MapSymbols.lua
 Modules\MapSymbolsSources.lua
 Modules\MapSymbolsFrames.lua
 Modules\DungeonJournal.lua
+Modules\DungeonJournalPages.lua
 Data\ProcRates.lua
 Modules\Items.lua
 Modules\ItemsWeights.lua

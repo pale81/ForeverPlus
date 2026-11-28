@@ -303,8 +303,7 @@ def split(args):
             out.append("local %s = %s" % (", ".join(left), ", ".join(right)))
         return out
 
-    first_comment = lines[0][2:].strip() if lines[0].startswith("--") else stem
-    title = first_comment.split(":")[0]
+    title = stem
     for k, chunk in enumerate(chunks):
         exports = sorted(nm for nm in cross if owner[nm] == k)
         imports = sorted(nm for nm in cross if k in cross[nm])

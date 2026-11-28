@@ -82,19 +82,14 @@
 	wm.db.revealColor = { r = 0.2, g = 0.9, b = 0.4 }
 	drawFn()
 
-	local shownCore = 0
-	for _, tex in ipairs(areaTexMade) do
-		if tex.shown then
-			shownCore = shownCore + 1
-			assert(tex.r == 0.2 and tex.g == 0.9 and tex.b == 0.4, "core texture keeps chosen color even when revealTint is off")
-		end
-	end
-	assert(shownCore == 5, "1 fill + 4 border edges for the single unexplored area, got " .. shownCore)
+	assert(#areaTexMade == 0, "no rectangular core outline or fill textures drawn, got " .. #areaTexMade)
 
 	local markers = uv(paintFn, "areaMarkers")
 	local usedMarkers = uv(paintFn, "usedAreaMarkers")
 	assert(usedMarkers == 1 and markers[1]:IsShown(), "one center target marker shown for unexplored area")
 	local m = markers[1]
+	assert(m.dot.vertexColor[1] == 0.2 and m.dot.vertexColor[2] == 0.9 and m.dot.vertexColor[3] == 0.4,
+		"marker dot keeps chosen color even when revealTint is off")
 	assert(math.abs(m.nx - (260 + 365) / 2 / 1002) < 1e-6 and math.abs(m.ny - (420 + 510) / 2 / 668) < 1e-6, "marker centered in HitRect")
 
 	-- Hover tooltip shows localized area name and hint
@@ -116,17 +111,16 @@
 	assert(wpCall and wpCall.mapID == 1436 and wpCall.name == "Demonts Platz"
 		and math.abs(wpCall.x - (260 + 365) / 2 / 1002 * 100) < 1e-4, "click sets waypoint on HitRect center")
 
-	-- Live Paint() updates core textures and dot color
+	-- Live Paint() updates dot color
 	wm.db.revealColor = { r = 1, g = 0.4, b = 0.1 }
 	paintFn()
-	assert(areaTexMade[1].r == 1 and areaTexMade[1].g == 0.4 and areaTexMade[1].b == 0.1, "Paint updates core outline color")
+	assert(m.dot.vertexColor[1] == 1 and m.dot.vertexColor[2] == 0.4 and m.dot.vertexColor[3] == 0.1,
+		"Paint updates marker dot color")
 
-	-- Turning revealAreas off hides core outlines and markers
+	-- Turning revealAreas off hides markers
 	wm.db.revealAreas = false
 	drawFn()
-	local afterOff = 0
-	for _, tex in ipairs(areaTexMade) do if tex.shown then afterOff = afterOff + 1 end end
-	assert(afterOff == 0 and not m:IsShown(), "revealAreas off hides core outlines and markers")
+	assert(not m:IsShown(), "revealAreas off hides center markers")
 
 	-- Restore
 	pinObj.CreateTexture = origCreateTex

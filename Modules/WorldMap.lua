@@ -41,14 +41,10 @@ local WorldMap = ns:NewModule("WorldMap", {
 
 local PIN_TEMPLATE = "MapExplorationPinTemplate"
 local DRAW_LAYER, SUB_LEVEL = "ARTWORK", -1 -- Blizzard draws explored parts at sub level 0
-local CORE_SUB_LEVEL = 2 -- core area outlines sit above explored/unexplored tiles, below map pins
-local CORE_BORDER = 2
-local CORE_FILL_ALPHA, CORE_BORDER_ALPHA = 0.14, 0.65
 local CORE_DOT_TEXTURE = [[Interface\CharacterFrame\TempPortraitAlphaMask]]
 
 local pin
 local textures, used = {}, 0
-local areaTextures, usedAreaTextures = {}, 0
 local areaLayer, areaMarkers, usedAreaMarkers = nil, {}, 0
 local parsed = {}
 local parsedAreas = {}
@@ -154,10 +150,6 @@ local function Release()
 		textures[i]:Hide()
 	end
 	used = 0
-	for i = 1, usedAreaTextures do
-		areaTextures[i]:Hide()
-	end
-	usedAreaTextures = 0
 	for i = 1, usedAreaMarkers do
 		areaMarkers[i]:Hide()
 	end
@@ -170,16 +162,6 @@ local function Acquire()
 	if not texture then
 		texture = pin:CreateTexture(nil, DRAW_LAYER, nil, SUB_LEVEL)
 		textures[used] = texture
-	end
-	return texture
-end
-
-local function AcquireAreaTexture()
-	usedAreaTextures = usedAreaTextures + 1
-	local texture = areaTextures[usedAreaTextures]
-	if not texture then
-		texture = pin:CreateTexture(nil, DRAW_LAYER, nil, CORE_SUB_LEVEL)
-		areaTextures[usedAreaTextures] = texture
 	end
 	return texture
 end
@@ -289,33 +271,9 @@ local function AcquireAreaMarker()
 	return marker
 end
 
-local function PlaceSolid(left, top, width, height, r, g, b, alpha)
-	local texture = AcquireAreaTexture()
-	texture:SetSize(width, height)
-	texture:ClearAllPoints()
-	texture:SetPoint("TOPLEFT", left, -top)
-	if texture.SetColorTexture then
-		texture:SetColorTexture(1, 1, 1, 1)
-	else
-		texture:SetTexture([[Interface\Buttons\WHITE8X8]])
-	end
-	texture:SetVertexColor(r, g, b)
-	texture:SetAlpha(alpha)
-	texture:Show()
-end
-
 local function DrawCoreArea(mapID, left, top, right, bottom, areaID, layerWidth, layerHeight, r, g, b)
-	local width, height = right - left, bottom - top
-	if width <= 0 or height <= 0 then
+	if right <= left or bottom <= top then
 		return
-	end
-	local border = math.min(CORE_BORDER, width / 2, height / 2)
-	PlaceSolid(left, top, width, height, r, g, b, CORE_FILL_ALPHA)
-	PlaceSolid(left, top, width, border, r, g, b, CORE_BORDER_ALPHA)
-	PlaceSolid(left, bottom - border, width, border, r, g, b, CORE_BORDER_ALPHA)
-	if height > border * 2 then
-		PlaceSolid(left, top + border, border, height - border * 2, r, g, b, CORE_BORDER_ALPHA)
-		PlaceSolid(right - border, top + border, border, height - border * 2, r, g, b, CORE_BORDER_ALPHA)
 	end
 	if type(layerWidth) == "number" and layerWidth > 0 and type(layerHeight) == "number" and layerHeight > 0 then
 		local marker = AcquireAreaMarker()
@@ -391,9 +349,6 @@ local function Paint()
 		textures[i]:SetAlpha(db.revealAlpha / 100)
 	end
 	local cr, cg, cb = WorldMap.TintColor({ revealTint = true, revealColor = db.revealColor })
-	for i = 1, usedAreaTextures do
-		areaTextures[i]:SetVertexColor(cr, cg, cb)
-	end
 	for i = 1, usedAreaMarkers do
 		areaMarkers[i].dot:SetVertexColor(cr, cg, cb)
 	end

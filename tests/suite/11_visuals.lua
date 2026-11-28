@@ -3,7 +3,7 @@
 	local buffs = ns:GetModule("Buffs")
 	local update = uv(buffs.OnLogin, "Update")
 	local evaluate = uv(uv(update, "EvaluateOwn"), "Evaluate")
-	setuv(uv(evaluate, "PickSpell"), "classDB", {})
+	ns.BuffsPrivate.classDB = {}
 	local reminder = { key = "intellect", auras = { 1459 }, cast = { 1459 } }
 	IsPlayerSpell = function() return true end
 	C_SpellBook = C_SpellBook or {}
@@ -62,7 +62,7 @@
 	UnitCanAssist, UnitIsConnected = function() return true end, function() return true end
 	UnitIsDeadOrGhost, UnitName = function() return false end, function(unit) return unit == "target" and "Brann" or "Ich" end
 	setuv(evaluate, "FindAura", function(_, unit) if unit == "target" then return nil end return 0 end)
-	assert(uv(update, "bar"), "bar built at login")
+	assert(ns.BuffsPrivate.bar, "bar built at login")
 	assert(rawget(_G, "ForeverPlusBuffButton1") and _G["BINDING_NAME_CLICK ForeverPlusBuffButton1:LeftButton"] == ns.L.BUFFS_BINDING,
 		"first button exists for the key binding")
 	-- In a rest area the same rule as for oneself: only with the option
@@ -84,7 +84,7 @@
 	assert(first and first.shown and first.targetName == "Brann", "button buffs the target, named below")
 
 	local savedPower, savedCosts, savedPowerType = rawget(_G, "UnitPower"), C_Spell.GetSpellPowerCost, rawget(Enum, "PowerType")
-	local events = uv(update, "events")
+	local events = ns.BuffsPrivate.events
 	local onEvent = events:GetScript("OnEvent")
 	local eventRegistered = false
 	events.RegisterUnitEvent = function(_, event, unit)
@@ -200,8 +200,8 @@ end)()
 	local reminder = { key = "blessing", blessings = true, cast = { 19740, 19742, 20217 } }
 	local choices = {}
 	local pickSpell = uv(evaluate, "PickSpell")
-	local savedClassDB = uv(pickSpell, "classDB")
-	setuv(pickSpell, "classDB", choices)
+	local savedClassDB = ns.BuffsPrivate.classDB
+	ns.BuffsPrivate.classDB = choices
 
 	local savedLevel, savedRole, savedClass, savedTree = UnitLevel, rawget(_G, "UnitGroupRolesAssigned"), UnitClass, ns.TalentTreeOf
 	local savedKnown, savedAura = C_SpellBook.IsSpellKnown, C_UnitAuras.GetAuraDataBySpellName
@@ -290,7 +290,7 @@ end)()
 	UnitLevel, UnitGroupRolesAssigned, UnitClass, ns.TalentTreeOf = savedLevel, savedRole, savedClass, savedTree
 	C_SpellBook.IsSpellKnown, C_UnitAuras.GetAuraDataBySpellName = savedKnown, savedAura
 	C_SpellBook.FindSpellBookSlotForSpell, buffs.lastBlessingTrace = savedFindSlot, savedTrace
-	setuv(pickSpell, "classDB", savedClassDB)
+	ns.BuffsPrivate.classDB = savedClassDB
 	print("blessing eligibility and tank priority OK")
 end)()
 ;(function()

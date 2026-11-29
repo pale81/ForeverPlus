@@ -12,13 +12,16 @@ Addon für WoW Forever (Client 1.60.x, Mainline-12-API, Spieltyp `camelot`). Lua
 - Grosse Dateien aufteilen: `python3 tools/split_module.py split <Datei>`, danach `verify <Checkout vor dem Aufteilen> --private <Name>` (gleiche Ausgabe, keine neuen Upvalue-Fehlgriffe), dann `sh tools/check.sh`.
 - Spielmechanische Annahmen (Klasse, Volk, Zauber, Stufe, Forever-Abweichungen) vor dem Bau in `docs/wissen/` nachschlagen; fehlt etwas, belegen und dort ergänzen (Regeln in `docs/wissen/README.md`).
 - Taint-sicher: nur lesen, eigene Regionen hinzufügen, `hooksecurefunc`; Blizzards geschützte Funktionen nie anfassen.
+- Prüfe neue API-Aufrufe gegen den Forever-UI-Quelltext (lokal `~/ForeverPlus-dev/wow-ui-source`, Branch `forever`). Prüfe Secret Values vor Bedingungen, Vergleichen und der Verwendung als Tabellenschlüssel. Für geschützte Arbeit außerhalb des Kampfes gibt es `ns.RunOutOfCombat`. Bei Eingriffen in Blizzard-Oberflächen siehe `docs/fallen/taint-blizzard-zustand.md`.
+- Die Ladefolge steht in `ForeverPlus.toc`. Module registrieren sich mit `ns:NewModule`. Nach dem Laden der SavedVariables läuft `OnInitialize`, beim Einloggen `OnLogin`. Gemeinsame UI-Bausteine liegen in `Core/Widgets.lua`, verschiebbare Elemente in `Core/Mover.lua`.
 - Jede Funktion bekommt eine Option (Standard sinnvoll wählen). Verschiebbare Elemente starten gesperrt.
+- Neue Menüs und Bedienelemente folgen dem originalen WoW-Forever-Stil und nutzen nach Möglichkeit native Blizzard-Elemente. Bei Animationen und Ton Auslöser, Dauer, Überlagerungen und Abschaltbarkeit prüfen. Bei neuen Medien Herkunft und Nutzungsrechte klären.
 - Einstellungen einer Funktion immer wenn möglich direkt bei der Funktion selbst zugänglich bzw. einstellbar machen (z. B. Kartenfunktionen wie erkundbare Zonen direkt an der Weltkarte, Minimap-Funktionen direkt an der Minimap usw.), statt sie nur im allgemeinen Einstellungsmenü unterzubringen.
 - Eigene Menüabschnitte (z. B. Filter- und Verfolgungsmenüs unter „Zusätze“) immer sauber über `ns.AddSortedMenuEntries` ordnen: Einträge nach Art gruppiert und mit Trennlinien getrennt (einfache Häkchen ohne Pfeil, Häkchen mit Untermenü, Untermenüs, direkte Aktionen), innerhalb jeder Gruppe alphabetisch nach angezeigtem Text (inkl. Umlautsortierung); strukturierte Untermenüs (Titel, Farbauswahl, Radiogruppen wie Größenstufen) behalten ihre feste Reihenfolge.
 - Neue Optionen bekommen die NEU-Marke automatisch. Bestehende Optionsschlüssel beibehalten, damit gespeicherte Einstellungen und bereits ausgeblendete Marken erhalten bleiben.
 - Texte in `Locales/deDE.lua` und `Locales/enUS.lua`, immer beide. Keine Addon-Namen in Menüs außer aus Urheberrechtsgründen.
 - Neue Blizzard-Globale in `.luacheckrc` (`read_globals`).
-- Messbar halten: Hooks und Skripte mit `ns.Measured` / `ns.SetUpdate` (siehe `/fp messen`).
+- Messbar halten: Hooks und Skripte mit `ns.Measured` / `ns.SetUpdate` (siehe `/fp messen`). Prüfe bei häufigen Events unnötige Aufrufe und das Aufräumen von Events und Timern. Für große Durchläufe gibt es `ns.RunSliced`.
 - Keine Rückschritte: bestehende Funktionen bleiben, es kommen nur Verbesserungen und neue Punkte dazu.
 - README.md (und DATA-SOURCES.md bei Daten) bei jeder Änderung nachziehen.
 
@@ -32,6 +35,8 @@ Addon für WoW Forever (Client 1.60.x, Mainline-12-API, Spieltyp `camelot`). Lua
 Einrichtung einmalig: `sh tools/setup-local.sh`.
 Harness: unbekannte Globale sind nachsichtige Platzhalter, die nicht in `_G` landen (ganze Tabellen zuweisen);
 `C_Timer.After` läuft sofort; Tests stehen in `tests/suite/` (Aufbau und gemeinsame Variablen: `tests/README.md`); neue Tests in `;(function() … end)()` kapseln (200-Locals-Grenze), eine Datei nie mit `;` beginnen.
+
+Prüfe je nach Änderung auch Reload, vorhandene SavedVariables, Optionswechsel, Kampfgrenzen und fehlende Daten. Nutze bei sprachabhängigem Verhalten zusätzlich `LOC=deDE sh tools/check.sh`.
 
 ## Git
 - Commits als EphemeraCore, ohne Co-Autor- oder Sitzungszeilen. Keine KI-Erwähnung in Commits, Pull Requests, Code oder Doku.

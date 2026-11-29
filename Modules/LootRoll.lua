@@ -1,8 +1,9 @@
 -- Compact group loot roll frames: replaces Blizzard's default group roll toasts
 -- with slim, stacked quality-coloured bars showing a live countdown bar, spark,
 -- item tooltip/comparison, upgrade arrow, Need/Greed/Transmog/Disenchant/Pass
--- buttons with voter counts and class-coloured player lists, BoP/BoE tag, and
--- Shift-click confirmation bypass. Positioned in Edit Mode.
+-- buttons with voter counts and class-coloured player lists, BoP/BoE tag,
+-- Shift-click confirmation bypass and optional automatic Greed on worse BoP gear.
+-- Positioned in Edit Mode.
 local _, ns = ...
 local P = {} -- shared with the LootRoll*.lua files after this one in ForeverPlus.toc
 ns.LootRollPrivate = P
@@ -18,6 +19,7 @@ local LootRoll = ns:NewModule("LootRoll", {
 		scale = 1,
 		growUp = false,
 		showUpgrade = true,
+		autoGreedWorseBoP = true,
 	},
 })
 
@@ -438,6 +440,47 @@ local function OnRollButtonClick(button)
 end
 
 ---------------------------------------------------------------------------
+-- Automatic Greed on BoP gear that is worse than what is worn
+---------------------------------------------------------------------------
+local GREED = 2
+local AUTO_GREED_TRIES = 3
+local autoGreeded = {}
+
+-- "greed" for a BoP item with a Greed option and a rating below the worn item it would replace, "wait" while the
+-- rating loads (nil), otherwise nil. `rating` is ns.ItemLinkRating: a number, false (never compared) or nil.
+local function AutoGreedDecision(bop, canGreed, rating)
+	if not (bop and canGreed) then
+		return nil
+	end
+	if rating == nil then
+		return "wait"
+	end
+	if type(rating) == "number" and rating < -0.01 then
+		return "greed"
+	end
+end
+
+local function TryAutoGreed(rollID, tries)
+	if not LootRoll.db.autoGreedWorseBoP or not activeByRollID[rollID] or cancelledRolls[rollID]
+		or autoGreeded[rollID] or not (ConfirmLootRoll and ns.ItemLinkRating) then
+		return
+	end
+	local _, _, _, _, bop, _, canGreed = GetLootRollItemInfo(rollID)
+	local link = GetLootRollItemLink(rollID)
+	local decision = AutoGreedDecision(bop, canGreed, ns.ItemLinkRating(link))
+	if decision == "greed" then
+		autoGreeded[rollID] = true
+		-- BoP: confirm directly, as Shift-click does, so no bind dialog appears.
+		ConfirmLootRoll(rollID, GREED)
+		ns.Print(L.LOOTROLL_AUTO_GREED_DONE, link)
+	elseif decision == "wait" and (tries or 0) < AUTO_GREED_TRIES then
+		ns.After("LootRoll: auto greed", 1, function()
+			TryAutoGreed(rollID, (tries or 0) + 1)
+		end)
+	end
+end
+
+---------------------------------------------------------------------------
 -- Bar creation
 ---------------------------------------------------------------------------
 local function CreateRollButton(parent, bar, rollKey, rollType, tooltipText, atlasPrefix, filePrefix, yOffset)
@@ -593,6 +636,8 @@ end
 
 -- For the LootRoll*.lua files loaded after this one.
 P.AcquireBar = AcquireBar
+P.AutoGreedDecision = AutoGreedDecision
+P.autoGreeded = autoGreeded
 P.ApplyChatVoters = ApplyChatVoters
 P.BAR_GAP = BAR_GAP
 P.ClearRollCounts = ClearRollCounts
@@ -607,6 +652,7 @@ P.RefreshBarUpgrade = RefreshBarUpgrade
 P.RemoveBar = RemoveBar
 P.RollKeyForState = RollKeyForState
 P.SetButtonEnabled = SetButtonEnabled
+P.TryAutoGreed = TryAutoGreed
 P.UpdateButtonCount = UpdateButtonCount
 P.activeBars = activeBars
 P.activeByRollID = activeByRollID

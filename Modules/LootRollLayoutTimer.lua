@@ -290,6 +290,7 @@ local function OpenRoll(rollID, rollTime)
 	SyncBarFromHistory(bar)
 	P.LayoutBars()
 	P.RefreshTimerLoop()
+	P.TryAutoGreed(rollID)
 end
 
 local function HideBlizzardGroupLootFrames()
@@ -662,6 +663,7 @@ end
 LootRoll._activeBars = activeBars
 LootRoll._barPool = barPool
 LootRoll._ParseChatRoll = ParseChatRoll
+LootRoll._AutoGreedDecision = P.AutoGreedDecision
 LootRoll._ShowEditOptions = P.ShowEditOptions
 LootRoll._GetAnchor = function()
 	return P.anchor
@@ -678,6 +680,7 @@ LootRoll._ResetStateForTests = function()
 		P.editPanel:Hide()
 	end
 	wipe(cancelledRolls)
+	wipe(P.autoGreeded)
 	P.chatRollPatterns = nil
 	P.previewActive = false
 	P.editPreview = false
@@ -690,6 +693,7 @@ LootRoll.options = {
 	HEIGHT_OPTION,
 	{ key = "growUp", type = "toggle", name = L.LOOTROLL_GROW_UP, desc = L.LOOTROLL_GROW_UP_DESC, parent = "enabled", new = true },
 	{ key = "showUpgrade", type = "toggle", name = L.LOOTROLL_UPGRADE, desc = L.LOOTROLL_UPGRADE_DESC, parent = "enabled", new = true },
+	{ key = "autoGreedWorseBoP", type = "toggle", name = L.LOOTROLL_AUTO_GREED, desc = L.LOOTROLL_AUTO_GREED_DESC, parent = "enabled", new = true },
 	{ key = "test", type = "button", name = L.LOOTROLL_TEST, text = L.LOOTROLL_TEST_BTN, desc = L.LOOTROLL_TEST_DESC, func = function()
 		LootRoll.TogglePreview()
 	end },

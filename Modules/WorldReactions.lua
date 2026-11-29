@@ -1,7 +1,8 @@
 -- WorldReactions: subtle physical world and screen-edge reactions:
 -- 1. Emerging from water: brief droplets running down the screen edges + wet splash/drip audio.
--- 2. Standing near a campfire: gentle rising embers and a warm amber shimmer along the bottom edge.
--- 3. Worn armor: subtle metallic clinking when armor durability drops below 30%.
+-- 2. Drying off after swimming: subtle character-area drips, wet player portrait, drip audio & faster campfire drying.
+-- 3. Standing near a campfire: gentle rising embers and a warm amber shimmer along the bottom edge.
+-- 4. Worn armor: subtle metallic clinking when armor durability drops below 30%.
 local _, ns = ...
 local P = {} -- shared with the WorldReactions*.lua files after this one in ForeverPlus.toc
 ns.WorldReactionsPrivate = P
@@ -13,6 +14,8 @@ local WorldReactions = ns:NewModule("WorldReactions", {
 	defaults = {
 		enabled = true,
 		waterDrops = true,
+		wetCharacter = true,
+		wetPortrait = true,
 		campfireGlow = true,
 		armorRattle = true,
 		intensity = 75,
@@ -92,6 +95,14 @@ local WATER_DURATION = 3.10
 local WATER_SHEET_DURATION = 0.60
 local WATER_DRIP_DELAY = 0.28
 
+local WET_DURATION = 18.0
+local WET_PREVIEW_DURATION = 9.0
+local WET_CAMPFIRE_MULT = 3.5
+local WET_MOVE_MULT = 1.25
+local WET_JUMP_SHED = 0.06
+local WET_JUMP_MIN_AIRTIME = 0.15
+local WET_JUMP_COOLDOWN = 1.8
+
 local LOGIN_GRACE = 2.0
 local POLL_INTERVAL = 0.15
 local CAMPFIRE_POLL_INTERVAL = 0.50
@@ -141,6 +152,7 @@ local BEAD_ZONES = {
 }
 
 local waterState = {}
+local wetState = {}
 local armorState = {}
 local soundLast = {}
 local trackedFires = {}
@@ -149,6 +161,12 @@ local mapWorldSizeCache = {}
 P.dropsActive = false
 P.dropsElapsed = 0
 P.dropsCombat = false
+P.wetActive = false
+P.wetPreview = false
+P.wetNearFire = false
+P.wetMoving = false
+P.wetNextDripAt = 0
+P.wetLastDripAt = 0
 P.campfireDesired = false
 P.campfireAlpha = 0
 P.campfireClock = 0
@@ -511,6 +529,15 @@ P.WATER_DRIP_SOUNDS = WATER_DRIP_SOUNDS
 P.WATER_DURATION = WATER_DURATION
 P.WATER_SHEET_DURATION = WATER_SHEET_DURATION
 P.WATER_SPLASH_SOUNDS = WATER_SPLASH_SOUNDS
+P.SUBMERGED_MIN = SUBMERGED_MIN
+P.SWIM_MIN = SWIM_MIN
+P.WET_DURATION = WET_DURATION
+P.WET_PREVIEW_DURATION = WET_PREVIEW_DURATION
+P.WET_CAMPFIRE_MULT = WET_CAMPFIRE_MULT
+P.WET_MOVE_MULT = WET_MOVE_MULT
+P.WET_JUMP_SHED = WET_JUMP_SHED
+P.WET_JUMP_MIN_AIRTIME = WET_JUMP_MIN_AIRTIME
+P.WET_JUMP_COOLDOWN = WET_JUMP_COOLDOWN
 P.WaterBlocked = WaterBlocked
 P.armorState = armorState
 P.mPI = mPI
@@ -522,3 +549,4 @@ P.mrandom = mrandom
 P.msin = msin
 P.trackedFires = trackedFires
 P.waterState = waterState
+P.wetState = wetState

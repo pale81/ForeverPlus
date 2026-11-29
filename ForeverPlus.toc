@@ -127,6 +127,7 @@ Modules\Chronicle.lua
 Modules\Landing.lua
 Modules\WorldReactions.lua
 Modules\WorldReactionsOverlayCreation.lua
+Modules\WorldReactionsWetCharacter.lua
 Modules\SoloParty.lua
 Modules\StatRank.lua
 Modules\Errors.lua

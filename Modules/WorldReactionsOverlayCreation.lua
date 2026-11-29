@@ -166,6 +166,9 @@ local function StopOverlay()
 	P.campfireAlpha = 0
 	P.campfirePreviewUntil = 0
 	P.animElapsed = 0
+	if P.StopWetness then
+		P.StopWetness()
+	end
 	if P.overlay then
 		P.overlay:SetScript("OnUpdate", nil)
 		HideCampfireTextures()
@@ -443,6 +446,11 @@ local function AnimateOverlay(delta)
 		HideCampfireTextures()
 	end
 
+	-- 3. Post-swim character wetness (character-area drips, campfire drying steam & wet portrait)
+	if P.AnimateWetness and P.AnimateWetness(delta, w, h, uiScale, intensity) then
+		stillRunning = true
+	end
+
 	if not stillRunning then
 		P.animElapsed = 0
 		P.overlay:SetScript("OnUpdate", nil)
@@ -481,6 +489,10 @@ local function EnsureAnimationRunning()
 		ns.SetUpdate(frame, "WorldReactions: animate overlay", OnAnimateUpdate)
 	end
 end
+
+P.EnsureOverlay = EnsureOverlay
+P.EnsureAnimationRunning = EnsureAnimationRunning
+P.StickSlipProgress = StickSlipProgress
 
 ---------------------------------------------------------------------------
 -- Trigger actions (live + menu preview)
@@ -652,12 +664,21 @@ local function OnWatch()
 		end
 	end
 
-	if db.waterDrops then
+	local wantWater = db.waterDrops
+	local wantWet = db.wetCharacter or db.wetPortrait
+	if wantWater or wantWet or P.wetActive then
 		local submerged = IsSubmerged and IsSubmerged() or false
 		local swimming = IsSwimming and IsSwimming() or false
-		if submerged or swimming or waterState.submergedSince or waterState.swimmingSince then
-			if WorldReactions.StepWater(waterState, submerged, swimming, now, WaterBlocked()) then
+		local blocked = WaterBlocked()
+		if wantWater and (submerged or swimming or waterState.submergedSince or waterState.swimmingSince) then
+			if WorldReactions.StepWater(waterState, submerged, swimming, now, blocked) then
 				WorldReactions.TriggerWater(false)
+			end
+		end
+		if P.OnWatchWetness then
+			local ws = P.wetState
+			if wantWet or P.wetActive or ws.submergedSince or ws.swimmingSince or (ws.wetness or 0) > 0 then
+				P.OnWatchWetness(now, submerged, swimming, blocked)
 			end
 		end
 	end
@@ -678,6 +699,14 @@ local function ResetGrace()
 	waterState.graceUntil = now + LOGIN_GRACE
 	waterState.submergedSince = nil
 	waterState.swimmingSince = nil
+	P.wetState.graceUntil = now + LOGIN_GRACE
+	P.wetState.submergedSince = nil
+	P.wetState.swimmingSince = nil
+	P.wetState.fallingSince = nil
+	P.wetState.lastWatch = now
+	if P.StopWetness then
+		P.StopWetness()
+	end
 	armorState.graceUntil = now + LOGIN_GRACE
 	armorState.initialized = nil
 	armorState.fallingSince = nil
@@ -729,6 +758,10 @@ end
 function WorldReactions.GetState()
 	return {
 		dropsActive = P.dropsActive,
+		wetActive = P.wetActive,
+		wetness = P.wetState.wetness or 0,
+		wetNearFire = P.wetNearFire,
+		wetPortraitShown = P.wetPortraitFrame and P.wetPortraitFrame:IsShown() or false,
 		campfireDesired = P.campfireDesired,
 		campfireAlpha = P.campfireAlpha,
 		hasCozyFireAura = P.hasCozyFireAura,
@@ -743,15 +776,17 @@ function WorldReactions:Apply()
 	local db = self.db
 	local on = db.enabled and true or false
 	local needCampfire = on and db.campfireGlow
+	local needWet = on and (db.wetCharacter or db.wetPortrait)
+	local needFireTrack = needCampfire or needWet
 	local needArmor = on and db.armorRattle
-	local needWatch = on and (db.waterDrops or db.campfireGlow or db.armorRattle)
+	local needWatch = on and (db.waterDrops or needWet or needCampfire or needArmor)
 	RefreshIntensityCache()
 
 	self:ToggleEvent("PLAYER_ENTERING_WORLD", on, OnEnteringWorld)
 	self:ToggleEvent("PLAYER_REGEN_DISABLED", on, OnCombatStart)
 	self:ToggleEvent("PLAYER_REGEN_ENABLED", on, OnCombatEnd)
-	self:ToggleEvent("UNIT_AURA", needCampfire, OnUnitAura)
-	self:ToggleEvent("UNIT_SPELLCAST_SUCCEEDED", needCampfire, OnSpellcastSucceeded)
+	self:ToggleEvent("UNIT_AURA", needFireTrack, OnUnitAura)
+	self:ToggleEvent("UNIT_SPELLCAST_SUCCEEDED", needFireTrack, OnSpellcastSucceeded)
 	self:ToggleEvent("UPDATE_INVENTORY_DURABILITY", needArmor, OnDurabilityChanged)
 	self:ToggleEvent("PLAYER_EQUIPMENT_CHANGED", needArmor, OnDurabilityChanged)
 
@@ -772,8 +807,10 @@ function WorldReactions:Apply()
 	end
 
 	P.inCombat = UnitAffectingCombat and UnitAffectingCombat("player") or false
-	if needCampfire then
+	if needFireTrack then
 		RefreshCozyFireAura()
+	end
+	if needCampfire then
 		RefreshCampfireState(ns.Number(GetTime(), 0))
 	else
 		P.campfirePreviewUntil = 0
@@ -793,6 +830,9 @@ function WorldReactions:Apply()
 		waterState.swimmingSince = nil
 		HideWaterTextures()
 	end
+	if P.SyncWetOptions then
+		P.SyncWetOptions()
+	end
 end
 
 function WorldReactions:OnLogin()
@@ -811,6 +851,14 @@ WorldReactions.options = {
 	{ type = "button", name = L.WORLD_REACTIONS_WATER_TEST, text = L.WORLD_REACTIONS_TEST_BUTTON,
 		desc = L.WORLD_REACTIONS_WATER_TEST_DESC, func = function()
 			WorldReactions.TriggerWater(true)
+		end },
+	{ key = "wetCharacter", type = "toggle", name = L.WORLD_REACTIONS_WET_CHAR, desc = L.WORLD_REACTIONS_WET_CHAR_DESC,
+		parent = "enabled", new = true },
+	{ key = "wetPortrait", type = "toggle", name = L.WORLD_REACTIONS_WET_PORTRAIT, desc = L.WORLD_REACTIONS_WET_PORTRAIT_DESC,
+		parent = "enabled", new = true },
+	{ type = "button", name = L.WORLD_REACTIONS_WET_TEST, text = L.WORLD_REACTIONS_TEST_BUTTON,
+		desc = L.WORLD_REACTIONS_WET_TEST_DESC, func = function()
+			WorldReactions.TriggerWetCharacter(true)
 		end },
 	{ key = "campfireGlow", type = "toggle", name = L.WORLD_REACTIONS_CAMPFIRE, desc = L.WORLD_REACTIONS_CAMPFIRE_DESC,
 		parent = "enabled", new = true },

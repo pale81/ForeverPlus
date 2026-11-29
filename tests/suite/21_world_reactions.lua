@@ -2,7 +2,8 @@
 	-- WorldReactions: surfacing water droplets, campfire warmth/embers, worn armor clinking.
 	local wr = ns:GetModule("WorldReactions")
 	assert(wr, "WorldReactions module loaded")
-	assert(wr.db.enabled == true and wr.db.waterDrops == true and wr.db.campfireGlow == true
+	assert(wr.db.enabled == true and wr.db.waterDrops == true and wr.db.wetCharacter == true
+		and wr.db.wetPortrait == true and wr.db.campfireGlow == true
 		and wr.db.weaponSheathSound == nil and wr.db.armorRattle == true and wr.db.intensity == 75,
 		"WorldReactions sensible defaults without weapon sheath sound")
 	assert(wr.StepSheath == nil and wr.WeaponSoundKind == nil and wr.PlayWeaponSound == nil,
@@ -25,7 +26,7 @@
 			buttonCount = buttonCount + 1
 		end
 	end
-	assert(buttonCount == 3, "WorldReactions provides preview/test buttons for all three reactions")
+	assert(buttonCount == 4, "WorldReactions provides preview/test buttons for all four reaction groups")
 
 	-- 1. Water emergence state machine
 	local ws = { graceUntil = 5 }

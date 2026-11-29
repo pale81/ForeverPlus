@@ -358,6 +358,8 @@ end
 -- only if padding cannot be read or changed).
 local compareArrows = {}
 local comparePadding = {}
+-- Blizzard can clear the side-by-side comparison while the bag item stays open.
+local bagDowngradeTooltip
 local ARROW_SIZE, ARROW_INSET, ARROW_GAP, TITLE_LEFT_INSET = 22, 6, 6, 10
 
 local function ReadPadding(tooltip)
@@ -406,16 +408,21 @@ end
 
 local function HideCompareArrows(keep1, keep2)
 	for tooltip, arrow in pairs(compareArrows) do
-		if tooltip ~= keep1 and tooltip ~= keep2 then
+		if tooltip ~= keep1 and tooltip ~= keep2 and tooltip ~= bagDowngradeTooltip then
 			arrow:Hide()
 			ResetComparePadding(tooltip)
 		end
 	end
 	for tooltip in pairs(comparePadding) do
-		if tooltip ~= keep1 and tooltip ~= keep2 then
+		if tooltip ~= keep1 and tooltip ~= keep2 and tooltip ~= bagDowngradeTooltip then
 			ResetComparePadding(tooltip)
 		end
 	end
+end
+
+local function ClearCompareArrows()
+	bagDowngradeTooltip = nil
+	HideCompareArrows()
 end
 
 local function LayoutCompareArrow(tooltip)
@@ -469,7 +476,32 @@ local function ShowCompareArrow(tooltip, state)
 		compareArrows[tooltip] = arrow
 	end
 	LayoutCompareArrow(tooltip)
-	ns.SetItemComparisonArrow(arrow, state)
+	ns.SetItemComparisonArrow(arrow, tooltip == bagDowngradeTooltip and "worse" or state)
+end
+
+local function ShowBagTooltipDowngrade(tooltip, data)
+	if tooltip ~= GameTooltip or type(tooltip.GetPrimaryTooltipInfo) ~= "function" or IsSecretData(data) then
+		return
+	end
+	local info = tooltip:GetPrimaryTooltipInfo()
+	if type(info) ~= "table" or IsSecretData(info) or Secret(info.getterName) or info.getterName ~= "GetBagItem"
+		or IsSecretData(info.tooltipData) or info.tooltipData ~= data then
+		return
+	end
+	local args = info.getterArgs
+	if type(args) ~= "table" or IsSecretData(args) then
+		return
+	end
+	local bag, slot = args[1], args[2]
+	if Secret(bag) or Secret(slot) or type(bag) ~= "number" or type(slot) ~= "number" then
+		return
+	end
+	local items = ns:GetModule("Items")
+	local owner = tooltip:GetOwner()
+	if not Secret(owner) and items:IsBagItemDowngrade(owner, bag, slot) then
+		bagDowngradeTooltip = tooltip
+		ShowCompareArrow(tooltip, "worse")
+	end
 end
 
 local function ItemLinkOf(tooltip)
@@ -577,7 +609,7 @@ local function UpdateCompareArrows(manager)
 		ShowCompareArrow(tooltip, value)
 	elseif winner == "worn" then
 		local wornTip = wornTips[value]
-		local showWorse = ns.ItemLinkUpgradeState(link) == "worse"
+		local showWorse = tooltip ~= bagDowngradeTooltip and ns.ItemLinkUpgradeState(link) == "worse"
 		HideCompareArrows(wornTip, showWorse and tooltip or nil)
 		ShowCompareArrow(wornTip, true)
 		if showWorse then
@@ -660,6 +692,8 @@ local function OnItemTooltip(tooltip, data)
 	local compare = type(link) == "string" and not Secret(link) and C_Item.IsEquippableItem(link)
 	if compare then
 		AddChatItemUpgrade(tooltip, link)
+	else
+		ShowBagTooltipDowngrade(tooltip, data)
 	end
 	AddItemSections(tooltip, data)
 	-- The game has already compared if its own setting or modifier is active.
@@ -670,6 +704,7 @@ end
 
 -- For the Tooltip*.lua files loaded after this one.
 P.AddChatQuestLevel = AddChatQuestLevel
+P.ClearCompareArrows = ClearCompareArrows
 P.HideChatItemArrow = HideChatItemArrow
 P.HideChatItemTooltip = HideChatItemTooltip
 P.HideCompareArrows = HideCompareArrows

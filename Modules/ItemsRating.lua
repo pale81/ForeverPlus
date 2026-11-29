@@ -444,6 +444,10 @@ local function IsTwoHand(link)
 	return link and select(4, C_Item.GetItemInfoInstant(link)) == "INVTYPE_2HWEAPON"
 end
 
+local function HasEquippedTwoHand()
+	return IsTwoHand(EquippedLink(INVSLOT_MAINHAND))
+end
+
 local MAIN_HAND_TYPES = { INVTYPE_WEAPON = true, INVTYPE_WEAPONMAINHAND = true }
 local OFF_HAND_TYPES = { INVTYPE_SHIELD = true, INVTYPE_HOLDABLE = true }
 
@@ -514,7 +518,7 @@ local function CompareScores(link)
 		equippedHumanoidScore = equippedScore + mainBonus + offBonus
 		score, bonus = Score(link, ranged)
 		humanoidScore = score + bonus
-	elseif (FitsHand(equipLoc, true) or FitsHand(equipLoc, false)) and IsTwoHand(EquippedLink(INVSLOT_MAINHAND)) then
+	elseif (FitsHand(equipLoc, true) or FitsHand(equipLoc, false)) and HasEquippedTwoHand() then
 		-- Against a worn two-hand weapon: together with the best partner for the other hand from the bags.
 		-- Without a partner only an item better on its own counts (half a pair is not "worse").
 		partnerDependent = true
@@ -536,7 +540,7 @@ local function CompareScores(link)
 			return false
 		end
 		equippedScore, equippedHumanoidScore, humanoidScore = worn, worn + wornBonus, score + bonus
-	elseif slots[1] == INVSLOT_OFFHAND and IsTwoHand(EquippedLink(INVSLOT_MAINHAND)) then
+	elseif slots[1] == INVSLOT_OFFHAND and HasEquippedTwoHand() then
 		-- No off hand next to a two-hand weapon (one this class cannot pair).
 		return false
 	else
@@ -792,5 +796,6 @@ P.CanUse = CanUse
 P.ClearWeighCaches = ClearWeighCaches
 P.CompareScores = CompareScores
 P.EquippedScore = EquippedScore
+P.HasEquippedTwoHand = HasEquippedTwoHand
 P.LinkComparisonState = LinkComparisonState
 P.LinkUpgradeState = LinkUpgradeState

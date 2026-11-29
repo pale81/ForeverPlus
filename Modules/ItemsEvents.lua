@@ -8,10 +8,27 @@ local EquipBound, FillDeleteText, HookContainerFrames = P.EquipBound, P.FillDele
 local HookRollFrames, InvalidateBagLayout, MarkBestReward = P.HookRollFrames, P.InvalidateBagLayout, P.MarkBestReward
 local MarkRewardUpgrades, OnBagLayoutChanged, OnLootItemData = P.MarkRewardUpgrades, P.OnBagLayoutChanged, P.OnLootItemData
 local OnSortStarted, PlaySelectedFullSound, QueueSort = P.OnSortStarted, P.PlaySelectedFullSound, P.QueueSort
-local QueueWeighRefresh, ScanNewItems, ScoreSpecValues = P.QueueWeighRefresh, P.ScanNewItems, P.ScoreSpecValues
+local QueueWeighRefresh, ScoreSpecValues = P.QueueWeighRefresh, P.ScoreSpecValues
 local ShowNextUpgrade, UpdateAllBags, UpdateLootRow = P.ShowNextUpgrade, P.UpdateAllBags, P.UpdateLootRow
 local UpdateLootUpgrades, UpdateSortOverlay, UsesGearScores = P.UpdateLootUpgrades, P.UpdateSortOverlay, P.UsesGearScores
 local moneyAreas, upgradeQueue = P.moneyAreas, P.upgradeQueue
+
+local RefreshBagPartners = ns.Measured("Items: bag partner refresh", function()
+	-- A change to one separate bag can affect the weapon ratings in the others.
+	if not (ContainerFrameCombinedBags and ContainerFrameCombinedBags:IsShown()) and P.HasEquippedTwoHand() then
+		UpdateAllBags()
+	end
+end)
+
+local ScanNewItems = ns.Measured("Items: upgrade popup", P.ScanNewItems)
+local function OnBagUpdateDelayed(self)
+	if self.db.upgradeArrow then
+		RefreshBagPartners()
+	end
+	if self.db.upgradePopup then
+		ScanNewItems()
+	end
+end
 
 ---------------------------------------------------------------------------
 -- Lifecycle
@@ -49,7 +66,7 @@ function Items:Refresh()
 	self:ToggleEvent("LOOT_BIND_CONFIRM", db.autoBind)
 	self:ToggleEvent("CONFIRM_LOOT_ROLL", db.autoBind)
 	self:ToggleEvent("LOOT_HISTORY_UPDATE_DROP", db.rollCounts)
-	self:ToggleEvent("BAG_UPDATE_DELAYED", db.upgradePopup, ns.Measured("Items: upgrade popup", ScanNewItems))
+	self:ToggleEvent("BAG_UPDATE_DELAYED", db.upgradePopup or db.upgradeArrow, OnBagUpdateDelayed)
 	-- Equipping is not possible in combat: hidden meanwhile, shown again after.
 	self:ToggleEvent("PLAYER_REGEN_DISABLED", db.upgradePopup, function()
 		if P.upgradeFrame and P.upgradeFrame:IsShown() then
@@ -150,6 +167,7 @@ function Items:OnOptionChanged(key)
 	UpdateAllBags()
 	if key == "upgradeArrow" then
 		UpdateLootUpgrades()
+		ns.RefreshGameTooltip()
 	end
 	if key == "moneyPickup" then
 		for _, area in pairs(moneyAreas) do

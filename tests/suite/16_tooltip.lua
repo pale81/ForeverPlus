@@ -524,8 +524,48 @@ end)()
 		"secret padding is never touched and falls back to top edge")
 	hide()
 	issecretvalue = savedSecret
+
+	local bag = makeTip(200, 180)
+	local items = ns:GetModule("Items")
+	local savedTip = GameTooltip
+	local savedBagState, savedOption, savedSections = items.IsBagItemDowngrade, items.db.upgradeArrow, ns.itemSections
+	local bagLink, bagWorse, bagOwner = link, true, {}
+	GameTooltip, items.db.upgradeArrow, ns.itemSections = bag, true, {}
+	items.IsBagItemDowngrade = function(self, owner, bagID, slot)
+		assert(owner == bagOwner and bagID == 0 and slot == 4, "use the hovered bag slot and its button")
+		return self.db.upgradeArrow and bagWorse
+	end
+	local data = { lines = {} }
+	bag.GetOwner = function() return bagOwner end
+	bag.GetItem = function() return "Taschengegenstand", bagLink end
+	bag.GetPrimaryTooltipInfo = function() return { getterName = "GetBagItem", getterArgs = { 0, 4 }, tooltipData = data } end
+	bag.shoppingTooltips = { worn }
+	local onItem = uv(module.OnInitialize, "OnItemTooltip")
+	local clear = uv(module.OnInitialize, "ClearCompareArrows")
+	onItem(bag, data)
+	assert(bag.arrow:IsShown() and bag.arrow.rotation == math.pi and bag.pad[1] == 24,
+		"a bag downgrade is red with no comparison open")
+	bag.shoppingTooltips = {}
+	update({ tooltip = bag })
+	assert(bag.arrow:IsShown(), "the bag arrow remains if Blizzard cannot show a comparison")
+	bag.shoppingTooltips = { worn }
+	ns.ItemLinkUpgradeState = function() return nil end
+	update({ tooltip = bag })
+	assert(bag.arrow:IsShown() and worn.arrow:IsShown(), "the bag arrow survives missing link ratings during comparison")
+	hide()
+	assert(bag.arrow:IsShown() and not worn.arrow:IsShown(), "clearing the comparison keeps the current bag downgrade")
+	clear()
+	assert(not bag.arrow:IsShown() and bag.pad[1] == 0, "clearing the item also removes its bag arrow and padding")
+	bagLink, bagWorse = wornLink, false
+	onItem(bag, data)
+	assert(not bag.arrow:IsShown(), "reusing the tooltip for a tie does not keep the previous arrow")
+	bagLink, bagWorse, items.db.upgradeArrow = link, true, false
+	onItem(bag, data)
+	assert(not bag.arrow:IsShown(), "the upgrade arrow option controls the bag tooltip")
+	GameTooltip = savedTip
+	items.IsBagItemDowngrade, items.db.upgradeArrow, ns.itemSections = savedBagState, savedOption, savedSections
 	ns.CompareWinner, ns.ItemLinkUpgradeState = savedWinner, savedState
-	print("compare tooltip widening OK")
+	print("compare tooltip widening and standalone bag downgrade OK")
 end)()
 ;(function()
 	-- Quest starters must be offered alongside containers, and disappear once accepted.

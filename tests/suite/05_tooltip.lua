@@ -793,7 +793,7 @@ do
 end
 do
 	local items = ns:GetModule("Items")
-	local scan = uv(items.Refresh, "ScanNewItems")
+	local scan = ns.ItemsPrivate.ScanNewItems
 	print("scan fn", scan ~= nil)
 	local showNext = uv(scan, "ShowNextUpgrade")
 	local queue = uv(showNext, "upgradeQueue")

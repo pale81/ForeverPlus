@@ -103,6 +103,32 @@
 	bag = { "mace" }
 	assert(P.BagComparisonState(0, 1, "mace") == false, "the shield is gone: no arrow any more")
 
+	local savedCombined, savedFrames = rawget(_G, "ContainerFrameCombinedBags"), ContainerFrameContainer.ContainerFrames
+	local savedBagLink, savedPopup = C_Container.GetContainerItemLink, itemsMod.db.upgradePopup
+	local otherBag = { "shield" }
+	bag = { "mace", "weakMace" }
+	debugprofilestop = function() return 0 end
+	ContainerFrameCombinedBags, ContainerFrameContainer.ContainerFrames = false, { frame }
+	itemsMod.db.upgradePopup = false
+	C_Container.GetContainerNumSlots = function(id)
+		return id == 0 and #bag or id == 1 and #otherBag or 0
+	end
+	C_Container.GetContainerItemLink = function(id, slot)
+		return id == 0 and bag[slot] or id == 1 and otherBag[slot] or nil
+	end
+	C_Container.GetContainerItemInfo = function(id, slot)
+		local link = C_Container.GetContainerItemLink(id, slot)
+		return link and { hyperlink = link, quality = 2 }
+	end
+	local onBagUpdate = upvalue(itemsMod.Refresh, "OnBagUpdateDelayed")
+	onBagUpdate(itemsMod)
+	assert(itemsMod:IsBagItemDowngrade(buttons[2], 0, 2), "the weak mace pairs with a shield in another bag")
+	otherBag[1] = nil
+	onBagUpdate(itemsMod)
+	assert(not itemsMod:IsBagItemDowngrade(buttons[2], 0, 2), "removing a partner in another bag reweighs the original slot")
+	ContainerFrameCombinedBags, ContainerFrameContainer.ContainerFrames = savedCombined, savedFrames
+	C_Container.GetContainerItemLink, itemsMod.db.upgradePopup = savedBagLink, savedPopup
+
 	C_Item.GetItemInfoInstant, C_Item.GetItemStats, C_Item.IsItemDataCachedByID = saved.info, saved.stats, saved.cached
 	GetInventoryItemLink, C_Item.DoesItemExist, ItemLocation.CreateFromEquipmentSlot = saved.link, saved.exists, saved.location
 	C_TooltipInfo.GetHyperlink, C_TooltipInfo.GetBagItem = saved.hyperlink, saved.bagItem

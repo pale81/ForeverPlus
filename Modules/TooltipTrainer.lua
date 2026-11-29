@@ -5,6 +5,7 @@ local Tooltip = ns:GetModule("Tooltip")
 local P = ns.TooltipPrivate
 local AddChatQuestLevel, ClearSpacer, HideChatItemArrow = P.AddChatQuestLevel, P.ClearSpacer, P.HideChatItemArrow
 local HideChatItemTooltip, HideCompareArrows, HookBronzeBorders = P.HideChatItemTooltip, P.HideCompareArrows, P.HookBronzeBorders
+local ClearCompareArrows = P.ClearCompareArrows
 local IsSecretData, Layout, LayoutCompareArrow, OnChatItemLinkEnter = P.IsSecretData, P.Layout, P.LayoutCompareArrow, P.OnChatItemLinkEnter
 local OnChatItemLinkLeave, OnInspectReady, OnItemTooltip = P.OnChatItemLinkLeave, P.OnInspectReady, P.OnItemTooltip
 local OnObjectTooltip, OnTooltipAddMoney, OnUnitTooltip = P.OnObjectTooltip, P.OnTooltipAddMoney, P.OnUnitTooltip
@@ -265,13 +266,13 @@ function Tooltip:OnInitialize()
 		end
 		tooltip.fpUnitSuffix, P.chatQuestLevelShown = nil, false
 		HideChatItemArrow()
-		HideCompareArrows()
+		ClearCompareArrows()
 		HideCompareTips()
 	end))
 	GameTooltip:HookScript("OnHide", ns.Measured("Tooltip: hide", function()
 		P.chatItemOwner, P.chatItemLink, P.chatQuestLevelShown = nil, nil, false
 		HideChatItemArrow()
-		HideCompareArrows()
+		ClearCompareArrows()
 		HideCompareTips()
 	end))
 	if TooltipComparisonManager and TooltipComparisonManager.RefreshItems then

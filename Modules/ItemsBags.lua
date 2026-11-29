@@ -46,6 +46,15 @@ end
 
 local bagDowngradeArrows = setmetatable({}, { __mode = "k" })
 
+-- Reuse the button's result: rating a weapon can require scanning the bags for a partner.
+function Items:IsBagItemDowngrade(button, bag, slot)
+	local arrow = bagDowngradeArrows[button]
+	if self.db and self.db.upgradeArrow and arrow and arrow.fpDowngradeLink then
+		local link = C_Container.GetContainerItemLink(bag, slot)
+		return type(link) == "string" and not ns.Secret(link) and link == arrow.fpDowngradeLink
+	end
+end
+
 local function UpdateButton(button, excludedBags)
 	local bag, slot = button:GetBagID(), button:GetID()
 	local info = C_Container.GetContainerItemInfo(bag, slot)
@@ -81,10 +90,9 @@ local function UpdateButton(button, excludedBags)
 			button.UpgradeIcon:ClearAllPoints()
 			button.UpgradeIcon:SetPoint("TOPRIGHT", button, "TOPRIGHT", 0, 0)
 		end
-		local show = false
-		if Items.db.upgradeArrow and info and info.hyperlink and C_Item.IsEquippableItem(info.hyperlink) then
-			show = BagComparisonState(bag, slot, info.hyperlink)
-		end
+		local link = info and info.hyperlink
+		local show = Items.db.upgradeArrow and type(link) == "string" and not ns.Secret(link)
+			and C_Item.IsEquippableItem(link) and BagComparisonState(bag, slot, link)
 		local worse = show == "worse"
 		SetUpgradeArrow(button.UpgradeIcon, not worse and show)
 		local arrow = bagDowngradeArrows[button]
@@ -95,6 +103,7 @@ local function UpdateButton(button, excludedBags)
 			bagDowngradeArrows[button] = arrow
 		end
 		if arrow then
+			arrow.fpDowngradeLink = worse and link or nil
 			ns.SetItemComparisonArrow(arrow, worse and show)
 		end
 	end

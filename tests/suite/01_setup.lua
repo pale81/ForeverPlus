@@ -724,21 +724,24 @@ check("leatherInt", "worse")
 check("leatherAgi", false)
 check("mailBelt", false) -- level 20: mail not best type
 ;(function()
-	local savedInfo = C_Container.GetContainerItemInfo
+	local savedInfo, savedLink = C_Container.GetContainerItemInfo, C_Container.GetContainerItemLink
 	local button = NewFrame("Button")
 	button.GetBagID = function() return 0 end
 	button.JunkIcon = false
 	button.UpgradeIcon = NewFrame("Texture")
 	local link = "leatherInt"
 	C_Container.GetContainerItemInfo = function() return link and { hyperlink = link } end
+	C_Container.GetContainerItemLink = function() return link end
 	UpdateButton(button)
 	local arrow = upvalue(UpdateButton, "bagDowngradeArrows")[button]
 	assert(arrow:IsShown() and arrow.rotation == math.pi and arrow.vertexColor[2] < 0.2
 		and not button.UpgradeIcon:IsShown(), "a worse item shows the red down arrow in the bag slot")
+	assert(itemsMod:IsBagItemDowngrade(button, 0, 1), "the tooltip can reuse the result from the bag button")
 	link = "leatherAgi"
+	assert(not itemsMod:IsBagItemDowngrade(button, 0, 1), "a recycled slot does not expose the previous item's downgrade")
 	UpdateButton(button)
 	assert(not arrow:IsShown() and not button.UpgradeIcon:IsShown(), "the bag slot clears both arrows for equal gear")
-	C_Container.GetContainerItemInfo = savedInfo
+	C_Container.GetContainerItemInfo, C_Container.GetContainerItemLink = savedInfo, savedLink
 end)()
 UnitLevel = function() return 40 end
 print("dbg", up(4, 3, "INVTYPE_WAIST"), upvalue(up, "ARMOR_TYPE").SHAMAN[2], UnitLevel())

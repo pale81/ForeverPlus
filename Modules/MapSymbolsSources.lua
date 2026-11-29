@@ -19,9 +19,18 @@ function Symbols.AddSource(source)
 end
 
 local function EntranceTooltip(tooltip, symbol)
-	local showInfo = Options().placeInfo and ns.InstanceInfo
-	for _, entry in ipairs(symbol.data.names) do
+	local db = Options()
+	local showInfo = db.placeInfo and ns.InstanceInfo
+	local showDetails = db.entranceDetails and ns.MapEntranceInfo
+	local count = #symbol.data.names
+	for index, entry in ipairs(symbol.data.names) do
+		if index > 1 then
+			tooltip:AddLine(" ")
+		end
 		tooltip:AddLine(entry[2] == "raid" and L.WORLDMAP_RAID:format(entry[1]) or entry[1], 1, 1, 1)
+		if showDetails and entry[3] then
+			ns.MapEntranceInfo.AddLines(tooltip, entry[3], count > 1, symbol)
+		end
 		-- A short text about the place (own texts, Data/PlaceInfo.lua).
 		local info = showInfo and entry[3] and ns.InstanceInfo[entry[3]]
 		if info then
@@ -77,16 +86,19 @@ Symbols.AddSource(function(mapID, add)
 		return
 	end
 	ForZones(mapID, function(zoneMapID, toMap)
+		local onContinent = zoneMapID ~= mapID
 		local journal = ns:GetModule("DungeonJournal")
 		local clickable = journal and journal.IsEnabled()
 		for _, entrance in ipairs(P.entrances[zoneMapID] or {}) do
-			local raid = true
-			for _, entry in ipairs(entrance.names) do
-				raid = raid and entry[2] == "raid"
+			if not (onContinent and entrance.zoneOnly) then
+				local raid = true
+				for _, entry in ipairs(entrance.names) do
+					raid = raid and entry[2] == "raid"
+				end
+				local x, y = toMap(entrance.x, entrance.y)
+				add(x, y, { kind = "entrance", atlas = raid and "raid" or "dungeon", size = ENTRANCE_SIZE,
+					data = entrance, mapID = zoneMapID, tooltip = EntranceTooltip, click = clickable and OpenEntrance or nil })
 			end
-			local x, y = toMap(entrance.x, entrance.y)
-			add(x, y, { kind = "entrance", atlas = raid and "raid" or "dungeon", size = ENTRANCE_SIZE,
-				data = entrance, mapID = zoneMapID, tooltip = EntranceTooltip, click = clickable and OpenEntrance or nil })
 		end
 	end)
 end)

@@ -17,6 +17,7 @@ local WorldMap = ns:NewModule("WorldMap", {
 		revealAreas = true,
 		revealColor = { r = 0.75, g = 1, b = 0.75 }, -- the tint, chosen in the map's filter menu
 		entrances = true,
+		entranceDetails = true,
 		flightPoints = true,
 		inns = true,
 		weaponMasters = true,
@@ -535,7 +536,8 @@ ns.AddMapFilterEntry(function(root)
 			end)
 		end
 	end
-	ns.CreateOptionCheckbox(root, L.WORLDMAP_ENTRANCES, "WorldMap", "entrances", L.WORLDMAP_ENTRANCES_DESC)
+	local entrances = ns.CreateOptionCheckbox(root, L.WORLDMAP_ENTRANCES, "WorldMap", "entrances", L.WORLDMAP_ENTRANCES_DESC)
+	ns.CreateOptionCheckbox(entrances, L.WORLDMAP_ENTRANCE_DETAILS, "WorldMap", "entranceDetails", L.WORLDMAP_ENTRANCE_DETAILS_DESC)
 	ns.CreateOptionCheckbox(root, L.WORLDMAP_FLIGHTS, "WorldMap", "flightPoints", L.WORLDMAP_FLIGHTS_DESC)
 	ns.CreateOptionCheckbox(root, L.WORLDMAP_INNS, "WorldMap", "inns", L.WORLDMAP_INNS_DESC)
 	ns.CreateOptionCheckbox(root, L.WORLDMAP_WEAPONS, "WorldMap", "weaponMasters", L.WORLDMAP_WEAPONS_DESC)
@@ -710,6 +712,7 @@ end
 WorldMap.options = {
 	{ key = "filterMenu", type = "toggle", name = L.WORLDMAP_FILTER_MENU, desc = L.WORLDMAP_FILTER_MENU_DESC },
 	{ key = "entrances", type = "toggle", name = L.WORLDMAP_ENTRANCES, desc = L.WORLDMAP_ENTRANCES_DESC },
+	{ key = "entranceDetails", type = "toggle", name = L.WORLDMAP_ENTRANCE_DETAILS, desc = L.WORLDMAP_ENTRANCE_DETAILS_DESC, parent = "entrances", new = true },
 	{ key = "flightPoints", type = "toggle", name = L.WORLDMAP_FLIGHTS, desc = L.WORLDMAP_FLIGHTS_DESC },
 	{ key = "inns", type = "toggle", name = L.WORLDMAP_INNS, desc = L.WORLDMAP_INNS_DESC },
 	{ key = "weaponMasters", type = "toggle", name = L.WORLDMAP_WEAPONS, desc = L.WORLDMAP_WEAPONS_DESC, new = true },

@@ -65,6 +65,7 @@ Data\MapDiscoveries.lua
 Modules\WorldMap.lua
 Modules\MapQuestCalendar.lua
 Modules\MapSymbols.lua
+Modules\MapEntranceInfo.lua
 Modules\MapSymbolsSources.lua
 Modules\MapSymbolsFrames.lua
 Modules\DungeonJournal.lua

@@ -103,14 +103,16 @@ end
 ---------------------------------------------------------------------------
 -- Data
 ---------------------------------------------------------------------------
-local function AddEntrance(uiMapID, x, y, name, kind, instanceID)
+local function AddEntrance(uiMapID, x, y, name, kind, instanceID, zoneOnly)
 	local list = P.entrances[uiMapID]
 	if not list then
 		list = {}
 		P.entrances[uiMapID] = list
 	end
+	local onlyZone = zoneOnly and true or false
 	for _, entrance in ipairs(list) do
-		if math.abs(entrance.x - x) < MERGE_DISTANCE and math.abs(entrance.y - y) < MERGE_DISTANCE then
+		if (entrance.zoneOnly and true or false) == onlyZone
+			and math.abs(entrance.x - x) < MERGE_DISTANCE and math.abs(entrance.y - y) < MERGE_DISTANCE then
 			for _, known in ipairs(entrance.names) do
 				if known[1] == name then
 					return
@@ -120,7 +122,7 @@ local function AddEntrance(uiMapID, x, y, name, kind, instanceID)
 			return
 		end
 	end
-	list[#list + 1] = { x = x, y = y, names = { { name, kind, instanceID } } }
+	list[#list + 1] = { x = x, y = y, zoneOnly = onlyZone or nil, names = { { name, kind, instanceID } } }
 end
 
 -- Entrances of the instances in the client's group finder
@@ -133,19 +135,29 @@ local function BuildEntrances(lib)
 	for instanceID, kind in pairs(ns.Instances or {}) do
 		local row = points[instanceID]
 		if row then
-			local uiMapID, x, y
-			if row[2] == "w" then
-				uiMapID, x, y = WorldToMap(row[3], row[4], row[5])
-				if not (x and y and x > 0 and x < 1 and y > 0 and y < 1) then
-					uiMapID = nil
+			local name = Text(GetRealZoneText(instanceID)) or row[1]
+			if row[2] == "p" and type(row[3]) == "table" then
+				for _, pt in ipairs(row[3]) do
+					if type(pt) == "table" and pt[1] and pt[2] and pt[3] then
+						covered[instanceID] = true
+						AddEntrance(pt[1], pt[2], pt[3], name, kind, instanceID, pt[4])
+					end
 				end
-				x, y = x and x * 100, y and y * 100
 			else
-				uiMapID, x, y = row[3], row[4], row[5]
-			end
-			if uiMapID and x and y then
-				covered[instanceID] = true
-				AddEntrance(uiMapID, x, y, Text(GetRealZoneText(instanceID)) or row[1], kind, instanceID)
+				local uiMapID, x, y
+				if row[2] == "w" then
+					uiMapID, x, y = WorldToMap(row[3], row[4], row[5], row[6])
+					if not (x and y and x > 0 and x < 1 and y > 0 and y < 1) then
+						uiMapID = nil
+					end
+					x, y = x and x * 100, y and y * 100
+				else
+					uiMapID, x, y = row[3], row[4], row[5]
+				end
+				if uiMapID and x and y then
+					covered[instanceID] = true
+					AddEntrance(uiMapID, x, y, name, kind, instanceID)
+				end
 			end
 		end
 	end
@@ -176,13 +188,21 @@ end
 
 function Symbols.GetEntrance(instanceID)
 	if not P.entrances then BuildEntrances(ns.QuestieDB.Get()) end
+	local fallbackMap, fallbackX, fallbackY
 	for mapID, entries in pairs(P.entrances) do
 		for _, entrance in ipairs(entries) do
 			for _, entry in ipairs(entrance.names) do
-				if entry[3] == instanceID then return mapID, entrance.x / 100, entrance.y / 100 end
+				if entry[3] == instanceID then
+					if not entrance.zoneOnly then
+						return mapID, entrance.x / 100, entrance.y / 100
+					elseif not fallbackMap then
+						fallbackMap, fallbackX, fallbackY = mapID, entrance.x / 100, entrance.y / 100
+					end
+				end
 			end
 		end
 	end
+	return fallbackMap, fallbackX, fallbackY
 end
 
 local function HasFlag(flags, flag)

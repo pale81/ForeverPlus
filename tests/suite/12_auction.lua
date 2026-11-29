@@ -117,9 +117,9 @@ end)()
 	assert(n >= 60 and factions.A and factions.H, "flight points of both factions: " .. n)
 	for id, row in pairs(P.entrances) do
 		assert(listed.Instances[id], "entrance of a listed instance " .. id)
-		assert(row[2] == "w" or row[2] == "m", "entrance kind " .. id)
+		assert(row[2] == "w" or row[2] == "m" or row[2] == "p", "entrance kind " .. id)
 	end
-	assert(P.entrances[36] and P.entrances[36][2] == "w", "Deadmines entrance from the game table")
+	assert(P.entrances[36] and P.entrances[36][2] == "m" and P.entrances[36][3] == 1436, "Deadmines entrance on Westfall")
 	print("points OK")
 end)()
 -- Innkeepers

@@ -720,5 +720,5 @@ Roleplay.options = {
 	{ key = "compatibleProfiles", type = "toggle", name = L.RP_COMPATIBILITY, desc = L.RP_COMPATIBILITY_DESC, parent = "enabled" },
 	{ key = "profileTooltip", type = "toggle", name = L.RP_TOOLTIP, parent = "enabled" },
 	{ key = "playerPortraitClick", type = "toggle", name = L.RP_PLAYER_PORTRAIT_CLICK, new = true },
-	{ type = "button", name = L.RP_PROFILE, text = L.RP_EDIT, func = Roleplay.OpenEditor },
+	{ type = "button", id = "editProfile", name = L.RP_PROFILE, text = L.RP_EDIT, func = Roleplay.OpenEditor },
 }

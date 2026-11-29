@@ -653,6 +653,6 @@ GuidingWind.options = {
 	{ key = "strength", type = "slider", name = L.WIND_STRENGTH, desc = L.WIND_STRENGTH_DESC,
 		min = 30, max = 100, step = 5, format = function(v) return ("%d %%"):format(v) end,
 		parent = "enabled", new = true },
-	{ type = "button", name = L.WIND_PREVIEW, text = L.WIND_PREVIEW_BUTTON, desc = L.WIND_PREVIEW_DESC,
+	{ type = "button", id = "preview", name = L.WIND_PREVIEW, text = L.WIND_PREVIEW_BUTTON, desc = L.WIND_PREVIEW_DESC,
 		func = function() GuidingWind.Preview(0) end },
 }

@@ -83,6 +83,7 @@ local FEATURES = {
 		name = L.WANDERLUST_TITLE,
 		desc = L.WANDERLUST_DESC,
 		modules = { Wanderlust = true },
+		settings = { "enabled" },
 		isOn = function() return ModuleOn("Wanderlust", "enabled") end,
 		setOn = function(on) SetModuleOn("Wanderlust", "enabled", on) end,
 		subOptions = {
@@ -103,6 +104,7 @@ local FEATURES = {
 		name = L.WIND_TITLE,
 		desc = L.WIND_ENABLE_DESC,
 		modules = { GuidingWind = true },
+		settings = { "enabled", "preview" },
 		isOn = function() return ModuleOn("GuidingWind", "enabled") end,
 		setOn = function(on) SetModuleOn("GuidingWind", "enabled", on) end,
 		subOptions = {
@@ -142,6 +144,7 @@ local FEATURES = {
 		name = L.HELPERS_FISHING_MODE,
 		desc = L.HELPERS_FISHING_DESC,
 		modules = { Helpers = true },
+		settings = { "fishing", "fishingBearPreview" },
 		isOn = function() return ModuleOn("Helpers", "fishing") end,
 		setOn = function(on) SetModuleOn("Helpers", "fishing", on) end,
 		subOptions = {
@@ -159,6 +162,7 @@ local FEATURES = {
 		name = L.RP_ENABLE,
 		desc = L.RP_ENABLE_DESC,
 		modules = { Roleplay = true },
+		settings = { "enabled", "editProfile" },
 		isOn = function() return ModuleOn("Roleplay", "enabled") end,
 		setOn = function(on) SetModuleOn("Roleplay", "enabled", on) end,
 		subOptions = {
@@ -183,6 +187,7 @@ local FEATURES = {
 		name = L.DIALOG_TITLE,
 		desc = L.DIALOG_ENABLE_DESC,
 		modules = { Dialog = true },
+		settings = { "enabled" },
 		isOn = function() return ModuleOn("Dialog", "enabled") end,
 		setOn = function(on) SetModuleOn("Dialog", "enabled", on) end,
 	},
@@ -192,6 +197,7 @@ local FEATURES = {
 		name = L.SPEECH_TITLE,
 		desc = L.SPEECH_ENABLE_DESC,
 		modules = { SpeechBubbles = true },
+		settings = { "enabled" },
 		isOn = function() return ModuleOn("SpeechBubbles", "enabled") end,
 		setOn = function(on) SetModuleOn("SpeechBubbles", "enabled", on) end,
 	},
@@ -201,6 +207,7 @@ local FEATURES = {
 		name = L.CHATEMOTES_TITLE,
 		desc = L.CHATEMOTES_DESC,
 		modules = { ChatEmotes = true },
+		settings = { "enabled" },
 		isOn = function() return ModuleOn("ChatEmotes", "enabled") end,
 		setOn = function(on) SetModuleOn("ChatEmotes", "enabled", on) end,
 	},
@@ -210,6 +217,7 @@ local FEATURES = {
 		name = L.CAMERA_ENABLE,
 		desc = L.CAMERA_ENABLE_DESC,
 		modules = { Camera = true },
+		settings = { "enabled" },
 		isOn = function() return ModuleOn("Camera", "enabled") end,
 		setOn = function(on) SetModuleOn("Camera", "enabled", on) end,
 	},
@@ -219,6 +227,7 @@ local FEATURES = {
 		name = L.PORTRAIT_FEATURE_BLOODY,
 		desc = L.SOLO_PARTY_BLOODY_DESC,
 		modules = { SoloParty = true },
+		settings = { "bloody", "bloodyPreview" },
 		isOn = function()
 			return ModuleOn("SoloParty", "enabled") and ModuleOn("SoloParty", "criticals") and ModuleOn("SoloParty", "bloody")
 		end,
@@ -236,6 +245,16 @@ local FEATURES = {
 			{ module = "SoloParty", key = "sounds", name = L.SOLO_PARTY_SOUNDS, desc = L.SOLO_PARTY_SOUNDS_DESC },
 			{ module = "SoloParty", key = "effects", name = L.SOLO_PARTY_EFFECTS, desc = L.SOLO_PARTY_EFFECTS_DESC },
 		},
+		action = {
+			text = L.SOLO_PARTY_BLOODY_PREVIEW,
+			keepOpen = true,
+			onClick = function()
+				local solo = ns:GetModule("SoloParty")
+				if solo and solo.PreviewBloody then
+					solo.PreviewBloody()
+				end
+			end,
+		},
 	},
 	{
 		key = "landing",
@@ -243,6 +262,7 @@ local FEATURES = {
 		name = L.LANDING_ENABLE,
 		desc = L.LANDING_ENABLE_DESC,
 		modules = { Landing = true },
+		settings = { "enabled" },
 		isOn = function() return ModuleOn("Landing", "enabled") end,
 		setOn = function(on) SetModuleOn("Landing", "enabled", on) end,
 	},
@@ -252,6 +272,7 @@ local FEATURES = {
 		name = L.COMBATTEXT_TITLE,
 		desc = L.COMBATTEXT_ENABLE_DESC,
 		modules = { CombatText = true },
+		settings = { "enabled" },
 		isOn = function() return ModuleOn("CombatText", "enabled") end,
 		setOn = function(on) SetModuleOn("CombatText", "enabled", on) end,
 	},
@@ -260,10 +281,18 @@ local FEATURES = {
 local ITEM_BY_KEY = {}
 local SUB_ITEMS = {}
 local WATCHED_MODULES = {}
+-- Settings rows (option key or button id per module) that this window replaces in the settings panel.
+local SETTINGS_OWNED = {}
 for _, feature in ipairs(FEATURES) do
 	ITEM_BY_KEY[feature.key] = feature
 	for modName in pairs(feature.modules) do
 		WATCHED_MODULES[modName] = true
+		for _, key in ipairs(feature.settings or {}) do
+			SETTINGS_OWNED[modName .. ":" .. key] = true
+		end
+	end
+	for _, ctrl in ipairs(feature.controls or {}) do
+		SETTINGS_OWNED[ctrl.module .. ":" .. ctrl.key] = true
 	end
 	if feature.subOptions then
 		for _, sub in ipairs(feature.subOptions) do
@@ -274,6 +303,7 @@ for _, feature in ipairs(FEATURES) do
 			sub.isOn = function() return ModuleOn(modName, optKey) end
 			sub.setOn = function(on) SetModuleOn(modName, optKey, on) end
 			SUB_ITEMS[#SUB_ITEMS + 1] = sub
+			SETTINGS_OWNED[sub.id] = true
 			ITEM_BY_KEY[sub.id] = sub
 			WATCHED_MODULES[modName] = true
 		end
@@ -769,7 +799,19 @@ local function HasCustomAssignments()
 		or next(db.portraitModeIcons) ~= nil
 end
 
+-- Settings that live in this window are left out of the settings panel (Core/Settings.lua). Without the
+-- portrait switcher the window cannot be opened, so the panel then keeps showing them.
+local function OwnsSetting(moduleName, key)
+	if not (moduleName and key and SETTINGS_OWNED[moduleName .. ":" .. key]) then
+		return false
+	end
+	local db = VisualsDB()
+	return db ~= nil and db.playerPortraitWheel ~= false
+end
+
 -- Exposed helpers for unit tests and inspection.
+PortraitModes.SETTINGS_OWNED = SETTINGS_OWNED
+PortraitModes.OwnsSetting = OwnsSetting
 PortraitModes.MODES = MODES
 PortraitModes.FEATURES = FEATURES
 PortraitModes.ModeIcon = ModeIcon

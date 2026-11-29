@@ -639,6 +639,6 @@ Helpers.options = {
 	{ key = "fishingBear", type = "toggle", name = L.HELPERS_FISHING_BEAR, desc = L.HELPERS_FISHING_BEAR_DESC, parent = "fishing", new = true },
 	{ key = "fishingBearSound", type = "toggle", name = L.HELPERS_FISHING_BEAR_SOUND, desc = L.HELPERS_FISHING_BEAR_SOUND_DESC,
 		parent = "fishingBear", new = true },
-	{ type = "button", name = L.HELPERS_FISHING_BEAR_PREVIEW, text = L.HELPERS_FISHING_BEAR_PREVIEW_BUTTON,
+	{ type = "button", id = "fishingBearPreview", name = L.HELPERS_FISHING_BEAR_PREVIEW, text = L.HELPERS_FISHING_BEAR_PREVIEW_BUTTON,
 		desc = L.HELPERS_FISHING_BEAR_PREVIEW_DESC, func = Helpers.PreviewBear },
 }

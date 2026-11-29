@@ -613,6 +613,8 @@ local function PreviewBloody()
 	end
 	ShowBurst("crit", L.SOLO_PARTY_CRIT, "1234", nil, true)
 end
+-- Also the test button of the Bloody entry in the portrait mode window.
+SoloParty.PreviewBloody = ns.Measured("SoloParty: test Bloody critical", PreviewBloody)
 
 SoloParty.options = {
 	{ key = "enabled", type = "toggle", name = L.SOLO_PARTY_ENABLED, desc = L.SOLO_PARTY_DESC, new = true },
@@ -621,7 +623,7 @@ SoloParty.options = {
 	{ key = "effects", type = "toggle", name = L.SOLO_PARTY_EFFECTS, desc = L.SOLO_PARTY_EFFECTS_DESC, new = true },
 	{ key = "criticals", type = "toggle", name = L.SOLO_PARTY_CRITICALS, desc = L.SOLO_PARTY_CRITICALS_DESC, parent = "enabled", new = true },
 	{ key = "bloody", type = "toggle", name = L.SOLO_PARTY_BLOODY, desc = L.SOLO_PARTY_BLOODY_DESC, parent = "criticals", new = true },
-	{ type = "button", name = L.SOLO_PARTY_BLOODY_PREVIEW, text = L.SOLO_PARTY_BLOODY_PREVIEW_BUTTON,
-		desc = L.SOLO_PARTY_BLOODY_PREVIEW_DESC, func = ns.Measured("SoloParty: test Bloody critical", PreviewBloody) },
+	{ type = "button", id = "bloodyPreview", name = L.SOLO_PARTY_BLOODY_PREVIEW, text = L.SOLO_PARTY_BLOODY_PREVIEW_BUTTON,
+		desc = L.SOLO_PARTY_BLOODY_PREVIEW_DESC, func = SoloParty.PreviewBloody },
 	{ type = "button", name = L.SOLO_PARTY_PREVIEW, text = L.SOLO_PARTY_PREVIEW_BUTTON, func = Preview },
 }

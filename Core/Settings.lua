@@ -367,18 +367,17 @@ local function ModuleOptions(module)
 	return type(module.options) == "function" and module:options() or module.options or {}
 end
 
--- Adds one page entry; returns false if the module does not exist.
-local function AddEntry(category, layout, entry, pageTitle, initializers)
-	local module = ns:GetModule(entry[1])
-	if not module or not module.options then
-		return false
-	end
-	initializers[module] = initializers[module] or {}
-	if entry.header then
-		local header = CreateSettingsListSectionHeaderInitializer(entry.header, entry.headerDesc)
-		AddSearchTags(header, entry.header, entry.headerDesc, pageTitle, "ForeverPlus")
-		layout:AddInitializer(header)
-	end
+-- Settings that are switched in the portrait mode window instead (Modules/PortraitModes.lua).
+local function InPortraitMenu(module, opt)
+	local portrait = ns.PortraitModes
+	local id = opt.key or opt.id
+	return id ~= nil and portrait ~= nil and portrait.OwnsSetting ~= nil and portrait.OwnsSetting(module.name, id) or false
+end
+
+-- The options a page entry shows: chosen keys or all but the excluded, without those in the portrait menu and
+-- without headers that would stand over nothing.
+local function EntryOptions(module, entry, pageTitle)
+	local list, pendingHeader = {}, nil
 	for _, opt in ipairs(ModuleOptions(module)) do
 		local include
 		if entry.keys then
@@ -389,13 +388,54 @@ local function AddEntry(category, layout, entry, pageTitle, initializers)
 			-- A header repeating the page or section title is left out.
 			include = not (opt.type == "header" and (opt.name == pageTitle or opt.name == entry.header))
 		end
-		if include then
-			opt._pageTitle = pageTitle
-			AddOption(module, category, layout, opt, initializers[module])
+		if include and opt.type == "header" then
+			pendingHeader = opt
+		elseif include and not InPortraitMenu(module, opt) then
+			if pendingHeader then
+				list[#list + 1] = pendingHeader
+				pendingHeader = nil
+			end
+			list[#list + 1] = opt
 		end
+	end
+	return list
+end
+ns.SettingsEntryOptions = EntryOptions -- read by the tests
+
+-- Adds one page entry; returns false if the module does not exist.
+local function AddEntry(category, layout, entry, pageTitle, initializers, options)
+	local module = ns:GetModule(entry[1])
+	if not module or not module.options then
+		return false
+	end
+	options = options or EntryOptions(module, entry, pageTitle)
+	if #options == 0 then
+		return true -- everything of it is switched elsewhere
+	end
+	initializers[module] = initializers[module] or {}
+	if entry.header then
+		local header = CreateSettingsListSectionHeaderInitializer(entry.header, entry.headerDesc)
+		AddSearchTags(header, entry.header, entry.headerDesc, pageTitle, "ForeverPlus")
+		layout:AddInitializer(header)
+	end
+	for _, opt in ipairs(options) do
+		opt._pageTitle = pageTitle
+		AddOption(module, category, layout, opt, initializers[module])
 	end
 	module.settingsCategory = module.settingsCategory or category
 	return true
+end
+
+-- The entries of a page with the options they show; a page with nothing to show is left out.
+local function PageEntries(page)
+	local list, any = {}, false
+	for _, entry in ipairs(page) do
+		local module = ns:GetModule(entry[1])
+		local options = module and module.options and EntryOptions(module, entry, page.title) or nil
+		list[#list + 1] = { entry = entry, options = options }
+		any = any or (options ~= nil and #options > 0)
+	end
+	return list, any
 end
 
 ---------------------------------------------------------------------------
@@ -609,12 +649,16 @@ function ns:BuildSettings()
 
 	local listed = { Mover = true, Profiles = true, EditLayouts = true }
 	for _, page in ipairs(PAGES) do
-		local category = Settings.RegisterVerticalLayoutSubcategory(mainCategory, PageName(page))
-		local layout = SettingsPanel:GetLayout(category)
+		local entries, any = PageEntries(page)
+		local category = any and Settings.RegisterVerticalLayoutSubcategory(mainCategory, PageName(page))
+		local layout = category and SettingsPanel:GetLayout(category)
 		local initializers = {}
-		for _, entry in ipairs(page) do
-			if AddEntry(category, layout, entry, page.title, initializers) then
-				listed[entry[1]] = true
+		for _, item in ipairs(entries) do
+			if item.options then
+				listed[item.entry[1]] = true
+				if category then
+					AddEntry(category, layout, item.entry, page.title, initializers, item.options)
+				end
 			end
 		end
 	end
@@ -622,8 +666,12 @@ function ns:BuildSettings()
 	-- Safety net: modules that are not part of the layout above.
 	for _, module in ipairs(self.modules) do
 		if module.options and not listed[module.name] then
-			local category = Settings.RegisterVerticalLayoutSubcategory(mainCategory, module.title or module.name)
-			AddEntry(category, SettingsPanel:GetLayout(category), { module.name }, module.title, {})
+			local entry = { module.name }
+			local options = EntryOptions(module, entry, module.title)
+			if #options > 0 then
+				local category = Settings.RegisterVerticalLayoutSubcategory(mainCategory, module.title or module.name)
+				AddEntry(category, SettingsPanel:GetLayout(category), entry, module.title, {}, options)
+			end
 		end
 	end
 

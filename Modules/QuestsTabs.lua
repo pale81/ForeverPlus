@@ -599,7 +599,6 @@ Quests.options = {
 	} },
 	{ key = "foreverWatermark", type = "toggle", name = L.QUESTS_FOREVER_WATERMARK, desc = L.QUESTS_FOREVER_WATERMARK_DESC, new = true },
 	{ key = "lootSparkle", type = "toggle", name = L.QUESTS_LOOT_SPARKLE, desc = L.QUESTS_LOOT_SPARKLE_DESC },
-	{ type = "header", name = L.QUESTS_WINDOW },
 	{ type = "header", name = L.QUESTS_ITEM_BUTTON },
 	{ key = "itemButton", type = "toggle", name = L.QUESTS_ITEM_BUTTON_OPT, desc = L.QUESTS_ITEM_BUTTON_DESC },
 	{ type = "header", name = L.QUESTS_NAMEPLATES },

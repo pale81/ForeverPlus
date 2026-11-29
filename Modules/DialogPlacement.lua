@@ -274,6 +274,13 @@ local function NotifyWanderlust()
 	end
 end
 
+local function NotifyCamera()
+	local camera = ns:GetModule("Camera")
+	if camera and camera.OnDialogChanged then
+		camera.OnDialogChanged()
+	end
+end
+
 local DIALOG_EVENTS = {
 	GOSSIP_SHOW = true, QUEST_GREETING = true, QUEST_DETAIL = true,
 	QUEST_PROGRESS = true, QUEST_COMPLETE = true,
@@ -281,6 +288,32 @@ local DIALOG_EVENTS = {
 
 function Dialog.IsBubbleActive()
 	return P.current ~= nil and P.bubble ~= nil
+end
+
+function Dialog.ActiveBubbleKind()
+	if P.current and P.bubble and not ScreenDialog(P.current.view) then
+		return P.current.view.kind
+	end
+end
+
+function Dialog.IsCameraFitOn()
+	local camera = ns:GetModule("Camera")
+	if camera and camera.db and camera.db.enabled then
+		return camera.db.bubble and true or false
+	end
+	return Dialog.db.camera and true or false
+end
+
+function Dialog.ToggleCameraFit()
+	local camera = ns:GetModule("Camera")
+	if camera and camera.db and camera.db.enabled then
+		ns.SetOption("Camera", "bubble", not camera.db.bubble)
+	else
+		ns.SetOption("Dialog", "camera", not Dialog.db.camera)
+	end
+	if P.current then
+		Dialog.UpdateTools(P.current.view)
+	end
 end
 
 function Dialog.GetBubbleFrame()
@@ -339,6 +372,7 @@ local function Hide()
 	CollapseAll(false)
 	ns.ShowFriendlyPlates(false, "dialog")
 	NotifyWanderlust()
+	NotifyCamera()
 end
 
 -- Blizzard's window shows instead of the bubble (confirmation needed).
@@ -449,16 +483,16 @@ function Dialog.UpdateFilter()
 	filter.Cross:SetShown(on and true or false)
 end
 
--- A dim symbol cannot be used (repair without the money), except the switch for wares not yet learnable: there dim
--- only means "off", and the click switches it on.
+-- A dim symbol cannot be used (repair without the money), except the switches for wares not yet learnable and
+-- camera framing: there dim only means "off", and the click switches it on.
 function Dialog.ToolClickable(key, state)
-	return state and true or key == "locked"
+	return state and true or key == "locked" or key == "camera"
 end
 
 -- Alpha and colour of a symbol: dull grey, brighter under the mouse; a dim symbol that cannot be used fainter still.
--- The switch for wares not yet learnable is never faint: grey while off, in colour while on.
+-- Toggle switches are never faint: grey while off, in colour while on.
 function Dialog.ToolAppearance(key, state, hover)
-	if key == "locked" then
+	if key == "locked" or key == "camera" then
 		return (hover or state) and 1 or 0.6, not state
 	end
 	return hover and 1 or (state and 0.6 or 0.3), true
@@ -470,19 +504,20 @@ function Dialog.ToolLook(tool, key)
 	tool.Icon:SetDesaturated(grey)
 end
 
--- Repair, sell junk and restock symbols beside the book: only those the merchant offers, packed to the left.
+-- Repair, sell junk, restock and camera symbols beside the book: only those relevant to this list, packed to the left.
 function Dialog.UpdateTools(view)
 	local frame = P.bubble
 	if not frame then
 		return
 	end
+	local isList = view and (view.kind == "MERCHANT_SHOW" or view.kind == "TRAINER_SHOW")
 	-- Worked out once per view (MerchantView), not again here: the bags are not scanned twice.
 	local available = view and ((view.kind == "MERCHANT_SHOW" and view.filter) or view.kind == "TRAINER_SHOW") and view.tools or {}
-	-- Right at the edge where no book stands (trainer), else beside it.
+	-- Right at the edge where no book stands (trainer / buyback), else beside it.
 	local x = (view and view.kind == "MERCHANT_SHOW" and view.filter) and 2 - 18 or 2
-	for _, key in ipairs({ "locked", "repair", "sell", "restock" }) do
+	for _, key in ipairs({ "locked", "camera", "repair", "sell", "restock" }) do
 		local tool = frame.Tools[key]
-		local state = available[key]
+		local state = key == "camera" and (isList and Dialog.IsCameraFitOn() or nil) or available[key]
 		tool:SetShown(state ~= nil)
 		if state ~= nil then
 			tool.enabledLook = state
@@ -693,6 +728,7 @@ local function Show(view, fromBack)
 	CollapseAll(true)
 	NotifyWanderlust()
 	PlaceCurrent()
+	NotifyCamera()
 	-- Blizzard's own scripts may restore size and position after the event.
 	local token = P.showToken
 	ns.After("Dialog: Show (timer)", 0, function()
@@ -706,6 +742,7 @@ end
 P.Collapse = Collapse
 P.Hide = Hide
 P.HookWindows = HookWindows
+P.NotifyCamera = NotifyCamera
 P.PENDING_KINDS = PENDING_KINDS
 P.PlaceCurrent = PlaceCurrent
 P.Show = Show

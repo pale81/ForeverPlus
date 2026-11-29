@@ -734,3 +734,106 @@ end)()
 	assert(info.SpikesText(true) == nil, "ResetSession clears the recorded GC moment")
 	print("map/radar/gc optimization OK")
 end)()
+;(function()
+	-- Camera bubble framing: frames merchant/trainer and dialogue bubbles immediately, restores cutoff and CVars cleanly.
+	local camera = ns:GetModule("Camera")
+	local dialog = ns:GetModule("Dialog")
+	local saved = {
+		GetCVar, SetCVar, GetCameraZoom, CameraZoomIn, CameraZoomOut, GetTime, ns.NewTicker,
+		InCombatLockdown, dialog.ActiveBubbleKind, camera.db.saved, camera.db.enabled, camera.db.bubble,
+		dialog.db.camera, dialog.db.enabled, dialog.db.merchant,
+	}
+	local cvars = {
+		CameraKeepCharacterCentered = "1", CameraReduceUnexpectedMovement = "1", test_cameraDynamicPitch = "0",
+		test_cameraOverShoulder = "0", test_cameraDynamicPitchBaseFovPad = "0.4",
+		test_cameraDynamicPitchSmartPivotCutoffDist = "10",
+		cameraDistanceMaxZoomFactor = "2", cameraYawMoveSpeed = "180",
+	}
+	local now, zoom, activeKind, inCombat = 200, 5.5, nil, false
+	GetCVar = function(k) return cvars[k] end
+	SetCVar = function(k, v) cvars[k] = tostring(v) end
+	GetCameraZoom = function() return zoom end
+	CameraZoomOut = function(d) zoom = zoom + d end
+	CameraZoomIn = function(d) zoom = zoom - d end
+	GetTime = function() return now end
+	ns.NewTicker = function() return { Cancel = function() end } end
+	InCombatLockdown = function() return inCombat end
+	dialog.ActiveBubbleKind = function() return activeKind end
+
+	-- 1) Priority & option mapping in Camera.Pick
+	assert(camera.Pick({ merchantBubble = true, talk = true, indoors = true }, { bubble = true, talk = true, indoors = true }).key == "merchantBubble",
+		"merchantBubble outranks talk and indoors")
+	assert(camera.Pick({ dialogBubble = true, talk = true }, { bubble = true, talk = true }).key == "dialogBubble",
+		"dialogBubble outranks talk")
+	assert(camera.Pick({ merchantBubble = true, talk = true }, { bubble = false, talk = true }).key == "talk",
+		"disabling bubble option falls back to regular talk")
+
+	-- 2) Standalone mode (Cinematic Camera off, Dialog camera option on): engages for merchant bubble, restores on close.
+	camera.db.saved, camera.db.enabled, camera.db.bubble = {}, false, true
+	dialog.db.camera = true
+	camera:OnOptionChanged("enabled", false)
+	activeKind = "MERCHANT_SHOW"
+	camera.OnDialogChanged()
+	assert(cvars.CameraKeepCharacterCentered == "0" and cvars.test_cameraDynamicPitch == "1"
+		and cvars.test_cameraDynamicPitchSmartPivotCutoffDist == "0",
+		"merchant bubble enables action camera pitch and clears smart-pivot cutoff immediately")
+	local blender = uv(uv(camera.Apply, "BlendTo"), "blender")
+	now = now + 1.0
+	blender.scripts.OnUpdate(blender, 1.0)
+	assert(cvars.test_cameraDynamicPitchBaseFovPad == "0.08" and cvars.test_cameraOverShoulder == "1"
+		and math.abs(zoom - 9.5) < 1e-4,
+		"merchant bubble settles at zoomed-out, upward-tilted framing")
+
+	-- Closing the bubble glides back to original zoom/CVars and fully restores CameraKeepCharacterCentered and DynamicPitch.
+	activeKind = nil
+	camera.OnDialogChanged()
+	assert(cvars.test_cameraDynamicPitchSmartPivotCutoffDist == "10", "cutoff restores immediately when leaving bubble")
+	now = now + 1.2
+	blender.scripts.OnUpdate(blender, 1.2)
+	assert(cvars.CameraKeepCharacterCentered == "1" and cvars.test_cameraDynamicPitch == "0"
+		and cvars.test_cameraDynamicPitchBaseFovPad == "0.4" and cvars.test_cameraOverShoulder == "0"
+		and math.abs(zoom - 5.5) < 1e-4 and next(camera.db.saved) == nil,
+		"closing bubble restores all CVars and player zoom cleanly")
+
+	-- Combat blocks starting a standalone bubble camera session.
+	inCombat = true
+	activeKind = "MERCHANT_SHOW"
+	camera.OnDialogChanged()
+	assert(cvars.test_cameraDynamicPitch == "0" and next(camera.db.saved) == nil,
+		"no standalone camera shift during combat lockdown")
+	inCombat, activeKind = false, nil
+
+	-- 3) Full Cinematic Camera mode: merchant bubble engages immediately without the 0.6 s HOLD wait.
+	camera.db.enabled, camera.db.bubble = true, true
+	camera:OnOptionChanged("enabled", true)
+	now = now + 1.0
+	camera.Update()
+	now = now + 3.0
+	if blender and blender.scripts.OnUpdate then blender.scripts.OnUpdate(blender, 3.0) end
+	activeKind = "MERCHANT_SHOW"
+	camera.OnDialogChanged() -- no 0.6 s hold elapsed
+	assert(cvars.test_cameraDynamicPitchSmartPivotCutoffDist == "0",
+		"full Cinematic Camera frames merchant bubble without waiting for HOLD")
+	now = now + 1.0
+	blender.scripts.OnUpdate(blender, 1.0)
+	assert(cvars.test_cameraDynamicPitchBaseFovPad == "0.08" and math.abs(zoom - 9.5) < 1e-4,
+		"full Cinematic Camera reaches merchant bubble framing")
+
+	-- 4) Bubble toolbar toggle switches Camera.db.bubble when Cinematic Camera is on, else Dialog.db.camera.
+	assert(dialog.ToolClickable("camera", false) and dialog.IsCameraFitOn() == true, "camera tool reports on with Cinematic Camera bubble enabled")
+	dialog.ToggleCameraFit()
+	assert(camera.db.bubble == false and dialog.IsCameraFitOn() == false, "toolbar toggle disables Camera.db.bubble when Cinematic Camera is on")
+	camera.db.enabled, camera.db.bubble = false, true
+	camera:OnOptionChanged("enabled", false)
+	dialog.db.camera = false
+	assert(dialog.IsCameraFitOn() == false, "camera tool reports off when both options are off")
+	dialog.ToggleCameraFit()
+	assert(dialog.db.camera == true and dialog.IsCameraFitOn() == true, "toolbar toggle enables Dialog.db.camera when Cinematic Camera is off")
+
+	activeKind = nil
+	camera.Stop()
+	GetCVar, SetCVar, GetCameraZoom, CameraZoomIn, CameraZoomOut, GetTime, ns.NewTicker = unpack(saved, 1, 7)
+	InCombatLockdown, dialog.ActiveBubbleKind, camera.db.saved, camera.db.enabled, camera.db.bubble = unpack(saved, 8, 12)
+	dialog.db.camera, dialog.db.enabled, dialog.db.merchant = unpack(saved, 13, 15)
+	print("camera bubble framing OK")
+end)()

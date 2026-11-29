@@ -12,6 +12,7 @@ local Camera = ns:NewModule("Camera", {
 		enabled = false,
 		taxi = true,
 		teleport = true,
+		bubble = true,
 		talk = true,
 		combat = true,
 		mounted = true,
@@ -31,9 +32,20 @@ local Camera = ns:NewModule("Camera", {
 -- Highest priority first. zoom: distance in yards (nil: the player's own distance); shoulder: sideways offset;
 -- pad: how far the dynamic pitch tilts the view; move: closer standing still, further while moving (option);
 -- rotate: degrees per second around the character; always: no option, applies when nothing else does.
+local MERCHANT_BUBBLE = {
+	key = "merchantBubble", option = "bubble", zoom = 9.5, shoulder = 1, pad = 0.08, cutoff = 0, duration = 0.9,
+	instant = true,
+}
+local DIALOG_BUBBLE = {
+	key = "dialogBubble", option = "bubble", zoom = 8, shoulder = 1.3, pad = 0.14, cutoff = 0, duration = 1,
+	instant = true,
+}
+
 local SITUATIONS = {
 	{ key = "taxi", zoom = 12, shoulder = 0, pad = 0.35 },
 	{ key = "teleport", shoulder = 0, pad = 0.3, rotate = 45 },
+	MERCHANT_BUBBLE,
+	DIALOG_BUBBLE,
 	{ key = "talk", zoom = 7, shoulder = 1.6, pad = 0.3 },
 	{ key = "combat", shoulder = 0.6, pad = 0.35 },
 	{ key = "mounted", shoulder = 0.4, pad = 0.35 },
@@ -49,18 +61,20 @@ local TELEPORTS = { [8690] = true, [556] = true, [3561] = true, [3562] = true, [
 	[3566] = true, [3567] = true }
 
 local SHOULDER, PAD = "test_cameraOverShoulder", "test_cameraDynamicPitchBaseFovPad"
+local CUTOFF = "test_cameraDynamicPitchSmartPivotCutoffDist"
 -- Set once while the module runs: without them the action camera does nothing.
 local CONTROL = {
 	{ "CameraKeepCharacterCentered", "0" },
 	{ "CameraReduceUnexpectedMovement", "0" },
 	{ "test_cameraDynamicPitch", "1" },
 }
-local MANAGED = { [SHOULDER] = true, [PAD] = true }
+local MANAGED = { [SHOULDER] = true, [PAD] = true, [CUTOFF] = true }
 for _, control in ipairs(CONTROL) do
 	MANAGED[control[1]] = true
 end
 local DURATION = 2.5
 local BACK_DURATION = 3 -- back to the player's own distance: slower
+local DIALOG_BACK_DURATION = 1 -- temporary bubble focus returns promptly when the bubble closes
 local MOVE_DURATION = 1.8 -- only the movement changed: the distance glides alone
 local BLEND_INTERVAL = 0.08 -- ~12.5 Hz: SetCVar fires CVAR_UPDATE and logs test CVars on every write
 local SHOULDER_STEP, PAD_STEP, ZOOM_STEP = 0.05, 0.02, 0.05
@@ -70,6 +84,7 @@ local MAX_ZOOM_PER_FACTOR = 15 -- the game's farthest distance is this times cam
 local DEFAULT_YAW_SPEED = 180
 
 local running, ticker, current
+local dialogSession, restoreAfterBlend = false, false
 local currentMoving = false
 local playerZoom = 0 -- the player's own zoom steps since the situation began
 local zoomBefore -- the player's own distance before the first situation that zooms
@@ -88,7 +103,8 @@ local hold = {} -- the shot waiting to be followed and since when
 -- The situation with the highest priority that is switched on and active, or nil.
 function Camera.Pick(state, db)
 	for _, situation in ipairs(SITUATIONS) do
-		if situation.always or (db[situation.key] and state[situation.key]) then
+		local opt = situation.option or situation.key
+		if situation.always or (db[opt] and state[situation.key]) then
 			return situation
 		end
 	end
@@ -232,7 +248,7 @@ end
 
 -- The player zooms (mouse wheel, keys): the target moves along, and a running zoom blend stops.
 local function OnPlayerZoom(delta)
-	if not running or ownZoom or not zoomTarget then
+	if not (running or dialogSession) or ownZoom or not zoomTarget then
 		return
 	end
 	zoomTarget = Camera.StepZoom(zoomTarget, delta, MaxZoom())
@@ -240,6 +256,22 @@ local function OnPlayerZoom(delta)
 	if blend then
 		blend.to[3] = nil
 	end
+end
+
+local function ApplyCutoff(value)
+	if value ~= nil then
+		Set(CUTOFF, value)
+	elseif Camera.db.saved[CUTOFF] then
+		Set(CUTOFF, Original(CUTOFF))
+	end
+end
+
+local function FinishDialogRestore()
+	dialogSession = false
+	restoreAfterBlend = false
+	zoomBefore, zoomTarget, current = nil, nil, nil
+	currentMoving, playerZoom = false, 0
+	Camera.Restore()
 end
 
 local function Rotate(degrees)
@@ -291,6 +323,9 @@ local function BlendStep()
 	if done then
 		blend = nil
 		ns.SetUpdate(blender, "Camera: blend", nil)
+		if restoreAfterBlend and not running then
+			FinishDialogRestore()
+		end
 	end
 end
 
@@ -303,6 +338,9 @@ local function BlendTo(shoulder, pad, zoom, duration)
 		blend = nil
 		if blender then
 			ns.SetUpdate(blender, "Camera: blend", nil)
+		end
+		if restoreAfterBlend and not running then
+			FinishDialogRestore()
 		end
 		return
 	end
@@ -334,13 +372,15 @@ function Camera.Apply(situation, moving)
 	end
 	current, currentMoving, playerZoom = situation, moving, 0
 	if not situation then
+		ApplyCutoff(nil)
 		BlendTo(tonumber(Original(SHOULDER)) or 0, tonumber(Original(PAD)) or 0, zoomBefore, BACK_DURATION)
 		zoomBefore = nil
 		Rotate(nil)
 		return
 	end
+	ApplyCutoff(situation.cutoff)
 	local zoom = Camera.ZoomFor(situation, moving, moveOn)
-	local duration = DURATION
+	local duration = situation.duration or DURATION
 	if zoom then
 		zoomBefore = zoomBefore or zoomTarget
 	elseif zoomBefore then
@@ -363,11 +403,28 @@ local function CastingTeleport()
 	return Camera.IsTeleport(ns.Number(spellID, nil))
 end
 
+local function ActiveBubbleKind()
+	local dialog = ns:GetModule("Dialog")
+	return dialog and dialog.ActiveBubbleKind and dialog.ActiveBubbleKind() or nil
+end
+
+local function DialogSituationForKind(kind)
+	if kind == "MERCHANT_SHOW" or kind == "TRAINER_SHOW" then
+		return MERCHANT_BUBBLE
+	elseif kind then
+		return DIALOG_BUBBLE
+	end
+	return nil
+end
+
 local stateCache = { close = true }
 
 function Camera.State()
+	local bubbleKind = ActiveBubbleKind()
 	stateCache.taxi = Flag(UnitOnTaxi("player"))
 	stateCache.teleport = CastingTeleport()
+	stateCache.merchantBubble = bubbleKind == "MERCHANT_SHOW" or bubbleKind == "TRAINER_SHOW"
+	stateCache.dialogBubble = bubbleKind ~= nil and not stateCache.merchantBubble
 	stateCache.talk = Flag(UnitExists("npc"))
 	stateCache.combat = Flag(InCombatLockdown())
 	stateCache.mounted = Flag(IsMounted())
@@ -384,18 +441,50 @@ function Camera.Update()
 	end
 	local state = Camera.State()
 	local situation = Camera.Pick(state, Camera.db)
+	local shot = Camera.ShotKey(situation, state.moving, Camera.db.move)
 	-- Always asked, so a short flicker back to the current shot starts the wait anew.
-	if Camera.Settled(hold, Camera.ShotKey(situation, state.moving, Camera.db.move), GetTime()) then
+	local settled = Camera.Settled(hold, shot, GetTime())
+	if settled or (situation and situation.instant) then
 		Camera.Apply(situation, state.moving)
+	end
+end
+
+-- Dialog bubbles can frame the camera even when Cinematic Camera itself is turned off.
+function Camera.OnDialogChanged()
+	if running then
+		Camera.Update()
+		return
+	end
+	local dialog = ns:GetModule("Dialog")
+	local kind = dialog and dialog.db and dialog.db.camera and not InCombatLockdown() and ActiveBubbleKind() or nil
+	local situation = DialogSituationForKind(kind)
+	if situation then
+		if not dialogSession then
+			dialogSession = true
+			RestoreUnmanaged()
+			zoomTarget = zoomTarget or Zoom()
+			for _, control in ipairs(CONTROL) do
+				Set(control[1], control[2])
+			end
+		end
+		restoreAfterBlend = false
+		Camera.Apply(situation, false)
+	elseif dialogSession then
+		restoreAfterBlend = true
+		current, currentMoving, playerZoom = nil, false, 0
+		ApplyCutoff(nil)
+		local targetZoom = zoomBefore
+		zoomBefore = nil
+		BlendTo(tonumber(Original(SHOULDER)) or 0, tonumber(Original(PAD)) or 0, targetZoom, DIALOG_BACK_DURATION)
 	end
 end
 
 -- Conversations and casts start and end between two checks: these events check at once.
 local FAST_EVENTS = {
 	"GOSSIP_SHOW", "GOSSIP_CLOSED", "QUEST_GREETING", "QUEST_DETAIL", "QUEST_PROGRESS", "QUEST_COMPLETE",
-	"QUEST_FINISHED", "MERCHANT_SHOW", "MERCHANT_CLOSED", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
-	"PLAYER_MOUNT_DISPLAY_CHANGED", "PLAYER_UPDATE_RESTING", "ZONE_CHANGED_INDOORS", "UNIT_SPELLCAST_START",
-	"UNIT_SPELLCAST_STOP",
+	"QUEST_FINISHED", "MERCHANT_SHOW", "MERCHANT_CLOSED", "TRAINER_SHOW", "TRAINER_CLOSED", "PLAYER_REGEN_DISABLED",
+	"PLAYER_REGEN_ENABLED", "PLAYER_MOUNT_DISPLAY_CHANGED", "PLAYER_UPDATE_RESTING", "ZONE_CHANGED_INDOORS",
+	"UNIT_SPELLCAST_START", "UNIT_SPELLCAST_STOP",
 }
 
 local function OnFastEvent(_, event, unit)
@@ -451,8 +540,9 @@ function Camera.Start()
 		return
 	end
 	running = true
+	dialogSession, restoreAfterBlend = false, false
 	RestoreUnmanaged()
-	zoomTarget = Zoom()
+	zoomTarget = zoomTarget or Zoom()
 	hold = {}
 	for _, control in ipairs(CONTROL) do
 		Set(control[1], control[2])
@@ -466,10 +556,11 @@ function Camera.Start()
 end
 
 function Camera.Stop()
-	if not running then
+	if not (running or dialogSession) then
 		return
 	end
 	running = false
+	dialogSession, restoreAfterBlend = false, false
 	if ticker then
 		ticker:Cancel()
 		ticker = nil
@@ -520,6 +611,7 @@ function Camera:OnOptionChanged()
 		Camera.Update()
 	else
 		Camera.Stop()
+		Camera.OnDialogChanged()
 	end
 end
 
@@ -527,6 +619,7 @@ Camera.options = {
 	{ key = "enabled", type = "toggle", name = L.CAMERA_ENABLE, desc = L.CAMERA_ENABLE_DESC },
 	{ key = "taxi", type = "toggle", name = L.CAMERA_TAXI, desc = L.CAMERA_TAXI_DESC, parent = "enabled" },
 	{ key = "teleport", type = "toggle", name = L.CAMERA_TELEPORT, desc = L.CAMERA_TELEPORT_DESC, parent = "enabled" },
+	{ key = "bubble", type = "toggle", name = L.CAMERA_BUBBLE, desc = L.CAMERA_BUBBLE_DESC, parent = "enabled", new = true },
 	{ key = "talk", type = "toggle", name = L.CAMERA_TALK, desc = L.CAMERA_TALK_DESC, parent = "enabled" },
 	{ key = "combat", type = "toggle", name = L.CAMERA_COMBAT, desc = L.CAMERA_COMBAT_DESC, parent = "enabled" },
 	{ key = "mounted", type = "toggle", name = L.CAMERA_MOUNTED, desc = L.CAMERA_MOUNTED_DESC, parent = "enabled" },

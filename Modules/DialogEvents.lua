@@ -5,7 +5,7 @@ local Dialog = ns:GetModule("Dialog")
 local P = ns.DialogPrivate
 local Cinematic, Collapse, CreateBubble, CreateButton = P.Cinematic, P.Collapse, P.CreateBubble, P.CreateButton
 local CreateRow, CreateRowGlow, CreateText, Hide = P.CreateRow, P.CreateRowGlow, P.CreateText, P.Hide
-local HideIfWindowsGone, HookWindows, PickSaying, PlaceCurrent = P.HideIfWindowsGone, P.HookWindows, P.PickSaying, P.PlaceCurrent
+local HideIfWindowsGone, HookWindows, NotifyCamera, PickSaying, PlaceCurrent = P.HideIfWindowsGone, P.HookWindows, P.NotifyCamera, P.PickSaying, P.PlaceCurrent
 local Pooled, SPOKEN_SOURCE, ScreenDialog, Show, Trace = P.Pooled, P.SPOKEN_SOURCE, P.ScreenDialog, P.Show, P.Trace
 local UseBlizzard, WindowState, WrapActions, history = P.UseBlizzard, P.WindowState, P.WrapActions, P.history
 local knownWares, merchantPicked, merchantQty, removedPlates = P.knownWares, P.merchantPicked, P.merchantQty, P.removedPlates
@@ -158,6 +158,7 @@ function Dialog:Apply()
 		elseif Dialog.anchorPlate then
 			ns.SetBubblePlate(Dialog.anchorPlate, "dialog", self.db.hidePlate)
 		end
+		NotifyCamera()
 	end
 end
 
@@ -284,6 +285,7 @@ Dialog.options = {
 	{ key = "cinematic", type = "toggle", name = L.DIALOG_CINEMATIC, desc = L.DIALOG_CINEMATIC_DESC, parent = "enabled" },
 	{ key = "hidePlate", type = "toggle", name = L.DIALOG_HIDE_PLATE, desc = L.DIALOG_HIDE_PLATE_DESC, parent = "enabled", new = true },
 	{ key = "onScreen", type = "toggle", name = L.DIALOG_ONSCREEN, desc = L.DIALOG_ONSCREEN_DESC, parent = "enabled", new = true },
+	{ key = "camera", type = "toggle", name = L.DIALOG_CAMERA, desc = L.DIALOG_CAMERA_DESC, parent = "enabled", new = true },
 	{ key = "fallback", type = "toggle", name = L.DIALOG_FALLBACK, desc = L.DIALOG_FALLBACK_DESC, parent = "enabled" },
 	{ key = "merchant", type = "toggle", name = L.DIALOG_MERCHANT, desc = L.DIALOG_MERCHANT_DESC, parent = "enabled", new = true },
 	{ key = "merchantHide", type = "toggle", name = L.DIALOG_MERCHANT_HIDE, desc = L.DIALOG_MERCHANT_HIDE_DESC, parent = "merchant", new = true },

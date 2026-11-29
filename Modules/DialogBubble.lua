@@ -530,6 +530,12 @@ local function CreateBubble()
 		GameTooltip_SetTitle(tooltip, L.DIALOG_TOOL_LOCKED)
 		GameTooltip_AddNormalLine(tooltip, Dialog.showLocked and L.DIALOG_TOOL_LOCKED_ON or L.DIALOG_TOOL_LOCKED_OFF)
 	end)
+	Tool("camera", [[Interface\Icons\INV_Misc_Spyglass_03]], function()
+		Dialog.ToggleCameraFit()
+	end, function(tooltip)
+		GameTooltip_SetTitle(tooltip, L.DIALOG_TOOL_CAMERA)
+		GameTooltip_AddNormalLine(tooltip, Dialog.IsCameraFitOn() and L.DIALOG_TOOL_CAMERA_ON or L.DIALOG_TOOL_CAMERA_OFF)
+	end)
 	Tool("repair", [[Interface\Icons\Trade_BlackSmithing]], function()
 		local tools = ns.MerchantTools
 		if tools then

@@ -27,6 +27,7 @@ local Dialog = ns:NewModule("Dialog", {
 		merchantGroups = true, -- long merchant lists grouped by equipment slot or item class
 		hidePlate = true,      -- the plate of the NPC is hidden while the bubble covers it
 		onScreen = true,       -- a big bubble slides down or aside so that it stays on the screen
+		camera = false,        -- tilt and back up the camera via action camera so the whole bubble fits
 		fallback = true,       -- keep the bubble available when the NPC has no nameplate
 		textSpeed = "INSTANT", -- INSTANT, NORMAL, SLOW: how fast the NPC's words appear
 		portrait = true,       -- only the speaker's portrait for voiced lines

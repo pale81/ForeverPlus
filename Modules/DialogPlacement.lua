@@ -560,7 +560,8 @@ function Dialog.BindSpoken()
 			local portraitMode = Dialog.db.portrait and Dialog.SpokenReads(P.current.view) or false
 			local hidden = portraitMode and not Dialog.db.portraitText
 			if portraitMode ~= P.bubble.portraitMode or hidden ~= P.bubble.wordsHidden
-				or Dialog.PortraitUnit(P.current.view) ~= P.bubble.speaker then
+				or Dialog.PortraitUnit(P.current.view) ~= P.bubble.speaker
+				or Dialog.SkipServiceIntro(P.current.view) ~= P.bubble.serviceIntroHidden then
 				Dialog.Rerender()
 			end
 		end

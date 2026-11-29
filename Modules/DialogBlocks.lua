@@ -42,6 +42,7 @@ local function RenderView(view)
 	local speaker = portraitMode and Dialog.SpeakerUnit(view.kind) or nil
 	frame.portraitMode = portraitMode
 	frame.wordsHidden = wordsHidden
+	frame.serviceIntroHidden = Dialog.SkipServiceIntro(view)
 	local portraitChanged = (speaker ~= nil) ~= frame.Portrait:IsShown()
 	frame.speaker = speaker
 	local faceRoom = speaker and PORTRAIT_SIZE + PORTRAIT_RIM * 2 + PORTRAIT_GAP or 0
@@ -234,7 +235,7 @@ local function RenderView(view)
 			AddText(block.title, palette.title, _G.GameFontNormalLarge and "GameFontNormalLarge" or nil)
 		elseif block.text and block.speech and not screen then
 			AddSpeech(block.text, palette.text)
-		elseif block.text and not screen then
+		elseif block.text and not screen and not (block.serviceIntro and frame.serviceIntroHidden) then
 			AddText(block.text, block.dim and palette.dim or palette.text, block.small and "GameFontHighlightSmall" or nil)
 		elseif block.rows then
 			-- A long list (merchant) scrolls on its own, the text above and the money below stay.

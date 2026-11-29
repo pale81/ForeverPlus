@@ -291,4 +291,6 @@ Dialog.options = {
 	{ key = "merchantHide", type = "toggle", name = L.DIALOG_MERCHANT_HIDE, desc = L.DIALOG_MERCHANT_HIDE_DESC, parent = "merchant", new = true },
 	{ key = "merchantGroups", type = "toggle", name = L.DIALOG_MERCHANT_GROUPS, desc = L.DIALOG_MERCHANT_GROUPS_DESC, parent = "merchant", new = true },
 	{ key = "trainer", type = "toggle", name = L.DIALOG_TRAINER, desc = L.DIALOG_TRAINER_DESC, parent = "enabled", new = true },
+	{ key = "skipServiceIntro", type = "toggle", name = L.DIALOG_SKIP_SERVICE_INTRO,
+		desc = L.DIALOG_SKIP_SERVICE_INTRO_DESC, parent = "enabled" },
 }

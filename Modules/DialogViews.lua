@@ -349,7 +349,7 @@ function Dialog.TrainerView()
 	local blocks = {}
 	local greeting = Readable(GetTrainerGreetingText and GetTrainerGreetingText())
 	if greeting and greeting ~= "" then
-		blocks[#blocks + 1] = { text = greeting }
+		blocks[#blocks + 1] = { text = greeting, serviceIntro = true }
 	end
 	if #rows == 0 then
 		blocks[#blocks + 1] = { text = L.DIALOG_TRAIN_NONE, dim = true }

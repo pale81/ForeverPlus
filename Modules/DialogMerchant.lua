@@ -325,7 +325,7 @@ function Dialog.MerchantView()
 	end
 	local blocks = {}
 	if P.merchantSaying and not buyback then
-		blocks[#blocks + 1] = { text = P.merchantSaying, dim = true }
+		blocks[#blocks + 1] = { text = P.merchantSaying, dim = true, serviceIntro = true }
 	end
 	if #rows > 0 then
 		blocks[#blocks + 1] = { rows = rows, scroll = true, columns = true }

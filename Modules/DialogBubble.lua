@@ -133,7 +133,7 @@ local function ClipMatches(view, clip, source)
 		return false
 	end
 	for _, block in ipairs(view.blocks) do
-		if block.speech and block.text ~= "" and block.text == clip.text then return true end
+		if (block.speech or block.serviceIntro) and block.text ~= "" and block.text == clip.text then return true end
 	end
 	return false
 end
@@ -155,20 +155,55 @@ local function VoiceEnabled(view)
 		and SpokenFlag(spoken, "IsPartOn", source) ~= false
 end
 
--- Query the installed quest reader once, without starting playback. This avoids a text
--- flash during its automatic quest detection and its optional NPC greeting delay.
-local function ExpectVoice(view)
+local function VoiceReader()
 	local env = _G.VoiceOver
 	local reader = type(env) == "table" and rawget(env, "Addon")
-	if not VoiceEnabled(view) or type(reader) ~= "table" or type(reader.GetVisibleLine) ~= "function"
-		or SpokenFlag(reader, "IsAutoplayOn") ~= true
-		or (SPOKEN_SOURCE[view.kind] == "gossip" and SpokenFlag(reader, "IsNever") == true) then return false end
+	if type(reader) == "table" and type(reader.GetVisibleLine) == "function"
+		and SpokenFlag(reader, "IsAutoplayOn") == true then return reader end
+end
+
+local function HasRecording(view, reader, source)
 	local ok, line = pcall(reader.GetVisibleLine, reader, view.kind)
-	if not ok or type(line) ~= "table" or line.textOnly then return false end
+	if not ok then return nil end
+	if type(line) ~= "table" or line.textOnly then return false end
 	return ClipMatches(view, {
-		source = { key = SPOKEN_SOURCE[view.kind] }, text = line.text,
+		source = { key = source }, text = line.text,
 		questID = line.questID, unitGUID = line.unitGUID,
-	}, SPOKEN_SOURCE[view.kind])
+	}, source)
+end
+
+-- Query the reader without starting playback, before it handles the game's event.
+local function ExpectVoice(view)
+	if not VoiceEnabled(view) then return false end
+	local reader, source = VoiceReader(), SPOKEN_SOURCE[view.kind]
+	if not reader or (source == "gossip" and SpokenFlag(reader, "IsNever") == true) then return false end
+	return HasRecording(view, reader, source) == true
+end
+
+local function HasQueuedVoice(view, spoken, source)
+	if type(spoken.GetQueue) ~= "function" then return false end
+	local ok, queue = pcall(spoken.GetQueue, spoken)
+	if ok and type(queue) == "table" then
+		for _, queued in ipairs(queue) do
+			if not queued.textOnly and ClipMatches(view, queued, source) then return true end
+		end
+	end
+	return false
+end
+
+function Dialog.SkipServiceIntro(view)
+	local intro = view.blocks[1]
+	if not (Dialog.db.skipServiceIntro and intro and intro.serviceIntro) then return false end
+	local spoken = _G.Spoken
+	if type(spoken) ~= "table" or SpokenFlag(spoken, "IsCompatible", 1) == false
+		or SpokenFlag(spoken, "IsPartOn", "gossip") ~= true
+		or SpokenFlag(spoken, "IsPaused") == true then return false end
+	local reader = VoiceReader()
+	if not reader or SpokenFlag(reader, "IsNever") == true then return false end
+	local clip = PlayingClip(spoken)
+	if ClipMatches(view, clip, "gossip") and not clip.textOnly then return false end
+	-- A failed recording lookup leaves the greeting readable.
+	return not HasQueuedVoice(view, spoken, "gossip") and HasRecording(view, reader, "gossip") == false
 end
 
 -- A voiced page stays compact before, during and after playback. A paused or
@@ -185,14 +220,7 @@ function Dialog.SpokenReads(view)
 	if ClipMatches(view, clip, source) and not clip.textOnly then return true end
 	if P.current and P.current.view == view and P.current.readView == view then return true end
 	if SpokenFlag(spoken, "IsPaused") == true then return false end
-	if type(spoken.GetQueue) == "function" then
-		local ok, queue = pcall(spoken.GetQueue, spoken)
-		if ok and type(queue) == "table" then
-			for _, queued in ipairs(queue) do
-				if not queued.textOnly and ClipMatches(view, queued, source) then return true end
-			end
-		end
-	end
+	if HasQueuedVoice(view, spoken, source) then return true end
 	return P.current and P.current.view == view and P.current.expectVoice == true
 end
 

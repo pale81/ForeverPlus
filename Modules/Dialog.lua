@@ -23,6 +23,7 @@ local Dialog = ns:NewModule("Dialog", {
 		plates = true,
 		trainer = true,        -- the trainer's list in the bubble too
 		merchant = false,      -- the merchant's wares as a list in the bubble (test)
+		skipServiceIntro = true,
 		merchantHide = false,  -- hide wares that cannot be used or are known already
 		merchantGroups = true, -- long merchant lists grouped by equipment slot or item class
 		hidePlate = true,      -- the plate of the NPC is hidden while the bubble covers it

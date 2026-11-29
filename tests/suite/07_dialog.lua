@@ -873,3 +873,97 @@ end)()
 	ns.DialogPrivate.bubble = savedBubble
 	print("dialog clamp OK")
 end)()
+;(function()
+	local dialog, private = ns:GetModule("Dialog"), ns.DialogPrivate
+	local globals = { "Spoken", "VoiceOver", "GetMerchantNumItems", "GetNumTrainerServices", "GetTrainerGreetingText",
+		"InCombatLockdown", "UnitExists", "UnitGUID" }
+	local saved = {}
+	for _, name in ipairs(globals) do saved[name] = rawget(_G, name) end
+	local enabled, merchant, trainer, skip = dialog.db.enabled, dialog.db.merchant, dialog.db.trainer, dialog.db.skipServiceIntro
+	assert(skip == true, "skip silent service greetings by default")
+	dialog.db.enabled, dialog.db.merchant, dialog.db.trainer = true, true, true
+	GetMerchantNumItems, GetNumTrainerServices = function() return 0 end, function() return 0 end
+	GetTrainerGreetingText = function() return "Welcome, apprentice." end
+	InCombatLockdown = function() return false end
+	UnitExists = function(unit) return unit == "npc" end
+	local guid = "Creature-0-1-1-1-1-1"
+	UnitGUID = function() return guid end
+	local partOn, autoplay, paused, never = true, true, false, false
+	local clip, queued, line, notify, lookupFails
+	local spoken = {
+		IsPartOn = function(_, key) return key == "gossip" and partOn end,
+		IsPaused = function() return paused end,
+		GetNowPlaying = function() return clip end,
+		GetQueue = function() return queued and { queued } or {} end,
+		RegisterCallback = function(_, event, fn) if event == "AUDIO_CHANGED" then notify = fn end end,
+	}
+	_G.VoiceOver = { Addon = {
+		IsAutoplayOn = function() return autoplay end,
+		IsNever = function() return never end,
+		GetVisibleLine = function(_, event)
+			assert(event == "MERCHANT_SHOW" or event == "TRAINER_SHOW")
+			assert(not lookupFails)
+			return line
+		end,
+	} }
+	local function Check(hidden, text, textCount, buttonCount)
+		local bubble, view = private.bubble, private.current.view
+		assert(bubble.serviceIntroHidden == hidden, "service greeting visibility")
+		assert(view.blocks[1].serviceIntro and view.blocks[2].text == text and bubble.lastUsed.button == buttonCount,
+			"service contents and buttons remain available")
+		assert(not textCount or bubble.lastUsed.text == textCount, "only the greeting changes")
+	end
+	_G.Spoken = nil
+	dialog:OnConversation("MERCHANT_SHOW")
+	local merchantTextCount, merchantButtons = private.bubble.lastUsed.text, private.bubble.lastUsed.button
+	Check(false, ns.L.DIALOG_MERCHANT_NONE, merchantTextCount, merchantButtons)
+	_G.Spoken = spoken
+	dialog:OnConversation("MERCHANT_UPDATE")
+	Check(true, ns.L.DIALOG_MERCHANT_NONE, merchantTextCount - 1, merchantButtons)
+	dialog:OnConversation("TRAINER_SHOW")
+	local trainerTextCount, trainerButtons = private.bubble.lastUsed.text, private.bubble.lastUsed.button
+	Check(true, ns.L.DIALOG_TRAIN_NONE, trainerTextCount, trainerButtons)
+	local function CheckTrainer(hidden)
+		Check(hidden, ns.L.DIALOG_TRAIN_NONE, trainerTextCount + (hidden and 0 or 1), trainerButtons)
+	end
+	clip = { source = { key = "gossip" }, text = GetTrainerGreetingText(), unitGUID = "Creature-0-1-1-1-2-1" }
+	notify()
+	CheckTrainer(true)
+	clip.unitGUID, clip.textOnly = guid, true
+	notify()
+	CheckTrainer(true)
+	clip.textOnly = false
+	notify()
+	CheckTrainer(false)
+	queued, clip = clip, nil
+	notify()
+	CheckTrainer(false)
+	queued, line = nil, queued
+	dialog:OnConversation("TRAINER_UPDATE")
+	CheckTrainer(false)
+	line.textOnly = true
+	notify()
+	CheckTrainer(true)
+	lookupFails, line = true, nil
+	notify()
+	CheckTrainer(false)
+	lookupFails, partOn = nil, false
+	notify()
+	CheckTrainer(false)
+	partOn, paused = true, true
+	notify()
+	CheckTrainer(false)
+	paused, autoplay = false, false
+	dialog.Rerender()
+	CheckTrainer(false)
+	autoplay, never = true, true
+	dialog.Rerender()
+	CheckTrainer(false)
+	never, dialog.db.skipServiceIntro = false, false
+	dialog:OnOptionChanged()
+	CheckTrainer(false)
+	dialog.db.enabled, dialog.db.merchant, dialog.db.trainer, dialog.db.skipServiceIntro = enabled, merchant, trainer, skip
+	private.Hide()
+	for _, name in ipairs(globals) do _G[name] = saved[name] end
+	print("dialog silent service greetings OK")
+end)()

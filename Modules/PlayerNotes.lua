@@ -7,7 +7,7 @@ local L = ns.L
 local Notes = ns:NewModule("PlayerNotes", {
 	title = L.NOTES_TITLE,
 	order = 11.9,
-	defaults = { enabled = true, tooltip = true, enemyWarn = true, enemySound = true, enemySoundChoice = "warning" },
+	defaults = { enabled = true, tooltip = true, enemyWarn = true, enemySound = true, enemySoundChoice = "warning", socialTab = true },
 })
 
 local WARN_PAUSE = 300 -- seconds between two warnings about the same player
@@ -15,6 +15,14 @@ local MENUS = { "PLAYER", "ENEMY_PLAYER", "PARTY", "RAID_PLAYER", "FRIEND", "CHA
 	"COMMUNITIES_WOW_MEMBER", "COMMUNITIES_GUILD_MEMBER", "GUILD" }
 local COLORS = { enemy = { 1, 0.35, 0.3 }, friend = { 0.4, 0.9, 0.4 } }
 local warned = {}
+
+local function FoldCase(text)
+	return C_Intl and type(C_Intl.FoldCase) == "function" and C_Intl.FoldCase(text) or text:lower()
+end
+
+local function NormalizeRealm(realm)
+	return (realm:gsub("[%s'%-]", ""))
+end
 
 ---------------------------------------------------------------------------
 -- Pure logic
@@ -25,9 +33,7 @@ function Notes.Key(name, realm, ownRealm)
 	local base, inName = name:match("^([^%-]+)%-(.+)$")
 	if base then name, realm = base, inName end
 	realm = type(realm) == "string" and realm ~= "" and realm or ownRealm or ""
-	realm = realm:gsub("[%s'%-]", "")
-	local key = name .. "-" .. realm
-	return C_Intl and type(C_Intl.FoldCase) == "function" and C_Intl.FoldCase(key) or key:lower()
+	return FoldCase(name .. "-" .. NormalizeRealm(realm))
 end
 
 -- Whether a marked enemy is worth a warning now (and the next allowed time is remembered).
@@ -65,6 +71,49 @@ function Notes.Set(key, display, note, tag)
 	if tag ~= nil then entry.tag = tag ~= false and tag or nil end
 	entry.name = display or entry.name
 	store[key] = (entry.note or entry.tag) and entry or nil
+	Notes:RefreshSocialTab(true)
+end
+
+function Notes.GetList(search, tag)
+	local query = FoldCase(strtrim(search))
+	local ownRealm = FoldCase(NormalizeRealm(OwnRealm()))
+	local rows = {}
+	for key, entry in pairs(Store()) do
+		if type(key) == "string" and type(entry) == "table" and (entry.note or entry.tag)
+			and (not tag or entry.tag == tag) then
+			local name = type(entry.name) == "string" and entry.name ~= "" and entry.name or key
+			local realm = key:match("^[^%-]+%-(.+)$")
+			if realm and realm ~= ownRealm and not name:find("-", 1, true) then
+				name = name .. "-" .. realm
+			end
+			local order = FoldCase(name)
+			if order:find(query, 1, true) or key:find(query, 1, true) then
+				rows[#rows + 1] = { key = key, name = name, order = order, tag = entry.tag }
+			end
+		end
+	end
+	table.sort(rows, function(a, b)
+		if a.order == b.order then return a.key < b.key end
+		return a.order < b.order
+	end)
+	return rows
+end
+
+function Notes.MarkByName(name, tag)
+	name = strtrim(name)
+	if name:find("[%c|]") then return false end
+	local character, realm = name:match("^([^%-]+)%-(.+)$")
+	if not character and name:find("-", 1, true) then return false end
+	character = strtrim(character or name)
+	realm = realm and strtrim(realm)
+	local regional = RegionalUniqueNamesEnabled and RegionalUniqueNamesEnabled() == true
+	if not (character:match("^%S+$") or (regional and character:match("^%S+ %S+$")))
+		or (realm and NormalizeRealm(realm) == "") then
+		return false
+	end
+	local key = Notes.Key(character, realm, OwnRealm())
+	Notes.Set(key, realm and (character .. "-" .. realm) or character, nil, tag)
+	return true
 end
 
 -- The key and display name of a player unit, nil for anything else or while the game keeps it secret.
@@ -80,11 +129,24 @@ end
 ---------------------------------------------------------------------------
 -- Right-click menu, note window
 ---------------------------------------------------------------------------
-local function EditNote(key, display)
+local function EditNote(key, display, storedName)
 	local entry = Notes.Get(key)
 	ns.ShowEditWindow("PlayerNote", L.NOTES_EDIT_TITLE:format(display), entry and entry.note or "", SAVE, function(text)
-		Notes.Set(key, display, text)
+		Notes.Set(key, storedName, text)
 	end, L.NOTES_EDIT_HINT)
+end
+
+function Notes.AddEntryMenu(root, key, display, storedName)
+	root:CreateButton(L.NOTES_EDIT, function() EditNote(key, display, storedName) end)
+	for _, tag in ipairs({ "enemy", "friend" }) do
+		root:CreateCheckbox(tag == "enemy" and L.NOTES_ENEMY or L.NOTES_FRIEND, function()
+			local entry = Notes.Get(key)
+			return entry ~= nil and entry.tag == tag
+		end, function()
+			local entry = Notes.Get(key)
+			Notes.Set(key, storedName, nil, not (entry and entry.tag == tag) and tag or false)
+		end)
+	end
 end
 
 local function AddMenuEntries(_, root, context)
@@ -98,16 +160,7 @@ local function AddMenuEntries(_, root, context)
 	if not key then return end
 	root:CreateDivider()
 	root:CreateTitle(L.NOTES_TITLE)
-	root:CreateButton(L.NOTES_EDIT, function() EditNote(key, display) end)
-	for _, tag in ipairs({ "enemy", "friend" }) do
-		root:CreateCheckbox(tag == "enemy" and L.NOTES_ENEMY or L.NOTES_FRIEND, function()
-			local entry = Notes.Get(key)
-			return entry ~= nil and entry.tag == tag
-		end, function()
-			local entry = Notes.Get(key)
-			Notes.Set(key, display, nil, not (entry and entry.tag == tag) and tag or false)
-		end)
-	end
+	Notes.AddEntryMenu(root, key, display, display)
 end
 
 ---------------------------------------------------------------------------
@@ -154,14 +207,17 @@ function Notes:OnLogin()
 	end
 	TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Unit, ns.Measured("PlayerNotes: tooltip", OnUnitTooltip))
 	self:Apply()
+	self:InitializeSocialTab()
 end
 
-function Notes:OnOptionChanged()
-	self:Apply()
+function Notes:OnOptionChanged(key)
+	if key ~= "socialTab" then self:Apply() end
+	if key == "enabled" or key == "socialTab" then self:UpdateSocialTabVisibility() end
 end
 
 Notes.options = {
 	{ key = "enabled", type = "toggle", name = L.NOTES_ENABLE, desc = L.NOTES_ENABLE_DESC },
+	{ key = "socialTab", type = "toggle", name = L.NOTES_SOCIAL_TITLE, desc = L.NOTES_SOCIAL_DESC, parent = "enabled" },
 	{ key = "tooltip", type = "toggle", name = L.NOTES_TOOLTIP, desc = L.NOTES_TOOLTIP_DESC, parent = "enabled" },
 	{ key = "enemyWarn", type = "toggle", name = L.NOTES_WARN, desc = L.NOTES_WARN_DESC, parent = "enabled" },
 	{ key = "enemySound", type = "toggle", name = L.NOTES_WARN_SOUND, parent = "enemyWarn" },

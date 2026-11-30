@@ -118,6 +118,7 @@ Modules\Roleplay.xml
 Modules\RoleplayMSP.lua
 Modules\Roleplay.lua
 Modules\PlayerNotes.lua
+Modules\PlayerNotesSocial.lua
 Modules\Scout.lua
 Modules\Upgrades.lua
 Modules\Flight.lua

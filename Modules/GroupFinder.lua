@@ -627,13 +627,13 @@ end
 
 local questButtons = {} -- parent frame (tracker block, quest log title) -> our button
 
-local function QuestButton(parent)
+local function QuestButton(parent, size)
 	local button = questButtons[parent]
 	if button then
 		return button
 	end
 	button = CreateFrame("Button", nil, parent)
-	button:SetSize(16, 16)
+	button:SetSize(size, size)
 	button:SetFrameLevel(parent:GetFrameLevel() + 5)
 	local icon = button:CreateTexture(nil, "ARTWORK")
 	icon:SetAllPoints()
@@ -658,8 +658,7 @@ local function QuestButton(parent)
 	return button
 end
 
--- Shows or hides the button on a parent for a quest; anchor: where it sits on the parent.
-local function ShowQuestButton(parent, questID, facts, point, x, y)
+local function ShowQuestButton(parent, questID, facts, checkbox)
 	local ids = GroupFinder.db.questButton and questID and QuestActivities(questID, facts)
 	local button = questButtons[parent]
 	if not ids then
@@ -668,10 +667,15 @@ local function ShowQuestButton(parent, questID, facts, point, x, y)
 		end
 		return
 	end
-	button = QuestButton(parent)
+	button = QuestButton(parent, checkbox and 12 or 16)
 	button.questID, button.activities = questID, ids
 	button:ClearAllPoints()
-	button:SetPoint(point, parent, point, x, y)
+	if checkbox then
+		-- The quest log has room in the margin after the tracking checkbox.
+		button:SetPoint("LEFT", checkbox, "RIGHT", 1, 0)
+	else
+		button:SetPoint("TOPRIGHT", parent, "TOPRIGHT")
+	end
 	button:Show()
 end
 
@@ -681,7 +685,7 @@ local function UpdateTracker()
 	end
 	local facts = LogFacts()
 	QuestObjectiveTracker:EnumerateActiveBlocks(function(block)
-		ShowQuestButton(block, block.poiQuestID or block.id, facts, "TOPRIGHT", 0, 0)
+		ShowQuestButton(block, block.poiQuestID or block.id, facts)
 	end)
 end
 
@@ -695,7 +699,7 @@ local function UpdateLog()
 	end
 	local facts = LogFacts()
 	for title in pool:EnumerateActive() do
-		ShowQuestButton(title, title.questID, facts, "RIGHT", -22, 0)
+		ShowQuestButton(title, title.Checkbox and title.questID, facts, title.Checkbox)
 	end
 end
 

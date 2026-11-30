@@ -275,6 +275,65 @@
 	print("runtime stutter optimizations OK")
 end)()
 ;(function()
+	local finder = ns:GetModule("GroupFinder")
+	local updateLog = uv(finder.OnOptionChanged, "UpdateLog")
+	local updateTracker = uv(finder.OnOptionChanged, "UpdateTracker")
+	local showButton = uv(updateLog, "ShowQuestButton")
+	local savedActivities = uv(showButton, "QuestActivities")
+	local savedCreate, savedScroll, savedTracker = CreateFrame, rawget(_G, "QuestScrollFrame"), QuestObjectiveTracker
+	local savedQuestLog, savedEnabled, savedSignUp = C_QuestLog, finder.db.questButton, finder.SignUp
+	local row, block = NewFrame("Button"), NewFrame("Frame")
+	row.questID, row.Checkbox, row.h = 2922, NewFrame("Frame"), 41
+	block.poiQuestID = row.questID
+	local activeRows = { [row] = true }
+	QuestScrollFrame = { titleFramePool = { EnumerateActive = function() return pairs(activeRows) end } }
+	QuestObjectiveTracker = { EnumerateActiveBlocks = function(_, visit) visit(block) end }
+	C_QuestLog = { GetNumQuestLogEntries = function() return 0 end }
+	setuv(showButton, "QuestActivities", function(questID) return questID == 2922 and { 90 } or nil end)
+	local buttons, clickedQuestID = {}, nil
+	CreateFrame = function(kind, name, parent)
+		local button = savedCreate(kind, name, parent)
+		button.SetSize = function(self, width, height) self.w, self.h = width, height end
+		button.SetPoint = function(self, ...) self.anchor = { ... } end
+		buttons[parent] = button
+		return button
+	end
+	finder.SignUp = function(questID) clickedQuestID = questID end
+	finder.db.questButton = true
+	updateLog()
+	updateTracker()
+	local eye, trackerEye = buttons[row], buttons[block]
+	local function CheckLogEye()
+		local point, anchor, relativePoint, x, y = unpack(eye.anchor)
+		-- Forever's 290-wide quest row starts 4 points into the 308-wide scroll frame.
+		assert(eye:IsShown() and point == "LEFT" and anchor == row.Checkbox and relativePoint == "RIGHT"
+			and y == 0 and x > 0 and 4 + 290 + x + eye:GetWidth() <= 308,
+			"quest log eye fits beside the tracking checkbox regardless of title or objective height")
+	end
+	CheckLogEye()
+	row.h = 28
+	updateLog()
+	CheckLogEye()
+	assert(trackerEye.anchor[1] == "TOPRIGHT" and trackerEye.anchor[2] == block and trackerEye:GetWidth() == 16,
+		"tracker eye keeps its original position and size")
+	eye:GetScript("OnClick")(eye)
+	assert(clickedQuestID == 2922, "clicking the relocated eye still lists its quest")
+	row.questID = 2923
+	updateLog()
+	assert(not eye:IsShown(), "reused quest row hides the eye for a solo quest")
+	row.questID = 2922
+	updateLog()
+	CheckLogEye()
+	finder.db.questButton = false
+	updateLog()
+	updateTracker()
+	assert(not eye:IsShown() and not trackerEye:IsShown(), "the option hides both quest buttons")
+	CreateFrame, QuestScrollFrame, QuestObjectiveTracker = savedCreate, savedScroll, savedTracker
+	C_QuestLog, finder.db.questButton, finder.SignUp = savedQuestLog, savedEnabled, savedSignUp
+	setuv(showButton, "QuestActivities", savedActivities)
+	print("group quest button layout OK")
+end)()
+;(function()
 	-- CPU display accuracy: nested ns.Measured self-time, per-column colors, and ignoring <5 ms calls as peak/slow culprits.
 	local info = ns:GetModule("Info")
 	local setup = uv(info.UpdatePerformance, "SetupProfilerSampler")

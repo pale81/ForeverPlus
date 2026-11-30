@@ -128,6 +128,7 @@ Modules\Waypoint.lua
 Modules\WaypointBlizzardQuest.lua
 Modules\GuidingWind.lua
 Modules\GuidingWindGust.lua
+Modules\GuidingWindSilk.lua
 Modules\Moments.lua
 Modules\Chronicle.lua
 Modules\Landing.lua

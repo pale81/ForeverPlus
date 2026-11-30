@@ -2491,3 +2491,7 @@ L.ITEMS_MARK_UNUSABLE_BOUND_DESC = "Behandelt seelengebundene Rüstung und Waffe
 L.ITEMS_JUNK_UNUSABLE = "Niemals nutzbare seelengebundene Ausrüstung (in Taschen)"
 L.WORLDMAP_QUEST_AREAS = "Questgebiete zeigen"
 L.WORLDMAP_QUEST_AREAS_DESC = "Zeigt Blizzards blaue Gebiete um die runden Questsymbole auf der Weltkarte und der Minimap. Ausgeschaltet bleiben die Symbole sichtbar. Gilt für Karte und Minimap gemeinsam."
+L.WIND_STYLE = "Windstil"
+L.WIND_STYLE_DESC = "Wählt, wie der Leitwind aussieht. „Standard“ ist der bisherige Wind. „Seidensturm“ hebt Blätter um deine Füße an, bündelt sie mit Seidenbändern zu einem Strom, der genau auf das Ziel zuläuft, lässt helle Wellen wie wogendes Gras über den Boden rollen, dunkelt kurz die Bildränder ab und lässt den Zielpunkt am Horizont aufleuchten."
+L.WIND_STYLE_STANDARD = "Standard"
+L.WIND_STYLE_SILK = "Seidensturm"

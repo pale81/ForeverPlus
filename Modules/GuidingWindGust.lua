@@ -319,6 +319,12 @@ end
 
 local function StartGust(angle, options)
 	options = options or {}
+	local style = P.ActiveStyle()
+	P.HideStyles(style)
+	if style.start then
+		HideGust()
+		return style.start(angle, options)
+	end
 	EnsureOverlay()
 	P.root:SetFrameStrata(options.preview and "FULLSCREEN_DIALOG" or "LOW")
 
@@ -567,6 +573,18 @@ function GuidingWind.OnWaypointChanged()
 end
 
 function GuidingWind.GetState()
+	local style = P.ActiveStyle()
+	if style.state then
+		local gust, shown = style.state()
+		return {
+			active = gust ~= nil,
+			angle = gust and gust.angle or nil,
+			biome = gust and gust.biomeKey or nil,
+			manual = gust and gust.manual or false,
+			timerActive = P.autoTimer ~= nil,
+			rootShown = shown and true or false,
+		}
+	end
 	return {
 		active = P.gust ~= nil,
 		angle = P.gust and P.gust.angle or nil,
@@ -600,6 +618,7 @@ function GuidingWind:Apply()
 		CancelAutoTimer()
 		StopGustSound()
 		HideGust()
+		P.HideStyles()
 	end
 	local waypoint = ns:GetModule("Waypoint")
 	if waypoint and waypoint.Refresh then
@@ -629,6 +648,11 @@ function GuidingWind:OnOptionChanged(key)
 		end
 		return
 	end
+	if key == "style" then
+		HideGust()
+		P.HideStyles()
+		return
+	end
 	if key == "autoGusts" or key == "interval" then
 		ScheduleAutoGust()
 		return
@@ -653,6 +677,14 @@ GuidingWind.options = {
 	{ key = "strength", type = "slider", name = L.WIND_STRENGTH, desc = L.WIND_STRENGTH_DESC,
 		min = 30, max = 100, step = 5, format = function(v) return ("%d %%"):format(v) end,
 		parent = "enabled", new = true },
+	{ key = "style", type = "dropdown", name = L.WIND_STYLE, desc = L.WIND_STYLE_DESC, parent = "enabled", new = true,
+		values = function()
+			local values = {}
+			for _, style in ipairs(GuidingWind.Styles()) do
+				values[#values + 1] = { style.key, style.name }
+			end
+			return values
+		end },
 	{ type = "button", id = "preview", name = L.WIND_PREVIEW, text = L.WIND_PREVIEW_BUTTON, desc = L.WIND_PREVIEW_DESC,
 		func = function() GuidingWind.Preview(0) end },
 }

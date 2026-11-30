@@ -2378,3 +2378,7 @@ L.ITEMS_MARK_UNUSABLE_BOUND_DESC = "Automatically treats soulbound armor and wea
 L.ITEMS_JUNK_UNUSABLE = "Never-usable soulbound gear (in bags)"
 L.WORLDMAP_QUEST_AREAS = "Show quest areas"
 L.WORLDMAP_QUEST_AREAS_DESC = "Shows Blizzard's blue areas around the round quest symbols on the world map and the minimap. When off, the symbols stay visible. Applies to the map and the minimap together."
+L.WIND_STYLE = "Wind style"
+L.WIND_STYLE_DESC = "Chooses how the Guiding Wind looks. \"Standard\" is the original wind. \"Silk Storm\" lifts leaves around your feet, gathers them with silk ribbons into one stream that runs straight to the target, rolls pale waves like swaying grass across the ground, briefly darkens the screen edges and lights up the target point on the horizon."
+L.WIND_STYLE_STANDARD = "Standard"
+L.WIND_STYLE_SILK = "Silk Storm"

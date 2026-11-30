@@ -1,0 +1,40 @@
+-- Items without bonuses: the higher armor decides, even where the small armor weight leaves the ratings level.
+(function()
+	local savedProfile = upvalue(getW, "weights")
+	local savedEquipped, savedEquippable = GetInventoryItemLink, C_Item.IsEquippableItem
+	local savedInfo, savedStats, savedTooltip = C_Item.GetItemInfoInstant, C_Item.GetItemStats, C_TooltipInfo.GetHyperlink
+	C_TooltipInfo.GetHyperlink = function() return { lines = {} } end
+	C_Item.GetItemInfoInstant = function(link)
+		local item = ITEMS[link]
+		return 1, nil, nil, item[1], nil, item[2], item[3]
+	end
+	C_Item.GetItemStats = function(link) return ITEMS[link][4] end
+	local clear = uv(uv(itemsMod.OnOptionChanged, "QueueWeighRefresh"), "ClearWeighCaches")
+	local worn, thicker, thinner, bonus = "plainCloak10", "plainCloak12", "plainCloak8", "intCloak9"
+	ITEMS[worn] = { "INVTYPE_CLOAK", 4, 1, { RESISTANCE0_NAME = 10 } }
+	ITEMS[thicker] = { "INVTYPE_CLOAK", 4, 1, { RESISTANCE0_NAME = 12 } }
+	ITEMS[thinner] = { "INVTYPE_CLOAK", 4, 1, { RESISTANCE0_NAME = 8 } }
+	ITEMS[bonus] = { "INVTYPE_CLOAK", 4, 1, { RESISTANCE0_NAME = 9, ITEM_MOD_INTELLECT_SHORT = 1 } }
+	GetInventoryItemLink = function(_, slot) return slot == 15 and worn or nil end
+	C_Item.IsEquippableItem = function() return true end
+	setuv(getW, "weights", upvalue(getW, "WEIGHTS").MAGE[3])
+	clear()
+
+	local score, equippedScore = compare(thicker)
+	assert(math.abs(score - equippedScore) <= 0.01, "two more armor stay within the tie of a caster's ratings")
+	assert(ns.ItemLinkUpgradeState(thicker) == true, "the cloak with more armor is an upgrade")
+	assert(BagComparisonState(0, 1, thinner) == "worse", "the cloak with less armor is worse")
+	assert(ns.ItemLinkUpgradeState(worn) == false, "the same armor stays level")
+	local winner = ns.CompareWinner(thicker, { worn })
+	assert(winner == "hovered", "the comparison tooltip follows the armor")
+	winner = ns.CompareWinner(thinner, { worn })
+	assert(winner == "worn", "the comparison tooltip marks the worn cloak with more armor")
+	assert(ns.ItemLinkUpgradeState(bonus) == true, "a bonus still outweighs one point less armor")
+
+	clear()
+	ITEMS[worn], ITEMS[thicker], ITEMS[thinner], ITEMS[bonus] = nil, nil, nil, nil
+	GetInventoryItemLink, C_Item.IsEquippableItem = savedEquipped, savedEquippable
+	C_Item.GetItemInfoInstant, C_Item.GetItemStats, C_TooltipInfo.GetHyperlink = savedInfo, savedStats, savedTooltip
+	setuv(getW, "weights", savedProfile)
+	print("armor decides between items without bonuses OK")
+end)()

@@ -464,30 +464,72 @@ end
 -- Set by CompareScores when its result depends on the bags; such results are not cached.
 local partnerDependent = false
 
--- The best usable item in the bags for the other hand (main true: the main hand), skipping one copy of
--- the compared item itself. Returns its score and bonus against Humanoids, nil when there is none.
-local function BestPartner(link, main)
-	local best, bestBonus
-	local skipped = false
+-- The usable items in the bags for one hand (main true: the main hand) in bag order, with their score and
+-- bonus against Humanoids; first[link] is the entry of the first slot holding that link (false: not usable).
+local function PartnerCandidates(main)
+	local list, first = {}, {}
 	for bag = BACKPACK_CONTAINER, NUM_TOTAL_EQUIPPED_BAG_SLOTS do
 		for slot = 1, C_Container.GetContainerNumSlots(bag) do
 			local info = C_Container.GetContainerItemInfo(bag, slot)
 			local other = info and info.hyperlink
-			if other == link and not skipped then
-				skipped = true
-			elseif other then
+			if other then
+				local entry = false
 				local _, _, _, equipLoc, _, classID, subClassID = C_Item.GetItemInfoInstant(other)
 				if FitsHand(equipLoc, main) and not (classID == Enum.ItemClass.Weapon and IGNORED_WEAPONS[subClassID])
 					and C_Item.IsItemDataCachedByID(other) and CanUse(bag, slot) then
 					local value, bonus = Score(other, false, not main)
-					if not best or value > best then
-						best, bestBonus = value, bonus
-					end
+					entry = { value = value, bonus = bonus }
+					list[#list + 1] = entry
+				end
+				if first[other] == nil then
+					first[other] = entry
 				end
 			end
 		end
 	end
+	list.first = first
+	return list
+end
+
+-- The best usable item in the bags for the other hand (main true: the main hand), skipping one copy of
+-- the compared item itself. Returns its score and bonus against Humanoids, nil when there is none.
+-- During a bag weigh pass the bags are searched once per hand: the lists wait in P.partnerCache under the
+-- keys true and false (the item results there have link strings as keys) until the next full pass empties it.
+local function BestPartner(link, main)
+	local list = P.weighActive and P.partnerCache[main]
+	if not list then
+		list = PartnerCandidates(main)
+		if P.weighActive then
+			P.partnerCache[main] = list
+		end
+	end
+	local skip = list.first[link]
+	local best, bestBonus
+	for _, entry in ipairs(list) do
+		if entry ~= skip and (not best or entry.value > best) then
+			best, bestBonus = entry.value, entry.bonus
+		end
+	end
 	return best, bestBonus
+end
+
+-- The weapons, shields and off hands in the bags (sorted links, "?" for one still loading): what the partner
+-- ratings depend on, so a bag update that leaves it as it was does not have to weigh the other bags again.
+local function HandItemsSignature()
+	local links = {}
+	for bag = BACKPACK_CONTAINER, NUM_TOTAL_EQUIPPED_BAG_SLOTS do
+		for slot = 1, C_Container.GetContainerNumSlots(bag) do
+			local link = C_Container.GetContainerItemLink(bag, slot)
+			if link and not ns.Secret(link) then
+				local equipLoc = select(4, C_Item.GetItemInfoInstant(link))
+				if MAIN_HAND_TYPES[equipLoc] or OFF_HAND_TYPES[equipLoc] or equipLoc == "INVTYPE_WEAPONOFFHAND" then
+					links[#links + 1] = C_Item.IsItemDataCachedByID(link) and link or link .. "?"
+				end
+			end
+		end
+	end
+	table.sort(links)
+	return table.concat(links, "\n")
 end
 
 -- Returns the weighted value of the item and of the weakest equipped item it
@@ -796,6 +838,7 @@ P.CanUse = CanUse
 P.ClearWeighCaches = ClearWeighCaches
 P.CompareScores = CompareScores
 P.EquippedScore = EquippedScore
+P.HandItemsSignature = HandItemsSignature
 P.HasEquippedTwoHand = HasEquippedTwoHand
 P.LinkComparisonState = LinkComparisonState
 P.LinkUpgradeState = LinkUpgradeState

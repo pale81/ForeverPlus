@@ -177,6 +177,20 @@ local function RefreshMerchant()
 	Dialog:OnConversation("MERCHANT_UPDATE")
 end
 
+-- Stock and money updates and loaded ware data redraw the list at most once per frame, in the next one (one
+-- callback per ware still loading would otherwise redraw the whole list once per ware).
+local merchantRefreshQueued = false
+local function QueueMerchantRefresh()
+	if merchantRefreshQueued then
+		return
+	end
+	merchantRefreshQueued = true
+	ns.NextFrame("Dialog: merchant refresh", function()
+		merchantRefreshQueued = false
+		RefreshMerchant()
+	end)
+end
+
 function Dialog.MerchantView()
 	local money = GetMoney()
 	local buyback = P.merchantMode == "buyback"
@@ -261,7 +275,7 @@ function Dialog.MerchantView()
 				number = wareNumber,
 				arrowSlot = arrowSlot,
 				upgrade = arrowSlot and info.isUsable ~= false
-					and ns.RewardComparisonState(GetMerchantItemLink(index), RefreshMerchant) or false,
+					and ns.RewardComparisonState(GetMerchantItemLink(index), QueueMerchantRefresh) or false,
 				dim = info.isPurchasable == false,
 				picked = isPicked, -- in the basket: a tick on the icon, a green tint and the quantity field
 				counter = isPicked and not buyback and QuantityOf(index) or nil,
@@ -442,3 +456,4 @@ P.PickSaying = PickSaying
 P.knownWares = knownWares
 P.merchantPicked = merchantPicked
 P.merchantQty = merchantQty
+P.QueueMerchantRefresh = QueueMerchantRefresh

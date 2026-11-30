@@ -619,3 +619,56 @@ end)()
 	C_GossipInfo, UnitName, UnitExists = savedGossip, savedName, savedExists
 	print("dialog bubble sizing OK")
 end)()
+;(function()
+	-- Merchant: stock updates and loaded ware data redraw the list once per frame, in the next one.
+	local dialog = ns:GetModule("Dialog")
+	local P = ns.DialogPrivate
+	local saved = { next = ns.NextFrame, conversation = rawget(dialog, "OnConversation"), enabled = dialog.db.enabled,
+		merchant = dialog.db.merchant, compare = ns.RewardComparisonState, tools = ns.MerchantTools }
+	local queued, redraws = {}, 0
+	ns.NextFrame = function(name, fn) queued[#queued + 1] = { name = name, fn = fn } end
+	dialog.db.enabled, dialog.db.merchant = true, true
+	dialog:Apply()
+	local handler = uv(ns.RegisterEvent, "listeners").MERCHANT_UPDATE[dialog]
+	dialog.OnConversation = function(_, event)
+		assert(event == "MERCHANT_UPDATE", "the queued redraw is a merchant update")
+		redraws = redraws + 1
+	end
+	handler(dialog, "MERCHANT_UPDATE")
+	handler(dialog, "MERCHANT_UPDATE")
+	P.QueueMerchantRefresh()
+	assert(#queued == 1 and redraws == 0, "updates in one frame wait for one redraw in the next")
+	assert(queued[1].name == "Dialog: merchant refresh", "the redraw keeps a measured name")
+	table.remove(queued, 1).fn()
+	assert(redraws == 1, "one redraw")
+	handler(dialog, "MERCHANT_UPDATE")
+	assert(#queued == 1, "a later update queues the next redraw")
+	table.remove(queued, 1).fn()
+	-- A ware whose data is still loading asks for the queued redraw, not for one of its own.
+	local callbacks = {}
+	ns.MerchantTools = nil
+	ns.RewardComparisonState = function(_, onLoaded)
+		callbacks[#callbacks + 1] = onLoaded
+		return false
+	end
+	local items = ns:GetModule("Items")
+	local wasReward = items.db.rewardUpgrade
+	items.db.rewardUpgrade = true
+	local savedMerchant = { GetMerchantNumItems, C_MerchantFrame, GetMerchantItemLink, GetMoney, CanMerchantRepair }
+	GetMerchantNumItems = function() return 2 end
+	C_MerchantFrame = { GetItemInfo = function(i) return { name = "Ware" .. i, texture = 1, price = 10, stackCount = 1,
+		numAvailable = -1, isPurchasable = true, isUsable = true } end }
+	GetMerchantItemLink = function(i) return "item:" .. i end
+	GetMoney = function() return 1000 end
+	CanMerchantRepair = function() return false end
+	dialog.MerchantView()
+	assert(#callbacks == 2 and callbacks[1] == P.QueueMerchantRefresh and callbacks[2] == P.QueueMerchantRefresh,
+		"loading wares share the queued redraw")
+	GetMerchantNumItems, C_MerchantFrame, GetMerchantItemLink, GetMoney, CanMerchantRepair = unpack(savedMerchant, 1, 5)
+	items.db.rewardUpgrade = wasReward
+	ns.NextFrame, dialog.OnConversation, ns.RewardComparisonState, ns.MerchantTools = saved.next, saved.conversation,
+		saved.compare, saved.tools
+	dialog.db.enabled, dialog.db.merchant = saved.enabled, saved.merchant
+	dialog:Apply()
+	print("merchant redraw once per frame OK")
+end)()

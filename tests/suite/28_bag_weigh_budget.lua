@@ -139,3 +139,116 @@
 	P.ClearWeighCaches()
 	print("bag weighing budget OK")
 end)()
+-- Items: in a weigh pass the bags are searched for weapon partners once per hand, not once per weapon; a bag
+-- update that leaves the weapons, shields and off hands as they were does not weigh the other bags again.
+;(function()
+	local saved = {
+		info = C_Item.GetItemInfoInstant, stats = C_Item.GetItemStats, cached = C_Item.IsItemDataCachedByID,
+		link = GetInventoryItemLink, exists = C_Item.DoesItemExist, location = ItemLocation.CreateFromEquipmentSlot,
+		hyperlink = C_TooltipInfo.GetHyperlink, bagItem = C_TooltipInfo.GetBagItem,
+		slots = C_Container.GetContainerNumSlots, item = C_Container.GetContainerItemInfo,
+		bagLink = C_Container.GetContainerItemLink, equippable = C_Item.IsEquippableItem,
+		dual = rawget(_G, "CanDualWield"), weights = upvalue(getW, "weights"), clock = debugprofilestop,
+		arrow = itemsMod.db.upgradeArrow, popup = itemsMod.db.upgradePopup, frameButton = ns.FrameItemButton,
+		combined = rawget(_G, "ContainerFrameCombinedBags"), frames = ContainerFrameContainer.ContainerFrames,
+	}
+	local P = ns.ItemsPrivate
+	local WEAPON, ARMOR = Enum.ItemClass.Weapon, Enum.ItemClass.Armor
+	local items = {
+		great = { "INVTYPE_2HWEAPON", WEAPON, 1, 10 },
+		mace = { "INVTYPE_WEAPON", WEAPON, 4, 8 },
+		weakMace = { "INVTYPE_WEAPONMAINHAND", WEAPON, 4, 3 },
+		shield = { "INVTYPE_SHIELD", ARMOR, 6, 4 },
+		bigShield = { "INVTYPE_SHIELD", ARMOR, 6, 5 },
+		cloth = { "INVTYPE_CHEST", ARMOR, 1, 1 },
+	}
+	local bag = { "mace", "weakMace", "shield", "bigShield", "mace", "shield" }
+	local otherBag = { "cloth" }
+	local reads = 0
+	debugprofilestop = function() return 0 end
+	C_Item.GetItemInfoInstant = function(link)
+		local d = items[link]
+		return 1, nil, nil, d[1], nil, d[2], d[3]
+	end
+	C_Item.GetItemStats = function(link) return { ITEM_MOD_STRENGTH_SHORT = items[link][4] } end
+	C_Item.IsEquippableItem = function(link) return items[link] ~= nil end
+	C_Item.IsItemDataCachedByID = function() return true end
+	GetInventoryItemLink = function(_, slot) return slot == INVSLOT_MAINHAND and "great" or nil end
+	ItemLocation.CreateFromEquipmentSlot = function(_, slot) return { slot = slot } end
+	C_Item.DoesItemExist = function(location) return location.slot == INVSLOT_MAINHAND end
+	C_TooltipInfo.GetHyperlink = function() return { lines = {} } end
+	C_TooltipInfo.GetBagItem = function() return { lines = {} } end
+	C_Container.GetContainerNumSlots = function(id) return id == 0 and #bag or id == 1 and #otherBag or 0 end
+	C_Container.GetContainerItemLink = function(id, slot)
+		return id == 0 and bag[slot] or id == 1 and otherBag[slot] or nil
+	end
+	C_Container.GetContainerItemInfo = function(id, slot)
+		reads = reads + 1
+		local link = C_Container.GetContainerItemLink(id, slot)
+		return link and { hyperlink = link, quality = 2 }
+	end
+	CanDualWield = function() return false end
+	ns.FrameItemButton = nil
+	setuv(getW, "weights", { STR = 1 })
+	itemsMod.db.upgradeArrow, itemsMod.db.upgradePopup = true, false
+	P.ClearWeighCaches()
+
+	local buttons = {}
+	for slot = 1, #bag do
+		local button = NewFrame("ItemButton")
+		button.GetBagID = function() return 0 end
+		button.GetID = function() return slot end
+		button.UpgradeIcon = NewFrame("Texture")
+		button.UpgradeIcon.shown = false
+		buttons[slot] = button
+	end
+	local frame = NewFrame("Frame")
+	frame.EnumerateValidItems = function()
+		local i = 0
+		return function()
+			i = i + 1
+			if buttons[i] then
+				return i, buttons[i]
+			end
+		end
+	end
+	local UpdateAllBags = upvalue(itemsMod.OnOptionChanged, "UpdateAllBags")
+	local UpdateContainerFrame = upvalue(UpdateAllBags, "UpdateContainerFrame")
+	local slots = #bag + #otherBag
+	UpdateContainerFrame(frame)
+	-- One read per button, plus one search of the bags for each hand.
+	assert(reads <= #bag + 2 * slots, "one partner search per hand and pass (" .. reads .. " reads)")
+	assert(buttons[1].UpgradeIcon.shown == true, "the mace with the shield from the bags is an upgrade")
+	assert(buttons[4].UpgradeIcon.shown == true, "the big shield with the mace is an upgrade")
+	assert(itemsMod:IsBagItemDowngrade(buttons[2], 0, 2), "the weak mace with the big shield is worse")
+
+	ContainerFrameCombinedBags, ContainerFrameContainer.ContainerFrames = false, { frame }
+	local onBagUpdate = upvalue(itemsMod.Refresh, "OnBagUpdateDelayed")
+	onBagUpdate(itemsMod)
+	reads = 0
+	otherBag[2] = "cloth"
+	onBagUpdate(itemsMod)
+	assert(reads == 0, "another chest piece leaves the weapon ratings as they were")
+	bag[3], bag[4], bag[6] = nil, nil, nil
+	onBagUpdate(itemsMod)
+	assert(reads > 0 and not itemsMod:IsBagItemDowngrade(buttons[2], 0, 2), "a shield gone: the weapons are weighed again")
+	-- Bags closed meanwhile: the next update weighs again, whatever the weapons were before.
+	frame:Hide()
+	onBagUpdate(itemsMod)
+	frame:Show()
+	reads = 0
+	onBagUpdate(itemsMod)
+	assert(reads > 0, "after the bags were closed the next update weighs again")
+
+	ContainerFrameCombinedBags, ContainerFrameContainer.ContainerFrames = saved.combined, saved.frames
+	C_Item.GetItemInfoInstant, C_Item.GetItemStats, C_Item.IsItemDataCachedByID = saved.info, saved.stats, saved.cached
+	GetInventoryItemLink, C_Item.DoesItemExist, ItemLocation.CreateFromEquipmentSlot = saved.link, saved.exists, saved.location
+	C_TooltipInfo.GetHyperlink, C_TooltipInfo.GetBagItem = saved.hyperlink, saved.bagItem
+	C_Container.GetContainerNumSlots, C_Container.GetContainerItemInfo = saved.slots, saved.item
+	C_Container.GetContainerItemLink, C_Item.IsEquippableItem, CanDualWield = saved.bagLink, saved.equippable, saved.dual
+	debugprofilestop, itemsMod.db.upgradeArrow, itemsMod.db.upgradePopup = saved.clock, saved.arrow, saved.popup
+	ns.FrameItemButton = saved.frameButton
+	setuv(getW, "weights", saved.weights)
+	P.ClearWeighCaches()
+	print("bag partner search OK")
+end)()

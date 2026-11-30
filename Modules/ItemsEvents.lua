@@ -13,9 +13,32 @@ local ShowNextUpgrade, UpdateAllBags, UpdateLootRow = P.ShowNextUpgrade, P.Updat
 local UpdateLootUpgrades, UpdateSortOverlay, UsesGearScores = P.UpdateLootUpgrades, P.UpdateSortOverlay, P.UsesGearScores
 local moneyAreas, upgradeQueue = P.moneyAreas, P.upgradeQueue
 
+-- The weapons in the bags at the last refresh; nil while there was nothing to refresh (bags closed, combined bag,
+-- no two-hand weapon worn), so the first update after that weighs again.
+local lastHandItems
+
+local function AnySeparateBagShown()
+	if ContainerFrameCombinedBags and ContainerFrameCombinedBags:IsShown() then
+		return false
+	end
+	for _, frame in ipairs(ContainerFrameContainer.ContainerFrames) do
+		if frame:IsShown() then
+			return true
+		end
+	end
+	return false
+end
+
 local RefreshBagPartners = ns.Measured("Items: bag partner refresh", function()
-	-- A change to one separate bag can affect the weapon ratings in the others.
-	if not (ContainerFrameCombinedBags and ContainerFrameCombinedBags:IsShown()) and P.HasEquippedTwoHand() then
+	-- A change to one separate bag can affect the weapon ratings in the others, but only when the weapons,
+	-- shields or off hands in the bags changed (the bag that changed is updated by the game anyway).
+	if not (AnySeparateBagShown() and P.HasEquippedTwoHand()) then
+		lastHandItems = nil
+		return
+	end
+	local hands = P.HandItemsSignature()
+	if hands ~= lastHandItems then
+		lastHandItems = hands
 		UpdateAllBags()
 	end
 end)

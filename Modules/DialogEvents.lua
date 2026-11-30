@@ -127,7 +127,7 @@ function Dialog:Apply()
 	Dialog.BindSpoken()
 	ns.dialogBubbles = on
 	for event in pairs(VIEWS) do
-		self:ToggleEvent(event, on, self.OnConversation)
+		self:ToggleEvent(event, on, event == "MERCHANT_UPDATE" and P.QueueMerchantRefresh or self.OnConversation)
 	end
 	self:ToggleEvent("NAME_PLATE_UNIT_ADDED", on, function(_, _, unit)
 		Dialog.OnPlateAdded(unit)

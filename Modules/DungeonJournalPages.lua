@@ -12,6 +12,9 @@ local PageButton, PanelButton, QuestRows, QuestTooltip = P.PageButton, P.PanelBu
 local RIGHT_MARGIN, ROW, Row, STATES, STATUS, SelectBoss = P.RIGHT_MARGIN, P.ROW, P.Row, P.STATES, P.STATUS, P.SelectBoss
 local SelectTab, ShowRows, Tab, Tooltip, WIDTH, bossData = P.SelectTab, P.ShowRows, P.Tab, P.Tooltip, P.WIDTH, P.bossData
 local german, requested, requestedItems, tabs = P.german, P.requested, P.requestedItems, P.tabs
+local dungeonMapButton, shortcutInstance, bindingUpdatePending
+local emptyKeys = {}
+local boundMapKeys = emptyKeys
 
 -- Same comparison as in the bags. The list refreshes when pending item data arrives.
 local function UpgradeState(id)
@@ -681,6 +684,7 @@ local function CreateJournal()
 	panel.empty:SetWidth(DETAIL_WIDTH - 40)
 	panel.empty:SetWordWrap(true)
 	panel:SetScript("OnHide", ns.Measured("DungeonJournal: close", function()
+		shortcutInstance = nil
 		panel.search:ClearFocus()
 		panel.art:SetTexture(nil)
 		for _, tile in ipairs(panel.mapImage.tiles) do tile:SetTexture(nil) end
@@ -708,6 +712,7 @@ function Journal.Open(id, mapID, x, y)
 		ns.PrintAlways(L.JOURNAL_DISABLED)
 		return
 	end
+	shortcutInstance = nil
 	P.frame = P.frame or CreateJournal()
 	local explicit = id and P.data[id]
 	local current = CurrentInstance()
@@ -768,6 +773,78 @@ function Journal.OpenDungeons()
 	end
 end
 
+-- When the client has no displayable dungeon map, its regular map binding opens the world instead.
+local function DungeonMapShortcutTarget()
+	if not Journal.IsEnabled() or not Journal.db.dungeonMapKey then return end
+	local id, instanceType = CurrentInstance()
+	local entry = id and P.data[id]
+	if instanceType ~= "party" or not entry or not (entry.floors or entry.minimap) then return end
+
+	local mapID = ns.Number(C_Map.GetBestMapForUnit("player"))
+	while mapID and mapID > 0 do
+		local info = C_Map.GetMapInfo(mapID)
+		if not info then break end
+		local hasArt = C_Map.MapHasArt(mapID)
+		if not ns.Secret(hasArt) and hasArt then
+			local mapType = ns.Number(info.mapType)
+			if mapType == Enum.UIMapType.Dungeon or mapType == Enum.UIMapType.Micro then return end
+			break
+		end
+		mapID = ns.Number(info.parentMapID)
+	end
+	return id
+end
+
+local function ToggleDungeonMap()
+	local id = DungeonMapShortcutTarget()
+	if not id then return end
+	if shortcutInstance == id and Journal.IsOpen() then
+		P.frame:Hide()
+	else
+		Journal.Open(id)
+		shortcutInstance = id
+	end
+end
+
+local function SetDungeonMapBinding(id)
+	local keys = id and { GetBindingKey("TOGGLEWORLDMAP") } or emptyKeys
+	local sameKeys = #keys == #boundMapKeys
+	for index, key in ipairs(keys) do
+		if key ~= boundMapKeys[index] then
+			sameKeys = false
+			break
+		end
+	end
+	if sameKeys then return end
+	if dungeonMapButton then
+		ClearOverrideBindings(dungeonMapButton)
+	else
+		dungeonMapButton = CreateFrame("Button", "ForeverPlusDungeonMapButton")
+		dungeonMapButton:SetScript("OnClick", ns.Measured("DungeonJournal: map key", ToggleDungeonMap))
+	end
+	for _, key in ipairs(keys) do
+		SetOverrideBindingClick(dungeonMapButton, false, key, dungeonMapButton:GetName())
+	end
+	boundMapKeys = keys
+end
+
+local function RefreshDungeonMapBinding()
+	local id = DungeonMapShortcutTarget()
+	if shortcutInstance and shortcutInstance ~= id then P.frame:Hide() end
+	if not id and #boundMapKeys == 0 then return end
+	if InCombatLockdown() then
+		if not bindingUpdatePending then
+			bindingUpdatePending = true
+			ns.RunOutOfCombat(function()
+				bindingUpdatePending = nil
+				RefreshDungeonMapBinding()
+			end)
+		end
+		return
+	end
+	SetDungeonMapBinding(id)
+end
+
 local function UpdateBookButton()
 	if P.bookButton then
 		P.bookButton:SetShown(Journal.IsEnabled() and Journal.db.bookButton and not WorldMapFrame:IsMaximized())
@@ -775,6 +852,11 @@ local function UpdateBookButton()
 end
 
 function Journal:OnLogin()
+	for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "UPDATE_BINDINGS", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS",
+		"ZONE_CHANGED_NEW_AREA", "MAP_EXPLORATION_UPDATED" }) do
+		self:RegisterEvent(event, RefreshDungeonMapBinding)
+	end
+	RefreshDungeonMapBinding()
 	ns.OnAddOnLoaded("Blizzard_WorldMap", function()
 		local border = WorldMapFrame and WorldMapFrame.BorderFrame
 		local portrait = border and border.GetPortrait and border:GetPortrait()
@@ -798,7 +880,8 @@ function Journal:OnLogin()
 	end)
 end
 
-function Journal:OnOptionChanged()
+function Journal:OnOptionChanged(key)
+	if key == "enabled" or key == "dungeonMapKey" then RefreshDungeonMapBinding() end
 	if P.frame and P.frame:IsShown() then
 		if self.db.enabled then P.Render(false) else P.frame:Hide() end
 	end
@@ -810,6 +893,7 @@ end
 
 ns.AddMapFilterEntry(function(root)
 	if Journal.IsEnabled() then
+		ns.CreateOptionCheckbox(root, L.JOURNAL_DUNGEON_MAP_KEY, "DungeonJournal", "dungeonMapKey", L.JOURNAL_DUNGEON_MAP_KEY_DESC)
 		root:CreateButton(L.JOURNAL_TITLE, Journal.Toggle)
 	end
 end)
@@ -817,6 +901,7 @@ end)
 Journal.options = {
 	{ key = "enabled", type = "toggle", name = L.JOURNAL_TITLE, desc = L.JOURNAL_OPTION, new = true },
 	{ key = "bookButton", type = "toggle", name = L.JOURNAL_BOOK_OPTION, parent = "enabled", new = true },
+	{ key = "dungeonMapKey", type = "toggle", name = L.JOURNAL_DUNGEON_MAP_KEY, desc = L.JOURNAL_DUNGEON_MAP_KEY_DESC, parent = "enabled" },
 	{ key = "questWaypoint", type = "toggle", name = L.JOURNAL_PICKUP_OPTION, parent = "enabled", new = true },
 	{ key = "mapZoom", type = "toggle", name = L.JOURNAL_ZOOM_OPTION, parent = "enabled", new = true },
 	{ key = "bossDetails", type = "toggle", name = L.JOURNAL_BOSS_OPTION, parent = "enabled", new = true },

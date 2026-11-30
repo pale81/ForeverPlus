@@ -5,7 +5,7 @@ ns.DungeonJournalPrivate = P
 local L = ns.L
 local Journal = ns:NewModule("DungeonJournal", {
 	title = L.JOURNAL_TITLE, order = 12,
-	defaults = { enabled = true, bookButton = true, questWaypoint = true, mapZoom = true, bossDetails = true, bossLoot = true,
+	defaults = { enabled = true, bookButton = true, dungeonMapKey = true, questWaypoint = true, mapZoom = true, bossDetails = true, bossLoot = true,
 		lootUpgradesOnly = false },
 })
 
@@ -69,8 +69,8 @@ end
 
 local function CurrentInstance()
 	local _, instanceType, _, _, _, _, _, id = GetInstanceInfo()
-	if instanceType == "party" or instanceType == "raid" then
-		return ns.Number(id)
+	if not ns.Secret(instanceType) and (instanceType == "party" or instanceType == "raid") then
+		return ns.Number(id), instanceType
 	end
 end
 

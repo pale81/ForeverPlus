@@ -5,6 +5,18 @@ C_QuestLog.GetDistanceSqToQuest = function() return 900 end
 C_QuestLog.IsComplete = function() return false end
 local pick = uv(uv(ns:GetModule("Quests").UpdateItemTicker, "UpdateItemButton"), "PickQuestItem")
 assert(pick() == 1, "quest item picked")
+;(function()
+	-- A target in item range does not make a quest in another region count.
+	local savedRange, savedDist = IsQuestLogSpecialItemInRange, C_QuestLog.GetDistanceSqToQuest
+	IsQuestLogSpecialItemInRange = function() return 1 end
+	C_QuestLog.GetDistanceSqToQuest = function() return 3000 * 3000, true end
+	assert(pick() == nil, "far quest item ignored despite target in range")
+	C_QuestLog.GetDistanceSqToQuest = function() return 300 * 300, true end
+	assert(pick() == 1, "target in range picks quest item in the same area")
+	C_QuestLog.GetDistanceSqToQuest = function() return 0, false end
+	assert(pick() == nil, "quest item on another continent ignored")
+	IsQuestLogSpecialItemInRange, C_QuestLog.GetDistanceSqToQuest = savedRange, savedDist
+end)()
 print("xp/questitem OK")
 -- Tracker sort
 local q = ns:GetModule("Quests")

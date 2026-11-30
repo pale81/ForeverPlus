@@ -416,6 +416,9 @@ end
 ---------------------------------------------------------------------------
 local ITEM_INTERVAL = 0.5
 local ITEM_MAX_DIST_SQ = 150 * 150 -- yards²: show when the quest area is this close
+-- A target in item range only checks the distance, not whether the target
+-- belongs to the quest: count it only near the quest area.
+local ITEM_TARGET_DIST_SQ = 500 * 500
 local itemButton, itemTicker
 local PLACEHOLDER_ICON = 134400
 
@@ -428,11 +431,13 @@ local function PickQuestItem()
 		local link, _, _, showWhenComplete = GetQuestLogSpecialItemInfo(index)
 		local info = link and C_QuestLog.GetInfo(index)
 		if info and info.questID and (showWhenComplete or not C_QuestLog.IsComplete(info.questID)) then
-			local inRange = IsQuestLogSpecialItemInRange(index)
-			if inRange == 1 then
+			local distSq, onContinent = C_QuestLog.GetDistanceSqToQuest(info.questID)
+			if onContinent == false then
+				distSq = nil
+			end
+			if distSq and distSq <= ITEM_TARGET_DIST_SQ and IsQuestLogSpecialItemInRange(index) == 1 then
 				return index
 			end
-			local distSq = C_QuestLog.GetDistanceSqToQuest(info.questID)
 			if distSq and distSq <= ITEM_MAX_DIST_SQ and (not bestDist or distSq < bestDist) then
 				best, bestDist = index, distSq
 			end

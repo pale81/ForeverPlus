@@ -237,6 +237,12 @@ function Tooltip:OnOptionChanged(key)
 		end
 		ns.RefreshGameTooltip()
 	end
+	if key == "unitTarget" then
+		if not self.db.unitTarget then
+			P.HideUnitTarget(GameTooltip)
+		end
+		P.RefreshUnitTarget(GameTooltip)
+	end
 	if key == "foodBuffs" then
 		ns.RefreshGameTooltip()
 	end
@@ -260,6 +266,7 @@ function Tooltip:OnInitialize()
 		end
 	end))
 	GameTooltip:HookScript("OnTooltipCleared", ns.Measured("Tooltip: cleared", function(tooltip)
+		P.ClearUnitTarget()
 		ClearSpacer(tooltip)
 		if P.hover and P.hover.object and not P.wanderlustHover then
 			P.hover:Hide()
@@ -270,11 +277,13 @@ function Tooltip:OnInitialize()
 		HideCompareTips()
 	end))
 	GameTooltip:HookScript("OnHide", ns.Measured("Tooltip: hide", function()
+		P.ClearUnitTarget()
 		P.chatItemOwner, P.chatItemLink, P.chatQuestLevelShown = nil, nil, false
 		HideChatItemArrow()
 		ClearCompareArrows()
 		HideCompareTips()
 	end))
+	GameTooltip:HookScript("OnUpdate", ns.Measured("Tooltip: unit target", P.UpdateUnitTarget))
 	if TooltipComparisonManager and TooltipComparisonManager.RefreshItems then
 		hooksecurefunc(TooltipComparisonManager, "RefreshItems", ns.Measured("Tooltip: compare arrow", UpdateCompareArrows))
 	end
@@ -309,6 +318,7 @@ Tooltip.options = {
 	{ key = "hoverHealth", type = "toggle", name = L.TOOLTIP_HOVER_HEALTH, desc = L.TOOLTIP_HOVER_HEALTH_DESC, parent = "hoverName" },
 	{ key = "questIcon", type = "toggle", name = L.TOOLTIP_QUEST_ICON, desc = L.TOOLTIP_QUEST_ICON_DESC },
 	{ key = "classColors", type = "toggle", name = L.TOOLTIP_CLASS_COLORS, desc = L.TOOLTIP_CLASS_COLORS_DESC },
+	{ key = "unitTarget", type = "toggle", name = L.TOOLTIP_UNIT_TARGET, desc = L.TOOLTIP_UNIT_TARGET_DESC, new = true },
 	{ key = "talentTree", type = "toggle", name = L.TOOLTIP_TALENT_TREE, desc = L.TOOLTIP_TALENT_TREE_DESC, new = true },
 	{ key = "hoverTalentIcon", type = "toggle", name = L.TOOLTIP_HOVER_TALENT_ICON, desc = L.TOOLTIP_HOVER_TALENT_ICON_DESC, parent = "hoverName", new = true },
 	{ key = "shiftInfo", type = "toggle", name = L.TOOLTIP_SHIFT_INFO, desc = L.TOOLTIP_SHIFT_INFO_DESC },

@@ -174,6 +174,101 @@ local function OnInspectReady(_, _, guid)
 end
 Tooltip.OnInspectReady = OnInspectReady
 
+local targetSourceGUID, lastTargetName, targetLine
+local targetCheckElapsed = 0
+
+local function IsWorldUnitTooltip(tooltip)
+	local info = tooltip:GetPrimaryTooltipInfo()
+	if IsSecretData(info) or not info or Secret(info.getterName) or info.getterName ~= "GetWorldCursor" then
+		return false
+	end
+	local data = info.tooltipData
+	return not IsSecretData(data) and data and not Secret(data.type) and data.type == Enum.TooltipDataType.Unit
+end
+
+local function UnitTargetName(guid)
+	local unit = UnitTokenFromGUID(guid)
+	if Secret(unit) or type(unit) ~= "string" then
+		return
+	end
+	local target = unit .. "target"
+	local exists = UnitExists(target)
+	if Secret(exists) or not exists then
+		return
+	end
+	local name = UnitName(target)
+	if not Secret(name) and type(name) == "string" and name ~= "" then
+		return name
+	end
+end
+
+local function AddUnitTarget(tooltip, data)
+	if tooltip ~= GameTooltip or tooltip:IsForbidden() or IsSecretData(data) then
+		return
+	end
+	local guid = data and data.guid
+	if Secret(guid) or type(guid) ~= "string" then
+		return
+	end
+	-- Unit frames rebuild their own tooltips, including instructions outside the tooltip data.
+	targetSourceGUID = IsWorldUnitTooltip(tooltip) and guid or nil
+	if not Tooltip.db.unitTarget then
+		return
+	end
+	lastTargetName = UnitTargetName(guid)
+	if lastTargetName then
+		local gold = NORMAL_FONT_COLOR
+		tooltip:AddDoubleLine(L.TOOLTIP_UNIT_TARGET_LABEL, lastTargetName, gold.r, gold.g, gold.b, 1, 1, 1)
+		targetLine = tooltip:NumLines()
+	end
+end
+
+function P.ClearUnitTarget()
+	targetSourceGUID, lastTargetName, targetLine, targetCheckElapsed = nil, nil, nil, 0
+end
+
+function P.HideUnitTarget(tooltip)
+	if targetLine and not tooltip:IsForbidden() and targetLine <= tooltip:NumLines() then
+		local left, right = tooltip:GetLeftLine(targetLine), tooltip:GetRightLine(targetLine)
+		local label, name = left:GetText(), right:GetText()
+		if not Secret(label) and not Secret(name) and label == L.TOOLTIP_UNIT_TARGET_LABEL and name == lastTargetName then
+			left:SetText("")
+			right:SetText("")
+		end
+	end
+	targetLine, lastTargetName = nil, nil
+end
+
+function P.RefreshUnitTarget(tooltip)
+	if not tooltip:IsForbidden() and IsWorldUnitTooltip(tooltip) then
+		ns.RefreshGameTooltip()
+	end
+end
+
+function P.UpdateUnitTarget(tooltip, elapsed)
+	if not targetSourceGUID or not Tooltip.db.unitTarget or tooltip:IsForbidden() then
+		return
+	end
+	targetCheckElapsed = targetCheckElapsed + elapsed
+	if targetCheckElapsed < 0.2 then
+		return
+	end
+	targetCheckElapsed = 0
+	if not IsWorldUnitTooltip(tooltip) then
+		P.ClearUnitTarget()
+		return
+	end
+	local name = UnitTargetName(targetSourceGUID)
+	if name ~= lastTargetName then
+		-- The refresh may be refused if the tooltip has become restricted.
+		P.HideUnitTarget(tooltip)
+		ns.RefreshGameTooltip()
+		if name and not lastTargetName then
+			targetCheckElapsed = -0.8 -- Retry without scanning a restricted tooltip five times a second.
+		end
+	end
+end
+
 local function OnUnitTooltip(tooltip, data)
 	if tooltip == GameTooltip and not tooltip:IsForbidden() then
 		local _, unit = tooltip:GetUnit()
@@ -189,6 +284,7 @@ local function OnUnitTooltip(tooltip, data)
 	ClassColorTooltip(tooltip)
 	SyncHoverColor(tooltip, data)
 	TreeTooltip(tooltip)
+	AddUnitTarget(tooltip, data)
 end
 
 -- Maximum stack size of stackable items (a section of the extra block).

@@ -24,6 +24,7 @@ local Tooltip = ns:NewModule("Tooltip", {
 		hoverFullName = false,
 		hoverObjects = true,
 		classColors = true,
+		unitTarget = true,
 		talentTree = true,      -- the talent tree after the class of players
 		hoverTalentIcon = false, -- its symbol in front of the name over the cursor
 		qualityBorder = true,

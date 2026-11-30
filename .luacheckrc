@@ -96,6 +96,7 @@ read_globals = {
 	"GetCursorPosition",
 	"GameTooltip_UnitColor",
 	"UnitExists",
+	"UnitTokenFromGUID",
 	"GetQuestLogSpecialItemInfo",
 	"IsQuestLogSpecialItemInRange",
 	"GetQuestLogSpecialItemCooldown",

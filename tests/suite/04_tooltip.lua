@@ -898,3 +898,98 @@ end
 	module.db.shiftInfo = savedShiftInfo
 	print("Shift tooltip refresh OK")
 end)()
+;(function()
+	local module, private = ns:GetModule("Tooltip"), ns.TooltipPrivate
+	local savedTooltip, savedToken, savedExists, savedName = GameTooltip, UnitTokenFromGUID, UnitExists, UnitName
+	local savedSecret, savedOption, savedIsPlayer = issecretvalue, module.db.unitTarget, UnitIsPlayer
+	local savedWorld, savedSecrets = C_TooltipInfo.GetWorldCursor, C_Secrets
+	local npc = { type = Enum.TooltipDataType.Unit, guid = "Creature-1", lines = {} }
+	local liveWorld = npc
+	C_TooltipInfo.GetWorldCursor = function() return liveWorld end
+	C_Secrets = { ShouldUnitIdentityBeSecret = function() return false end }
+	local targetName, token, reads, rebuilds = "Helaku", "mouseover", 0, 0
+	issecretvalue = function(value) return value == "secret" end
+	UnitIsPlayer = function() return false end
+	UnitTokenFromGUID = function(guid)
+		assert(guid == npc.guid, "only the tooltip unit's readable GUID is resolved")
+		return token
+	end
+	UnitExists = function(unit) return unit == token .. "target" and targetName ~= nil end
+	UnitName = function(unit)
+		assert(unit == token .. "target", "query the tooltip unit's target")
+		reads = reads + 1
+		return targetName
+	end
+
+	local tip = NewFrame("GameTooltip")
+	GameTooltip = tip
+	tip.GetUnit = function() return "NPC", token end
+	local info = { getterName = "GetWorldCursor", tooltipData = npc }
+	tip.infoList = { info }
+	tip.GetPrimaryTooltipInfo = function() return info end
+	local left, right
+	tip.AddDoubleLine = function(_, label, name) left, right = label, name end
+	tip.NumLines = function() return left and 1 or 0 end
+	tip.GetLeftLine = function() return { GetText = function() return left end, SetText = function(_, text) left = text end } end
+	tip.GetRightLine = function() return { GetText = function() return right end, SetText = function(_, text) right = text end } end
+	tip.RefreshData = function()
+		rebuilds = rebuilds + 1
+		left, right = nil, nil
+		private.ClearUnitTarget()
+		private.OnUnitTooltip(tip, npc)
+	end
+	assert(module.defaults.unitTarget and savedOption, "the target is shown by default for existing settings")
+	private.OnUnitTooltip(tip, npc)
+	assert(left == ns.L.TOOLTIP_UNIT_TARGET_LABEL and right == "Helaku", "initial target line")
+	targetName, token = "Thrall", "target"
+	private.UpdateUnitTarget(tip, 0.1)
+	assert(reads == 1 and rebuilds == 0, "target checks are throttled")
+	private.UpdateUnitTarget(tip, 0.1)
+	assert(rebuilds == 1 and right == "Thrall", "target changes use the current unit token")
+	private.UpdateUnitTarget(tip, 0.2)
+	assert(rebuilds == 1, "unchanged targets do not rebuild the tooltip")
+
+	targetName = nil
+	private.UpdateUnitTarget(tip, 0.2)
+	assert(rebuilds == 2 and not right, "losing a target removes the line")
+	targetName = "secret"
+	private.UpdateUnitTarget(tip, 0.2)
+	assert(rebuilds == 2 and not right, "secret target names are never displayed")
+	targetName = "Thrall"
+	private.UpdateUnitTarget(tip, 0.2)
+	assert(rebuilds == 3 and right == "Thrall", "a newly available target appears")
+
+	module.db.unitTarget = false
+	module:OnOptionChanged("unitTarget")
+	assert(rebuilds == 4 and not right, "disabling the option removes the line")
+	liveWorld = nil
+	module.db.unitTarget = true
+	module:OnOptionChanged("unitTarget")
+	assert(rebuilds == 4 and not right, "reenabling with unavailable live data leaves the tooltip alone")
+	liveWorld = npc
+	private.UpdateUnitTarget(tip, 0.2)
+	assert(rebuilds == 5 and right == "Thrall", "reenabling restores the line once live data returns")
+
+	liveWorld, targetName = { type = Enum.TooltipDataType.Unit, lines = { { leftText = "secret" } } }, "Jaina"
+	private.UpdateUnitTarget(tip, 0.2)
+	assert(rebuilds == 5 and right == "" and left == "", "a blocked replay clears the stale target")
+	liveWorld = npc
+	private.UpdateUnitTarget(tip, 1.1)
+	assert(rebuilds == 6 and right == "Jaina", "replay retries once the world tooltip is readable")
+
+	private.ClearUnitTarget()
+	info.getterName = "GetUnit"
+	private.OnUnitTooltip(tip, npc)
+	targetName = "Thrall"
+	private.UpdateUnitTarget(tip, 0.2)
+	assert(rebuilds == 6 and right == "Jaina", "unit frames retain their own update path")
+	private.ClearUnitTarget()
+	local previousReads = reads
+	private.UpdateUnitTarget(tip, 0.2)
+	assert(reads == previousReads, "cleared unit tooltips stop querying targets")
+
+	GameTooltip, UnitTokenFromGUID, UnitExists, UnitName = savedTooltip, savedToken, savedExists, savedName
+	issecretvalue, module.db.unitTarget, UnitIsPlayer = savedSecret, savedOption, savedIsPlayer
+	C_TooltipInfo.GetWorldCursor, C_Secrets = savedWorld, savedSecrets
+	print("unit target tooltip OK")
+end)()

@@ -13,6 +13,7 @@ local Tooltip = ns:NewModule("Tooltip", {
 		stackSize = true,
 		vendorSource = true,
 		questRewardSource = true,
+		recipeUsage = true,
 		foodBuffs = true,
 		trainerCompare = true,
 		chatItemLinks = true,

@@ -864,6 +864,17 @@ L.ITEMS_SELL_BUTTON_COUNT = "%d Gegenstände"
 L.TOOLTIP_STACK_SIZE = "Stapelgröße"
 L.TOOLTIP_STACK_SIZE_OPT = "Stapelgröße anzeigen"
 L.TOOLTIP_STACK_SIZE_DESC = "Zeigt bei stapelbaren Gegenständen, wie viele auf einen Stapel passen."
+L.TOOLTIP_RECIPE_USAGE = "Rezeptverwendung mit Shift anzeigen"
+L.TOOLTIP_RECIPE_USAGE_DESC = "Zeigt bei gedrückter Shift-Taste, für welche Rezepte der Gegenstand gebraucht wird und wie viel davon pro Herstellung nötig ist."
+L.TOOLTIP_RECIPE_HEADER = "Als Zutat verwendet"
+L.TOOLTIP_RECIPE_GROUP = "%s: %s"
+L.TOOLTIP_RECIPE_QUANTITY = "%s ×%d"
+L.TOOLTIP_RECIPE_MORE = "… und %d weitere"
+L.TOOLTIP_RECIPE_PROFESSIONS = {
+	[40] = "Gifte", [129] = "Erste Hilfe", [164] = "Schmiedekunst", [165] = "Lederverarbeitung", [171] = "Alchemie",
+	[182] = "Kräuterkunde", [185] = "Kochkunst", [186] = "Bergbau", [197] = "Schneiderei", [202] = "Ingenieurskunst",
+	[333] = "Verzauberkunst", [356] = "Angeln", [393] = "Kürschnerei",
+}
 L.TOOLTIP_VENDOR_SOURCE = "Händlerware mit Ort und Preis zeigen"
 L.TOOLTIP_VENDOR_SOURCE_DESC = "Kennzeichnet bekannte Händlerware im Gegenstands-Tooltip mit Kaufpreis sowie Händlernamen und Zone (eigene Fraktion zuerst; Angebote der anderen Fraktion sind entsprechend markiert). Mit „Zusatzinfos nur mit Shift“ nur bei gedrückter Shift-Taste."
 L.TOOLTIP_VENDOR_HEADER = "Händlerware:"

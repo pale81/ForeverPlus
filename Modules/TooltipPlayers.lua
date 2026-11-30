@@ -318,7 +318,7 @@ local function AddItemSections(tooltip, data)
 	if ns.IsShoppingTooltip(tooltip) or not ns.ExtraInfoShown() then
 		return
 	end
-	local lines = {}
+	local lines = P.RecipeUsageLines(tooltip, data) or {}
 	for _, section in ipairs(ns.itemSections) do
 		for _, line in ipairs(section.fn(data) or {}) do
 			lines[#lines + 1] = line

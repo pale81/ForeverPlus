@@ -784,6 +784,17 @@ L.ITEMS_SELL_BUTTON_COUNT = "%d items"
 L.TOOLTIP_STACK_SIZE = "Stack size"
 L.TOOLTIP_STACK_SIZE_OPT = "Show stack size"
 L.TOOLTIP_STACK_SIZE_DESC = "Shows how many of a stackable item fit in one stack."
+L.TOOLTIP_RECIPE_USAGE = "Show recipe uses with Shift"
+L.TOOLTIP_RECIPE_USAGE_DESC = "Hold Shift to see which recipes use this item and how much is needed per craft."
+L.TOOLTIP_RECIPE_HEADER = "Used as a reagent"
+L.TOOLTIP_RECIPE_GROUP = "%s: %s"
+L.TOOLTIP_RECIPE_QUANTITY = "%s ×%d"
+L.TOOLTIP_RECIPE_MORE = "… and %d more"
+L.TOOLTIP_RECIPE_PROFESSIONS = {
+	[40] = "Poisons", [129] = "First Aid", [164] = "Blacksmithing", [165] = "Leatherworking", [171] = "Alchemy",
+	[182] = "Herbalism", [185] = "Cooking", [186] = "Mining", [197] = "Tailoring", [202] = "Engineering",
+	[333] = "Enchanting", [356] = "Fishing", [393] = "Skinning",
+}
 L.TOOLTIP_VENDOR_SOURCE = "Show vendor goods with location and price"
 L.TOOLTIP_VENDOR_SOURCE_DESC = "Marks known vendor goods in item tooltips with the purchase price, merchant names and zones (your faction first; opposing-faction merchants are tagged). With \"extra info only with Shift\" only while Shift is held."
 L.TOOLTIP_VENDOR_HEADER = "Vendor item:"

@@ -14,6 +14,7 @@ Belegte Spielregeln (Klassen, Völker, Zauber, Forever-Abweichungen), damit sie 
 | Was eine Spieler-Abkürzung bedeutet (SdM, SdK, BoM …) | `abkuerzungen.md`, Namen aus `SpellName` mit `&locale=deDE` |
 | Welche Klasse hat welchen Zauber | Client-Tabelle `SkillLineAbility` (Spalten `Spell`, `SkillLine`, `ClassMask`), siehe `klassen.md` |
 | Was ein Lehrer lehrt, ab welcher Stufe | `Data/TrainerSpells.lua` (bisher nur Schamane) |
+| Welche Menge einer Zutat ein Handwerksrezept direkt verbraucht | `SpellReagents` und `SkillLineAbility`, Forever-Build `1.60.1.71037` (geprüft am 30.11.2026), Quellen und Grenzen unter „Reagent uses“ in `DATA-SOURCES.md` |
 | Quests mit Klassen-, Volks-, Stufenbedingungen | `Data/Database.lua` (`requiredRaces`, `requiredClasses`, `requiredLevel`), `Data/QuestsEG.lua` |
 | Beute von Gegnern, Händlerwaren | `Data/LootEG.lua`, `Data/VendorItemsEG.lua` |
 | Dungeons, Bosse, Stufen | `Data/Instances.lua`, `Data/DungeonJournal*.lua`, `Data/ZoneLevels.lua` |

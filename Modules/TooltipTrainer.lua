@@ -202,17 +202,24 @@ local function CanRefreshTooltip(tooltip, unitLootOnly)
 	return true
 end
 
-function ns.RefreshGameTooltip(unitLootOnly)
-	local tooltip = GameTooltip
+local function RefreshTooltip(tooltip, unitLootOnly)
 	if tooltip:IsShown() and not tooltip:IsForbidden() and CanRefreshTooltip(tooltip, unitLootOnly) then
 		tooltip:RefreshData()
 	end
 end
 
+function ns.RefreshGameTooltip(unitLootOnly)
+	RefreshTooltip(GameTooltip, unitLootOnly)
+end
+
 -- Pressing or releasing Shift rebuilds the open tooltip if its data can be replayed.
 local function OnShiftChanged(_, _, key)
 	if key == "LSHIFT" or key == "RSHIFT" then
-		ns.RefreshGameTooltip(not Tooltip.db.shiftInfo)
+		local recipeUsage = Tooltip.db.recipeUsage and P.IsRecipeUsageTooltip(GameTooltip)
+		ns.RefreshGameTooltip(not Tooltip.db.shiftInfo and not recipeUsage)
+		if Tooltip.db.recipeUsage and P.IsRecipeUsageTooltip(ItemRefTooltip) then
+			RefreshTooltip(ItemRefTooltip)
+		end
 	end
 end
 
@@ -245,6 +252,13 @@ function Tooltip:OnOptionChanged(key)
 	end
 	if key == "foodBuffs" then
 		ns.RefreshGameTooltip()
+	end
+	if key == "recipeUsage" and IsShiftKeyDown() then
+		for _, tooltip in ipairs({ GameTooltip, ItemRefTooltip }) do
+			if P.IsRecipeUsageTooltip(tooltip) then
+				RefreshTooltip(tooltip)
+			end
+		end
 	end
 	if (key == "chatItemLinks" and not self.db.chatItemLinks) or (key == "chatQuestLinks" and not self.db.chatQuestLinks) then
 		HideChatItemTooltip()
@@ -326,6 +340,7 @@ Tooltip.options = {
 	{ key = "stackSize", type = "toggle", name = L.TOOLTIP_STACK_SIZE_OPT, desc = L.TOOLTIP_STACK_SIZE_DESC },
 	{ key = "vendorSource", type = "toggle", name = L.TOOLTIP_VENDOR_SOURCE, desc = L.TOOLTIP_VENDOR_SOURCE_DESC, new = true },
 	{ key = "questRewardSource", type = "toggle", name = L.TOOLTIP_QUEST_REWARD_SOURCE, desc = L.TOOLTIP_QUEST_REWARD_SOURCE_DESC, new = true },
+	{ key = "recipeUsage", type = "toggle", name = L.TOOLTIP_RECIPE_USAGE, desc = L.TOOLTIP_RECIPE_USAGE_DESC },
 	{ key = "foodBuffs", type = "toggle", name = L.TOOLTIP_FOOD_BUFF_OPT, desc = L.TOOLTIP_FOOD_BUFF_DESC },
 	{ key = "trainerCompare", type = "toggle", name = L.TOOLTIP_TRAINER_COMPARE, desc = L.TOOLTIP_TRAINER_COMPARE_DESC },
 	{ key = "chatItemLinks", type = "toggle", name = L.TOOLTIP_CHAT_ITEM_LINKS, desc = L.TOOLTIP_CHAT_ITEM_LINKS_DESC },

@@ -18,6 +18,7 @@ Core\Core.lua
 Core\CoreModules.lua
 Data\Database.lua
 Data\DatabaseLoader.lua
+Data\RecipeUsage.lua
 Core\Settings.xml
 Core\Settings.lua
 Core\Widgets.lua
@@ -31,6 +32,7 @@ Modules\ChatMessageFilters.lua
 Modules\ChatPersistentAccount.lua
 Modules\Loot.lua
 Modules\Tooltip.lua
+Modules\TooltipRecipeUsage.lua
 Modules\TooltipPlayers.lua
 Modules\TooltipTrainer.lua
 Modules\TooltipSources.lua

@@ -4,8 +4,7 @@ local L = ns.L
 local Notes = ns:GetModule("PlayerNotes")
 
 local TAB_TOP, TAB_GAP = -122, 3 -- Blizzard_SocialUI's tab column
-local TAG_LABELS = { friend = L.NOTES_FRIEND, enemy = L.NOTES_ENEMY }
-local TAG_COLORS = { friend = { 0.4, 0.9, 0.4 }, enemy = { 1, 0.35, 0.3 }, neutral = { 0.7, 0.7, 0.7 } }
+local NOTE_COLOR = { 0.7, 0.7, 0.7 }
 local FILTERS = {
 	{ label = L.NOTES_SOCIAL_ALL },
 	{ label = L.NOTES_SOCIAL_FRIENDS, tag = "friend" },
@@ -59,6 +58,9 @@ local function ShowListMenu(owner)
 		end
 		root:CreateDivider()
 		ns.AddSortedMenuEntries(root, function(menu)
+			ns.CreateOptionCheckbox(menu, L.NOTES_CHAT_MARKS, "PlayerNotes", "chatMarks", L.NOTES_CHAT_MARKS_DESC)
+			ns.CreateOptionCheckbox(menu, L.NOTES_RECENT_MARKS, "PlayerNotes", "recentMarks", L.NOTES_RECENT_MARKS_DESC)
+			ns.CreateOptionCheckbox(menu, L.NOTES_TOOLTIP, "PlayerNotes", "tooltip", L.NOTES_TOOLTIP_DESC)
 			ns.CreateOptionCheckbox(menu, L.NOTES_WARN, "PlayerNotes", "enemyWarn", L.NOTES_WARN_DESC)
 		end)
 	end)
@@ -101,8 +103,9 @@ local function InitializeRow(row, item)
 	end
 	row.playerNote = item
 	row.Name:SetText(item.name)
-	row.Tag:SetText(TAG_LABELS[item.tag] or L.NOTES_TITLE)
-	row.Tag:SetTextColor(unpack(TAG_COLORS[item.tag] or TAG_COLORS.neutral))
+	local mark = Notes.GetMark(item)
+	row.Tag:SetText(mark and mark.label or L.NOTES_TITLE)
+	row.Tag:SetTextColor(unpack(mark and mark.color or NOTE_COLOR))
 end
 
 local function CreateList()

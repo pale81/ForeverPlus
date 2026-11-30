@@ -401,7 +401,7 @@ read_globals = {
 	"MultiCastRecallSpellButton", "MultiCastRecallSpellButton_Update", "MultiCastSummonSpellButton",
 	"TOTEM_MULTI_CAST_RECALL_SPELLS", "TOTEM_MULTI_CAST_SUMMON_SPELLS", "QuickKeybindButtonTemplateMixin", "QuickKeybindFrame",
 	"C_FriendList", "ERR_IGNORE_ADDED_S", "ERR_IGNORE_ALREADY_S", "ERR_IGNORE_NOT_FOUND", "ERR_IGNORE_SELF",
-	"SocialUIFrame",
+	"SocialUIFrame", "RecentAlliesFrame",
 	"GameEvent", "GetActiveLootRollIDs", "GetLootRollItemInfo", "GetLootRollTimeLeft", "RollOnLoot",
 	"C_Loot", "ColorManager", "NEED", "GREED", "PASS", "ROLL_DISENCHANT", "TRANSMOGRIFICATION",
 	"ShowInspectCursor", "ResetCursor", "CursorOnUpdate", "StackSplitFrame",

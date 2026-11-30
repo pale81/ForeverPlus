@@ -168,6 +168,67 @@
 		and not frame.fpHighlight:IsShown() and not frame.fpData,
 		"a recipe frame recycled as padding clears its visuals and tooltip data")
 	if not arrowTicker.cancelled then arrowTicker:Run() end
+
+	-- Native rows share the scrollbar gutter for their comparison markers.
+	local savedCreateFrame, overlays = CreateFrame, {}
+	local recipeList, scrollBox, scrollTarget = NewFrame("Frame"), NewFrame("Frame"), NewFrame("Frame")
+	scrollBox.GetParent = function() return recipeList end
+	scrollBox.GetRightPadding = function() return 5 end
+	scrollTarget.GetParent = function() return scrollBox end
+	CreateFrame = function(kind, _, parent)
+		local overlay = NewFrame(kind)
+		overlay.parent, overlay.points = parent, {}
+		overlay.SetPoint = function(self, ...) self.points[#self.points + 1] = { ... } end
+		overlay.SetSize = function(self, w, h) self.w, self.h = w, h end
+		overlay.SetClipsChildren = function(self, clips) self.clips = clips end
+		overlays[#overlays + 1] = overlay
+		return overlay
+	end
+	local function NativeRow()
+		local row = NewFrame("Button")
+		row.GetParent = function() return scrollTarget end
+		row.Label = NewFrame("FontString")
+		return setmetatable(row, getmetatable(frame))
+	end
+	local row, secondRow = NativeRow(), NativeRow()
+	local init = uv(P.HookRecipeRows, "OnRecipeRowInit")
+	local hammerNode = Node({ recipeInfo = { recipeID = 9985 } })
+	init(row, hammerNode)
+	init(secondRow, hammerNode)
+	arrowTicker:Run()
+	local column, marker = overlays[1], nil
+	assert(#overlays == 3 and column.parent == recipeList and column.clips, "one clipped column for both rows")
+	assert(column.points[1][2] == scrollBox and column.points[1][3] == "TOPRIGHT" and column.points[1][4] == 9
+		and column.points[2][3] == "BOTTOMRIGHT" and column.points[2][4] == 19, "column spans the area beside the scrollbar")
+	for index = 2, 3 do
+		local overlay = overlays[index]
+		assert(overlay.parent == column and overlay.points[1][1] == "LEFT" and overlay.points[1][3] == "RIGHT"
+			and overlay.points[1][4] == scrollBox:GetRightPadding() + 9 and overlay.w == 10, "marker is outside the recipe row")
+		if overlay.points[1][2] == row then marker = overlay end
+	end
+	assert(marker and row.fpArrow:IsShown() and secondRow.fpArrow:IsShown(), "native rows have their own visible arrows")
+	row:Hide()
+	row:GetScript("OnHide")(row)
+	assert(not row.fpArrow:IsShown() and secondRow.fpArrow:IsShown(), "a hidden row clears only its own marker")
+	row:Show()
+	row:GetScript("OnShow")(row)
+	arrowTicker:Run()
+	assert(row.fpArrow:IsShown() and #overlays == 3, "reopening restores the marker without allocating a new frame")
+	ns.RecipeUpgradeState = function() return "worse" end
+	init(row, hammerNode)
+	arrowTicker:Run()
+	assert(row.fpArrow:IsShown() and row.fpArrow.rotation == math.pi, "downgrades use the same column")
+	init(row, Node({ recipeInfo = { recipeID = 2000 } }))
+	assert(not row.fpArrow:IsShown(), "reusing a row clears the old marker immediately")
+	arrowTicker:Run()
+	assert(not row.fpArrow:IsShown(), "a recipe without an item leaves the comparison column empty")
+	init(row, hammerNode)
+	arrowTicker:Run()
+	P.db.preview = false
+	init(row, hammerNode)
+	assert(not row.fpArrow:IsShown(), "disabling recipe preview clears the marker on refresh")
+	CreateFrame = savedCreateFrame
+
 	P.db.preview = savedPreview
 	C_Timer.NewTimer, C_Timer.NewTicker, ns.RecipeUpgradeState = savedTimer, savedTicker, savedUpgrade
 	C_TooltipInfo = savedTooltipInfo

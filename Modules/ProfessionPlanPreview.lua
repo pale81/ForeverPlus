@@ -72,7 +72,35 @@ function ns.TryOnRecipe(link)
 	return dressUp and dressUp(link) and true or (dressUp ~= nil)
 end
 
+local recipeArrowColumns = setmetatable({}, { __mode = "k" })
+local RECIPE_ARROW_INSET = 9
+local RECIPE_ARROW_WIDTH = 10
+
+local function CreateNativeRecipeArrow(frame)
+	-- The recipe list leaves a 20-point gutter at its right edge, including the 8-point scrollbar.
+	local scrollBox = frame:GetParent():GetParent()
+	local column = recipeArrowColumns[scrollBox]
+	if not column then
+		column = CreateFrame("Frame", nil, scrollBox:GetParent())
+		column:SetPoint("TOPLEFT", scrollBox, "TOPRIGHT", RECIPE_ARROW_INSET, 0)
+		column:SetPoint("BOTTOMRIGHT", scrollBox, "BOTTOMRIGHT", RECIPE_ARROW_INSET + RECIPE_ARROW_WIDTH, 0)
+		column:SetClipsChildren(true)
+		recipeArrowColumns[scrollBox] = column
+	end
+	local marker = CreateFrame("Frame", nil, column)
+	marker:SetSize(RECIPE_ARROW_WIDTH, 12)
+	-- The row ends at the scroll target's right padding. Keep the marker aligned as the row scrolls.
+	marker:SetPoint("LEFT", frame, "RIGHT", scrollBox:GetRightPadding() + RECIPE_ARROW_INSET, 0)
+	local arrow = marker:CreateTexture(nil, "OVERLAY")
+	arrow:SetAtlas("bags-greenarrow")
+	arrow:SetAllPoints()
+	return arrow
+end
+
 local function CreateRecipeArrow(frame, label)
+	if frame.fpPreviewRecipeID then
+		return CreateNativeRecipeArrow(frame)
+	end
 	local arrow = frame:CreateTexture(nil, "OVERLAY")
 	arrow:SetAtlas("bags-greenarrow", true)
 	arrow:SetScale(0.8)
@@ -648,7 +676,7 @@ function ProfessionPlan.HookList()
 	Inject()
 end
 
--- The rows of the profession window's recipe list: arrow at the name for better equipment, Ctrl + click tries the
+-- The rows of the profession window's recipe list: a separate comparison column, Ctrl + click tries the
 -- product on (Blizzard's own Ctrl + click only links the recipe).
 local function OnSkillUpRowEnter(button)
 	local node = button.GetElementData and button:GetElementData()
@@ -673,6 +701,14 @@ local function OnRecipeRowInit(button, node)
 	button.fpPreviewRecipeID = recipe and Plain(recipe.recipeID) or nil
 	if ns.RecipePreviewOn() and not button.fpPreviewHooked then
 		button.fpPreviewHooked = true
+		button:HookScript("OnHide", ns.Measured("ProfessionPlan: hide recipe arrow", function(self)
+			if self.fpArrow then
+				self.fpArrow:Hide()
+			end
+		end))
+		button:HookScript("OnShow", ns.Measured("ProfessionPlan: show recipe arrow", function(self)
+			QueueRecipeArrow(self, self.Label)
+		end))
 		button:HookScript("OnMouseUp", function(self, mouseButton)
 			if mouseButton == "LeftButton" and ns.RecipePreviewOn() and IsModifiedClick("DRESSUP") then
 				ns.TryOnRecipe(PreviewLink(self))

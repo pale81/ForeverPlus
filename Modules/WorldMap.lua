@@ -37,7 +37,6 @@ local WorldMap = ns:NewModule("WorldMap", {
 
 local PIN_TEMPLATE = "MapExplorationPinTemplate"
 local DRAW_LAYER, SUB_LEVEL = "ARTWORK", -1 -- Blizzard draws explored parts at sub level 0
-local CORE_DOT_TEXTURE = [[Interface\CharacterFrame\TempPortraitAlphaMask]]
 
 local pin
 local textures, used = {}, 0
@@ -216,6 +215,17 @@ local function EnsureAreaLayer()
 	return areaLayer
 end
 
+local function AddMarkerCross(marker, layer, length, thickness, r, g, b, a)
+	local horizontal = marker:CreateTexture(nil, layer)
+	horizontal:SetSize(length, thickness)
+	horizontal:SetPoint("CENTER")
+	horizontal:SetColorTexture(r, g, b, a)
+	local vertical = marker:CreateTexture(nil, layer)
+	vertical:SetSize(thickness, length)
+	vertical:SetPoint("CENTER")
+	vertical:SetColorTexture(r, g, b, a)
+end
+
 local function AcquireAreaMarker()
 	local parent = EnsureAreaLayer()
 	if not parent then
@@ -228,18 +238,8 @@ local function AcquireAreaMarker()
 		marker:SetSize(14, 14)
 		marker:RegisterForClicks("LeftButtonUp")
 		marker.owningMap = WorldMapFrame
-		local ring = marker:CreateTexture(nil, "BACKGROUND")
-		ring:SetSize(12, 12)
-		ring:SetPoint("CENTER")
-		ring:SetTexture(CORE_DOT_TEXTURE)
-		ring:SetVertexColor(0, 0, 0)
-		ring:SetAlpha(0.75)
-		local dot = marker:CreateTexture(nil, "ARTWORK")
-		dot:SetSize(8, 8)
-		dot:SetPoint("CENTER")
-		dot:SetTexture(CORE_DOT_TEXTURE)
-		dot:SetAlpha(0.95)
-		marker.dot = dot
+		AddMarkerCross(marker, "BACKGROUND", 12, 4, 0.12, 0.08, 0.04, 1)
+		AddMarkerCross(marker, "ARTWORK", 10, 2, 1, 0.8, 0.35, 1)
 		marker:SetScript("OnEnter", function(self)
 			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 			GameTooltip_SetTitle(GameTooltip, AreaDisplayName(self.areaID))
@@ -267,7 +267,7 @@ local function AcquireAreaMarker()
 	return marker
 end
 
-local function DrawCoreArea(mapID, left, top, right, bottom, areaID, layerWidth, layerHeight, r, g, b)
+local function DrawCoreArea(mapID, left, top, right, bottom, areaID, layerWidth, layerHeight)
 	if right <= left or bottom <= top then
 		return
 	end
@@ -278,7 +278,6 @@ local function DrawCoreArea(mapID, left, top, right, bottom, areaID, layerWidth,
 			marker.areaID = areaID
 			marker.nx = (left + right) / 2 / layerWidth
 			marker.ny = (top + bottom) / 2 / layerHeight
-			marker.dot:SetVertexColor(r, g, b)
 			marker:Show()
 		end
 	end
@@ -344,10 +343,6 @@ local function Paint()
 		textures[i]:SetVertexColor(r, g, b)
 		textures[i]:SetAlpha(db.revealAlpha / 100)
 	end
-	local cr, cg, cb = WorldMap.TintColor({ revealTint = true, revealColor = db.revealColor })
-	for i = 1, usedAreaMarkers do
-		areaMarkers[i].dot:SetVertexColor(cr, cg, cb)
-	end
 end
 
 -- Unexplored parts of the map as the options ask for them.
@@ -360,10 +355,6 @@ local function DrawUnexplored(mapID, layer, acquire, withCores)
 	local alpha = db.revealAlpha / 100
 	local r, g, b = WorldMap.TintColor(db)
 	local areas = withCores and db.revealAreas and OverlayAreas(artID) or nil
-	local cr, cg, cb
-	if areas then
-		cr, cg, cb = WorldMap.TintColor({ revealTint = true, revealColor = db.revealColor })
-	end
 	local layerWidth = ns.Number(layer.layerWidth, 0)
 	local layerHeight = ns.Number(layer.layerHeight, 0)
 	for index, overlay in ipairs(overlays) do
@@ -372,7 +363,7 @@ local function DrawUnexplored(mapID, layer, acquire, withCores)
 			if areas then
 				local left, top, right, bottom, areaID = WorldMap.CoreRect(overlay, areas[index], layerWidth, layerHeight)
 				if left then
-					DrawCoreArea(mapID, left, top, right, bottom, areaID, layerWidth, layerHeight, cr, cg, cb)
+					DrawCoreArea(mapID, left, top, right, bottom, areaID, layerWidth, layerHeight)
 				end
 			end
 		end
@@ -519,7 +510,7 @@ ns.AddMapFilterEntry(function(root)
 				ns.SetOption("WorldMap", "revealAlpha", percent)
 			end)
 		end
-		-- Core area outlines directly on the top level of the map filter menu.
+		-- Core area markers directly on the top level of the map filter menu.
 		local areas = root:CreateCheckbox(L.WORLDMAP_REVEAL_AREAS, function()
 			return WorldMap.db.reveal and WorldMap.db.revealAreas and true or false
 		end, function()

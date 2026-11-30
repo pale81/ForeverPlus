@@ -1,4 +1,4 @@
--- WorldMap: unexplored area core outlines (HitRect) and center target markers
+-- WorldMap: unexplored area core bounds (HitRect) and center markers
 (function()
 	local wm = ns:GetModule("WorldMap")
 	assert(wm.db.revealAreas == true, "revealAreas defaults to true")
@@ -55,6 +55,22 @@
 	local origCreateTex = pinObj.CreateTexture
 	local origGetMap = pinObj.GetMap
 	local areaTexMade = {}
+	local markerTextures = {}
+	local origCreateFrame = CreateFrame
+	CreateFrame = function(kind, ...)
+		local frame = origCreateFrame(kind, ...)
+		if kind == "Button" then
+			frame.CreateTexture = function(self, _, layer)
+				local tex = origCreateTex(self)
+				tex.SetSize = function(_, w, h) tex.w, tex.h = w, h end
+				tex.SetColorTexture = function(_, ...) tex.color = { ... } end
+				tex.layer = layer
+				markerTextures[#markerTextures + 1] = tex
+				return tex
+			end
+		end
+		return frame
+	end
 	pinObj.CreateTexture = function(self, name, layer, tmpl, sub)
 		local tex = origCreateTex(self, name, layer, tmpl, sub)
 		if sub == 2 then areaTexMade[#areaTexMade + 1] = tex end
@@ -81,15 +97,22 @@
 	wm.db.reveal, wm.db.revealTint, wm.db.revealAreas = true, false, true
 	wm.db.revealColor = { r = 0.2, g = 0.9, b = 0.4 }
 	drawFn()
+	CreateFrame = origCreateFrame
 
 	assert(#areaTexMade == 0, "no rectangular core outline or fill textures drawn, got " .. #areaTexMade)
 
-	local markers = uv(paintFn, "areaMarkers")
-	local usedMarkers = uv(paintFn, "usedAreaMarkers")
+	local releaseFn = uv(drawFn, "Release")
+	local markers = uv(releaseFn, "areaMarkers")
+	local usedMarkers = uv(releaseFn, "usedAreaMarkers")
 	assert(usedMarkers == 1 and markers[1]:IsShown(), "one center target marker shown for unexplored area")
 	local m = markers[1]
-	assert(m.dot.vertexColor[1] == 0.2 and m.dot.vertexColor[2] == 0.9 and m.dot.vertexColor[3] == 0.4,
-		"marker dot keeps chosen color even when revealTint is off")
+	assert(#markerTextures == 4, "marker has two cross arms and two outline textures")
+	local horizontal, vertical = markerTextures[3], markerTextures[4]
+	assert(horizontal.layer == "ARTWORK" and horizontal.w > horizontal.h
+		and vertical.layer == "ARTWORK" and vertical.h > vertical.w, "marker has perpendicular foreground arms")
+	for _, arm in ipairs({ horizontal, vertical }) do
+		assert(arm.color[1] == 1 and arm.color[2] == 0.8 and arm.color[3] == 0.35, "marker arms are gold")
+	end
 	assert(math.abs(m.nx - (260 + 365) / 2 / 1002) < 1e-6 and math.abs(m.ny - (420 + 510) / 2 / 668) < 1e-6, "marker centered in HitRect")
 
 	-- Hover tooltip shows localized area name and hint
@@ -111,11 +134,12 @@
 	assert(wpCall and wpCall.mapID == 1436 and wpCall.name == "Demonts Platz"
 		and math.abs(wpCall.x - (260 + 365) / 2 / 1002 * 100) < 1e-4, "click sets waypoint on HitRect center")
 
-	-- Live Paint() updates dot color
+	-- Live recoloring of the map tint leaves the cross gold.
+	wm.db.revealTint = true
 	wm.db.revealColor = { r = 1, g = 0.4, b = 0.1 }
 	paintFn()
-	assert(m.dot.vertexColor[1] == 1 and m.dot.vertexColor[2] == 0.4 and m.dot.vertexColor[3] == 0.1,
-		"Paint updates marker dot color")
+	assert(rawget(horizontal, "vertexColor") == nil and rawget(vertical, "vertexColor") == nil,
+		"Paint does not tint the marker arms")
 
 	-- Turning revealAreas off hides markers
 	wm.db.revealAreas = false

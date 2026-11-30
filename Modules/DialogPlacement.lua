@@ -517,7 +517,10 @@ function Dialog.UpdateTools(view)
 	local x = (view and view.kind == "MERCHANT_SHOW" and view.filter) and 2 - 18 or 2
 	for _, key in ipairs({ "locked", "camera", "repair", "sell", "restock" }) do
 		local tool = frame.Tools[key]
-		local state = key == "camera" and (isList and Dialog.IsCameraFitOn() or nil) or available[key]
+		local state = available[key]
+		if key == "camera" and isList then
+			state = Dialog.IsCameraFitOn()
+		end
 		tool:SetShown(state ~= nil)
 		if state ~= nil then
 			tool.enabledLook = state

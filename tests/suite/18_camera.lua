@@ -889,20 +889,37 @@ end)()
 		"full Cinematic Camera reaches merchant bubble framing")
 
 	-- 4) Bubble toolbar toggle switches Camera.db.bubble when Cinematic Camera is on, else Dialog.db.camera.
-	assert(dialog.ToolClickable("camera", false) and dialog.IsCameraFitOn() == true, "camera tool reports on with Cinematic Camera bubble enabled")
-	dialog.ToggleCameraFit()
+	local P = ns.DialogPrivate
+	local button = P.bubble.Tools.camera
+	local merchant = { kind = "MERCHANT_SHOW", filter = true, tools = {} }
+	local current = P.current
+	P.current = { view = merchant }
+	dialog.UpdateTools(merchant)
+	assert(button:IsShown() and button.enabledLook == true, "camera tool shows the enabled cinematic framing")
+	button:GetScript("OnClick")(button)
 	assert(camera.db.bubble == false and dialog.IsCameraFitOn() == false, "toolbar toggle disables Camera.db.bubble when Cinematic Camera is on")
+	assert(button:IsShown() and button.enabledLook == false, "turning off camera framing keeps the button visible")
+	button:GetScript("OnClick")(button)
+	assert(camera.db.bubble == true and button:IsShown() and button.enabledLook == true,
+		"the dimmed button turns cinematic framing back on")
+	P.current = current
 	camera.db.enabled, camera.db.bubble = false, true
 	camera:OnOptionChanged("enabled", false)
 	dialog.db.camera = false
-	assert(dialog.IsCameraFitOn() == false, "camera tool reports off when both options are off")
-	dialog.ToggleCameraFit()
+	for _, view in ipairs({ merchant, { kind = "MERCHANT_SHOW" }, { kind = "TRAINER_SHOW", tools = { locked = false } } }) do
+		dialog.UpdateTools(view)
+		assert(button:IsShown() and button.enabledLook == false, "camera tool is visible when framing is off in " .. view.kind)
+	end
+	button:GetScript("OnClick")(button)
 	assert(dialog.db.camera == true and dialog.IsCameraFitOn() == true, "toolbar toggle enables Dialog.db.camera when Cinematic Camera is off")
+	dialog.UpdateTools({ kind = "GOSSIP_SHOW" })
+	assert(not button:IsShown(), "ordinary conversation has no camera tool")
 
 	activeKind = nil
 	camera.Stop()
 	GetCVar, SetCVar, GetCameraZoom, CameraZoomIn, CameraZoomOut, GetTime, ns.NewTicker = unpack(saved, 1, 7)
 	InCombatLockdown, dialog.ActiveBubbleKind, camera.db.saved, camera.db.enabled, camera.db.bubble = unpack(saved, 8, 12)
 	dialog.db.camera, dialog.db.enabled, dialog.db.merchant = unpack(saved, 13, 15)
+	dialog.UpdateTools(current and current.view)
 	print("camera bubble framing OK")
 end)()

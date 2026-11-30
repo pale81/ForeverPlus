@@ -748,3 +748,43 @@ end)()
 	visuals.db.totemTimers = saved.option
 	visuals:OnOptionChanged("totemTimers")
 end)()
+
+;(function()
+	-- Shrinking chat: an open emote list over the chat counts as using it, so the chat neither shrinks nor fades
+	-- under the list (the list takes the size of the chat window and did not come back after it).
+	local minimize = ns:GetModule("ChatMinimize")
+	local emotes = ns:GetModule("ChatEmotes")
+	assert(minimize and emotes and emotes.IsOpen and emotes.IsOpen() == false, "chat minimize and closed emote list")
+	local check = upvalue(minimize.Apply, "Check")
+	local savedTime, savedDock, savedIsOpen = GetTime, rawget(_G, "GeneralDockManager"), emotes.IsOpen
+	local savedEnabled, savedFade = minimize.db.enabled, minimize.db.fade
+	local savedRun, savedUtil = rawget(_G, "RUN_TICKERS"), rawget(_G, "ChatFrameUtil")
+	ChatFrameUtil = { GetActiveWindow = function() return nil end } -- nobody types
+	local now, open = 1000, true
+	RUN_TICKERS = nil -- the check ticker runs forever; the test calls the check itself
+	GetTime = function() return now end
+	GeneralDockManager = NewFrame("Frame")
+	local savedCount, savedOver = rawget(_G, "NUM_CHAT_WINDOWS"), rawget(ChatFrame1, "IsMouseOver")
+	NUM_CHAT_WINDOWS = 1
+	local away = function() return false end -- the mouse is not over the chat
+	ChatFrame1.IsMouseOver, GeneralDockManager.IsMouseOver = away, away
+	emotes.IsOpen = function() return open end
+	minimize.db.enabled, minimize.db.fade = true, true
+	minimize:Apply()
+	now = now + 500
+	check()
+	assert(upvalue(check, "foldTarget") == 0 and upvalue(check, "fadeTarget") == 0, "open emote list keeps the chat")
+	open = false
+	now = now + 500
+	check()
+	assert(upvalue(check, "foldTarget") == 1 and upvalue(check, "fadeTarget") == 1, "closed emote list lets it shrink")
+	open = true
+	check()
+	assert(upvalue(check, "foldTarget") == 0 and upvalue(check, "fadeTarget") == 0, "opening the list brings it back")
+	minimize.db.enabled, minimize.db.fade = savedEnabled, savedFade
+	minimize:Apply()
+	emotes.IsOpen, GetTime, GeneralDockManager, RUN_TICKERS = savedIsOpen, savedTime, savedDock, savedRun
+	ChatFrameUtil = savedUtil
+	NUM_CHAT_WINDOWS, ChatFrame1.IsMouseOver = savedCount, savedOver
+	print("chat minimize emote list OK")
+end)()

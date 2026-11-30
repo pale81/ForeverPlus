@@ -192,6 +192,7 @@ end
 local function IsOpen()
 	return panel and panel:IsShown() or false
 end
+Emotes.IsOpen = IsOpen -- ChatMinimize keeps the chat at full size while the list lies over it
 
 local function SelectedChatFrame()
 	return (GENERAL_CHAT_DOCK and FCFDock_GetSelectedWindow and FCFDock_GetSelectedWindow(GENERAL_CHAT_DOCK))
@@ -692,7 +693,9 @@ local function BuildPanel()
 	emptyText:SetText(L.CHATEMOTES_EMPTY)
 	emptyText:Hide()
 
-	panel:SetScript("OnSizeChanged", ns.Measured("ChatEmotes: layout", function()
+	-- The list area itself, not the panel: its own size is the one Layout measures, also when it comes back from a
+	-- chat that was shrunk below the search bar.
+	scroll:SetScript("OnSizeChanged", ns.Measured("ChatEmotes: layout", function()
 		if not suppressSizeLayout then
 			Layout()
 		end

@@ -252,12 +252,18 @@ local function MouseOverChat()
 	return false
 end
 
+-- The emote list lies over the chat window and takes its size: while it is open the chat is in use.
+local function EmoteListOpen()
+	local emotes = ns:GetModule("ChatEmotes")
+	return emotes and emotes.IsOpen and emotes.IsOpen() or false
+end
+
 local function Check()
 	local db = Minimize.db
 	local now = GetTime()
-	-- Typing and the mouse over the chat bring everything back.
+	-- Typing, the mouse over the chat and an open emote list bring everything back.
 	local getActive = ChatFrameUtil and ChatFrameUtil.GetActiveWindow or ChatEdit_GetActiveWindow
-	if (getActive and getActive()) or MouseOverChat() then
+	if (getActive and getActive()) or MouseOverChat() or EmoteListOpen() then
 		lastMouse = now
 		SetFade(0)
 		SetFold(0)

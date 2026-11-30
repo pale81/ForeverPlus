@@ -24,6 +24,11 @@ local MinimapCoords = ns:NewModule("Minimap", {
 		zoomReset = true,
 		zoomDelay = 10,
 		restoreMailIcon = true,
+		mailMoney = true, -- auction proceeds waiting in the mail, with coins in the tooltip of the minimap envelope
+	},
+	charDefaults = {
+		-- MinimapMailMoney.lua: gold in auction sale mail at the last look into the mailbox, auctions and sales since
+		mailMoney = { inbox = 0, partial = false, unknown = 0, auctions = {}, sold = {} },
 	},
 })
 

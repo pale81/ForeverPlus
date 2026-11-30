@@ -393,6 +393,8 @@ read_globals = {
 	"AutoLootMailItem",
 	"ERR_AUCTION_SOLD_S",
 	"AUCTION_SOLD_MAIL_SUBJECT",
+	"MinimapMailFrameUpdate",
+	"GameTooltip_AddDisabledLine",
 	"GENERAL_CHAT_DOCK", "FCFDock_GetSelectedWindow", "EmoteList", "TextEmoteSpeechList", "MAXEMOTEINDEX",
 	"EMOTE454_TOKEN", "EMOTE455_TOKEN",
 	"CHAT_FRAME_TAB_NORMAL_MOUSEOVER_ALPHA", "CHAT_FRAME_TAB_NORMAL_NOMOUSE_ALPHA",

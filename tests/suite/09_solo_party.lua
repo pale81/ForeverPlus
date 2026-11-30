@@ -608,6 +608,7 @@ end)()
 			module.ToggleEvent = function() end
 			module.RegisterEvent = function() end
 			module.db = ns.CopyDefaults(spec.defaults, {})
+			module.cdb = ns.CopyDefaults(spec.charDefaults or {}, {})
 			return module
 		end,
 		GetModule = function() return module end,

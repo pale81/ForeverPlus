@@ -1,0 +1,25 @@
+// Feral (cat): WoWSims adaptive cat rotation and pre-raid gear.
+siml 1
+spec feral_cat_druid
+use "ui/specs/druid/feralcat/gear_sets/pre_raid.gear.siml"
+use "ui/specs/druid/feralcat/apls/adaptive.apl.siml"
+// common: melee
+
+settings:
+  race tauren
+  profession1 engineering
+  profession2 enchanting
+  distance_from_target 25
+  reaction_time 250ms
+  assume_bleed_active
+
+consumables:
+  flask flask_of_natural_aggression
+  food swiftstrike_steak
+  conjured demonic_rune
+  explosive ez_thro_dark_bomb
+  mh_imbue dense_weightstone
+  extra juju_might, ground_scorpok_assay, goblin_sapper_charge
+  elixir elixir_of_cunning, elixir_of_the_phalanx, greater_mageblood_elixir, elixir_of_the_grizzly
+  resource_pot major_mana_potion
+  offensive_pot mighty_rage_potion

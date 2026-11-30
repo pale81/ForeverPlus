@@ -1,0 +1,22 @@
+// Combat: slow main hand gear, WoWSims default rogue rotation.
+siml 1
+spec rogue
+use "ui/specs/rogue/dps/gear_sets/sinister.gear.siml"
+use "ui/specs/rogue/dps/apls/default.apl.siml"
+// common: melee
+
+settings:
+  race human
+  distance_from_target 5
+  reaction_time 100ms
+
+consumables:
+  food swiftstrike_steak
+  conjured thistle_tea
+  mh_imbue dense_weightstone
+  oh_imbue dense_sharpening_stone
+  mh_weapon_imbue instant_poison_vi
+  oh_weapon_imbue deadly_poison_iv
+  extra juju_might, ground_scorpok_assay, dragonbreath_chili
+  elixir elixir_of_the_mongoose, elixir_of_greater_fortitude, elixir_of_greater_strength
+  offensive_pot major_frenzy_potion

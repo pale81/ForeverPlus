@@ -162,6 +162,7 @@ Modules\MacroIcons.lua
 Data\TalentPresets.lua
 Data\TrainerSpells.lua
 Modules\TalentSummary.lua
+Data\TalentValues.lua
 Modules\TalentOrder.lua
 Modules\TalentBuilds.lua
 Modules\Talents.lua

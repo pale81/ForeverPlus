@@ -1,0 +1,32 @@
+// Bear (tank): WoWSims adaptive bear rotation and level 60 gear.
+siml 1
+spec feral_bear_druid
+use "ui/specs/druid/feralbear/gear_sets/default.gear.siml"
+use "ui/specs/druid/feralbear/apls/adaptive.apl.siml"
+// common: melee
+
+settings:
+  race tauren
+  profession1 engineering
+  profession2 enchanting
+  in_front_of_target
+  distance_from_target 25
+  reaction_time 250ms
+  starting_rage 0
+  assume_bleed_active
+  healing_model(hps=2200,
+      cadence_seconds=0.4,
+      cadence_variation=1.2,
+      absorb_frac=0.02,
+      burst_window=6,
+      inspiration_uptime=0.25)
+  tanks player1
+
+consumables:
+  flask flask_of_natural_precision
+  food dirges_kickin_chimaerok_chops
+  mh_imbue elemental_sharpening_stone
+  extra goblin_sapper_charge, juju_might, lung_juice_cocktail
+  elixir gift_of_arthas, elixir_of_the_grizzly, elixir_of_cunning, elixir_of_the_phalanx
+  defensive_pot greater_stoneshield_potion
+  offensive_pot mighty_rage_potion

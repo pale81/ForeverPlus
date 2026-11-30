@@ -1,0 +1,23 @@
+// Arcane: WoWSims arcane rotation and preraid gear.
+siml 1
+spec mage
+use "ui/specs/mage/dps/gear_sets/preraid.gear.siml"
+use "ui/specs/mage/dps/apls/arcane.apl.siml"
+// common: caster
+
+settings:
+  race human
+  profession1 engineering
+  profession2 tailoring
+  distance_from_target 20
+  reaction_time 100ms
+  channel_clip_delay 100ms
+  default_mage_armor mage_armor
+
+consumables:
+  flask flask_of_supreme_power
+  elixir greater_arcane_elixir, elixir_of_the_whale, mageblood_elixir
+  food baked_salmon
+  mh_imbue brilliant_wizard_oil
+  mh_weapon_imbue scroll_of_imbue_precision
+  resource_pot major_mana_potion

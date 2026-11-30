@@ -82,6 +82,8 @@ end)()
 	local savedNext = talents.db.planNext
 	local savedFrame, savedTraits, savedSpell, savedLocale, savedStat = PlayerSpellsFrame, C_Traits, C_Spell, GetLocale, UnitStat
 	local savedWeights, savedPresets, savedPrint, savedMenu = ns.StatWeights, ns.TalentPresets, ns.Print, MenuUtil.CreateContextMenu
+	local savedValues = ns.TalentValues
+	ns.TalentValues = nil
 	talents.db.planNext = false
 	local buttons, defs = {}, {}
 	local function Add(id, tree, row, column, maxRanks, learned)
@@ -154,6 +156,14 @@ end)()
 	assert(build.ranks[17] == 1 and build.ranks[11] == 5 and not build.ranks[18],
 		"keep the unscored capstone and its required talent")
 	assert(build.ranks[19] == 5 and not build.ranks[12], "prefer the higher-scoring eligible alternative in the same row")
+	ns.TalentValues = { [class] = { [2] = { [12] = { 2, 2, 2, 2, 2 }, [19] = { 0.5, 0.5, 0.5, 0.5, 0.5 } } } }
+	menu({})
+	assert(active().ranks[12] == 5 and not active().ranks[19] and ns.TalentBuilds.Points(active()) == 51,
+		"simulated talent values outrank the stat comparison for the template")
+	ns.TalentValues = { [class] = { [4] = { [12] = { 2, 2, 2, 2, 2 } } } }
+	menu({})
+	assert(active().ranks[19] == 5 and not active().ranks[12], "values of another template do not apply")
+	ns.TalentValues = nil
 	local replay = { [31] = 2 }
 	for _, id in ipairs(build.order) do
 		local node, above = defs[id], 0
@@ -191,6 +201,7 @@ end)()
 	talents.db.buildSeq, talents.cdb.activeBuild[key], talents.db.planNext = savedSeq, savedActive, savedNext
 	PlayerSpellsFrame, C_Traits, C_Spell, GetLocale, UnitStat = savedFrame, savedTraits, savedSpell, savedLocale, savedStat
 	ns.StatWeights, ns.TalentPresets, ns.Print, MenuUtil.CreateContextMenu = savedWeights, savedPresets, savedPrint, savedMenu
+	ns.TalentValues = savedValues
 	talents:QueuePlanUpdate()
 	print("talent recommendations OK")
 end)()

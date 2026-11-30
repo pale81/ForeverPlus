@@ -1,0 +1,9 @@
+buffs:
+  greater_blessing_of_kings
+  greater_blessing_of_wisdom 1
+
+raid_buffs:
+  arcane_intellect, prayer_of_spirit, mark_of_the_wild, power_word_fortitude
+
+debuffs:
+  curse_of_elements, judgement_of_wisdom

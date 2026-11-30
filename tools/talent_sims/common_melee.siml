@@ -1,0 +1,11 @@
+buffs:
+  greater_blessing_of_kings
+  greater_blessing_of_might 1
+
+raid_buffs:
+  power_word_fortitude, mark_of_the_wild, windfury_totem, leader_of_the_pack
+  strength_of_earth_totem 1
+  grace_of_air_totem 1
+
+debuffs:
+  gift_of_arthas, expose_armor, faerie_fire, sunder_armor, curse_of_recklessness

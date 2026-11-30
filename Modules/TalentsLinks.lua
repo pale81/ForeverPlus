@@ -382,7 +382,9 @@ function P.RecommendPlan()
 	local presets = ns.TalentPresets and ns.TalentPresets[playerClass]
 	local preset = presets and presets[presetIndex or tree]
 	local targets = ns.TalentBuilds.ParseRanks(preset and preset.ranks)
-	local gains = RecommendationGains(configID, ordered, weights)
+	-- Simulated worth of every talent point for this template; the stat comparison only knows plain stat bonuses.
+	local values = ns.TalentValues and ns.TalentValues[playerClass]
+	local gains = values and values[presetIndex or tree] or RecommendationGains(configID, ordered, weights)
 	-- Use the audited allocation where it fits the character's learned points.
 	-- A local stat comparison cannot measure the effect on the entire build.
 	local compatible = preset ~= nil

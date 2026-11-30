@@ -1,0 +1,33 @@
+// Protection: WoWSims Protection rotation and its balanced Pre-BiS gear.
+siml 1
+spec protection_warrior
+use "ui/specs/warrior/protection/gear_sets/prebis_balanced.gear.siml"
+use "ui/specs/warrior/protection/apls/default.apl.siml"
+// common: melee
+
+settings:
+  race orc
+  profession1 engineering
+  profession2 blacksmithing
+  reaction_time 100ms
+  in_front_of_target
+  distance_from_target 0
+  default_stance defensive
+  starting_rage 0
+  stance_snapshot, use_battle_shout
+  queue_delay 250
+  healing_model(hps=760,
+      cadence_seconds=0.3,
+      cadence_variation=0.64,
+      absorb_frac=0.015,
+      burst_window=6,
+      inspiration_uptime=0.25)
+  tanks player1
+
+consumables:
+  food smoked_desert_dumplings
+  explosive saf_t_clever_dynamite
+  mh_imbue heavy_weightstone
+  extra goblin_sapper_charge, rumsey_rum, juju_power, juju_might, bogling_root, r_o_i_d_s
+  elixir elixir_of_the_mongoose, gift_of_arthas, elixir_of_greater_fortitude, elixir_of_greater_defense
+  offensive_pot major_frenzy_potion

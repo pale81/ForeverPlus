@@ -129,6 +129,12 @@ function Dialog:Apply()
 	for event in pairs(VIEWS) do
 		self:ToggleEvent(event, on, event == "MERCHANT_UPDATE" and P.QueueMerchantRefresh or self.OnConversation)
 	end
+	self:ToggleEvent("NEW_RECIPE_LEARNED", on and self.db.merchant, function()
+		wipe(knownWares)
+		if P.current and P.current.view.kind == "MERCHANT_SHOW" then
+			P.QueueMerchantRefresh()
+		end
+	end)
 	self:ToggleEvent("NAME_PLATE_UNIT_ADDED", on, function(_, _, unit)
 		Dialog.OnPlateAdded(unit)
 	end)

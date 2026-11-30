@@ -208,6 +208,77 @@ end)()
 	print("merchant hidden and special prices OK")
 end)()
 ;(function()
+	local dialog = ns:GetModule("Dialog")
+	local P = ns.DialogPrivate
+	local saved = { GetMerchantNumItems, C_MerchantFrame, GetMerchantItemLink, GetMoney, CanMerchantRepair,
+		C_Item.GetItemInfoInstant, C_TooltipInfo.GetMerchantItem, Enum.ItemClass, ITEM_SPELL_KNOWN, ns.MerchantTools,
+		dialog.db.merchantHide, dialog.db.enabled, dialog.db.merchant, ns.NextFrame }
+	local hide = uv(dialog.Apply, "Hide")
+	hide()
+	dialog.db.enabled, dialog.db.merchant, dialog.db.merchantHide = true, true, false
+	ns.MerchantTools = nil
+	Enum.ItemClass = { Recipe = 9, Miscellaneous = 15 }
+	ITEM_SPELL_KNOWN = GetLocale() == "deDE" and "Bereits bekannt" or "Already Known"
+	local wares = { "known", "new", "misc", "pending" }
+	local learned = { known = true, misc = true, pending = true }
+	local pending = true
+	GetMerchantNumItems = function() return #wares end
+	GetMerchantItemLink = function(i) return "item:" .. wares[i] end
+	C_MerchantFrame = { GetItemInfo = function(i)
+		return { name = wares[i], texture = 1, isUsable = true, isPurchasable = true }
+	end }
+	C_Item.GetItemInfoInstant = function(link)
+		return 1, nil, nil, nil, nil, link == "item:misc" and 15 or 9
+	end
+	C_TooltipInfo.GetMerchantItem = function(i)
+		local ware = wares[i]
+		if ware == "pending" and pending then return nil end
+		return { lines = { { leftText = learned[ware] and ITEM_SPELL_KNOWN or ware } } }
+	end
+	GetMoney = function() return 0 end
+	CanMerchantRepair = function() return false end
+	local queued
+	ns.NextFrame = function(_, fn) queued = fn end
+	local row = P.bubble.pools.row[1]
+	local savedDesaturate = rawget(row.Icon, "SetDesaturated")
+	local grey
+	row.Icon.SetDesaturated = function(_, value) grey = value end
+	local function Rows()
+		for _, block in ipairs(P.current.view.blocks) do
+			if block.rows then return block.rows end
+		end
+	end
+	local function IsGrey(entry)
+		return entry.text:find("|cff9a9a9a", 1, true) == 1 and entry.desaturateIcon == true
+	end
+	dialog:Apply()
+	dialog:OnConversation("MERCHANT_SHOW")
+	local rows = Rows()
+	assert(#rows == 4 and IsGrey(rows[1]) and grey and row.Selected:IsShown(), "the selected known recipe stays grey")
+	assert(rows[1].action and rows[1].tooltip and not rows[1].dim, "known recipes can still be selected and bought")
+	assert(not IsGrey(rows[2]) and not IsGrey(rows[3]) and not IsGrey(rows[4]), "only confirmed recipes are grey")
+	wares[1], wares[2], pending = wares[2], wares[1], false
+	dialog:OnConversation("MERCHANT_UPDATE")
+	rows = Rows()
+	assert(not IsGrey(rows[1]) and grey == false and IsGrey(rows[2]) and IsGrey(rows[4]), "stock shifts and tooltip data arrives")
+	learned.new = true
+	uv(ns.RegisterEvent, "listeners").NEW_RECIPE_LEARNED[dialog]()
+	assert(queued and not IsGrey(Rows()[1]), "learning schedules a redraw")
+	queued()
+	assert(IsGrey(Rows()[1]) and grey, "the newly learned recipe turns grey")
+	learned.new, dialog.db.merchantHide = nil, true
+	dialog:OnConversation("MERCHANT_SHOW")
+	assert(#Rows() == 1 and not IsGrey(Rows()[1]) and grey == false, "the existing filter still hides all known wares")
+	hide()
+	row.Icon.SetDesaturated = savedDesaturate
+	wipe(P.knownWares)
+	GetMerchantNumItems, C_MerchantFrame, GetMerchantItemLink, GetMoney, CanMerchantRepair = unpack(saved, 1, 5)
+	C_Item.GetItemInfoInstant, C_TooltipInfo.GetMerchantItem, Enum.ItemClass, ITEM_SPELL_KNOWN, ns.MerchantTools = unpack(saved, 6, 10)
+	dialog.db.merchantHide, dialog.db.enabled, dialog.db.merchant, ns.NextFrame = unpack(saved, 11, 14)
+	dialog:Apply()
+	print("merchant known recipes grey OK")
+end)()
+;(function()
 	-- Flight: the time of a route is remembered when the player is off the taxi, also when the game still
 	-- reports "on taxi" at the moment control comes back.
 	local flight = ns:GetModule("Flight")

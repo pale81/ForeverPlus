@@ -691,7 +691,10 @@ ITEMS = {
 	["leatherInt"] = { "INVTYPE_WAIST", 4, 2, { RESISTANCE0_NAME = 20, ITEM_MOD_INTELLECT_SHORT = 3 } },
 	["mailBelt"] = { "INVTYPE_WAIST", 4, 3, { RESISTANCE0_NAME = 60, ITEM_MOD_STRENGTH_SHORT = 5 } },
 }
-C_Item.GetItemInfoInstant = function(link) local d = ITEMS[link] return 1, nil, nil, d[1], nil, d[2], d[3] end
+C_Item.GetItemInfoInstant = function(link)
+	local d = ITEMS[link]
+	if d then return 1, nil, nil, d[1], nil, d[2], d[3] end
+end
 C_Item.GetItemStats = function(link) return ITEMS[link][4] end
 C_Item.IsItemDataCachedByID = function() return true end
 C_Item.DoesItemExist = function() return true end

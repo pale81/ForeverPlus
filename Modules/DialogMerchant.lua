@@ -13,40 +13,48 @@ local merchantPicked = {}; P.merchantMode, P.merchantSaying = "wares", nil
 P.merchantScrollReset = false -- the next drawing starts at the top of the list (new merchant, other list)
 local REPAIR_GRACE = 2
 local merchantQty = {} -- ware index -> how many "Buy" takes of it (counted with the mouse wheel over the row)
-local knownWares = {} -- ware index -> known already (read from the tooltip once per visit)
+local knownWares = {} -- item link -> class of an already known item, or false
 
-local function IsKnownWare(index)
-	local cached = knownWares[index]
+local function KnownWareClass(index, link)
+	if type(link) ~= "string" or ns.Secret(link) then
+		return nil
+	end
+	local cached = knownWares[link]
 	if cached ~= nil then
 		return cached
 	end
-	local known = false
-	local link = GetMerchantItemLink and GetMerchantItemLink(index)
-	if link then
-		local classID = select(6, C_Item.GetItemInfoInstant(link))
-		if classID == Enum.ItemClass.Recipe or classID == Enum.ItemClass.Miscellaneous then
-			local data = C_TooltipInfo and C_TooltipInfo.GetMerchantItem and C_TooltipInfo.GetMerchantItem(index)
-			for _, line in ipairs(data and data.lines or {}) do
-				local text = line.leftText
-				if type(text) == "string" and not ns.Secret(text) and text == ITEM_SPELL_KNOWN then
-					known = true
-					break
-				end
+	local classID = select(6, C_Item.GetItemInfoInstant(link))
+	if not classID then
+		return nil
+	end
+	if classID == Enum.ItemClass.Recipe or classID == Enum.ItemClass.Miscellaneous then
+		local data = C_TooltipInfo and C_TooltipInfo.GetMerchantItem and C_TooltipInfo.GetMerchantItem(index)
+		local lines = data and data.lines
+		if not lines or #lines == 0 then
+			return nil
+		end
+		for _, line in ipairs(lines) do
+			local text = line.leftText
+			if type(text) == "string" and not ns.Secret(text) and text == ITEM_SPELL_KNOWN then
+				knownWares[link] = classID
+				return classID
 			end
 		end
 	end
-	knownWares[index] = known
-	return known
+	knownWares[link] = false
+	return false
 end
 
-local function WareName(info, link)
+local function WareName(info, link, knownRecipe)
 	local color = "ffffffff"
 	local quality = link and select(3, C_Item.GetItemInfo(link))
 	if quality and C_Item.GetItemQualityColor then
 		local _, _, _, hex = C_Item.GetItemQualityColor(quality)
 		color = hex or color
 	end
-	if info.isUsable == false then
+	if knownRecipe then
+		color = "ff9a9a9a"
+	elseif info.isUsable == false then
 		color = "ffff4040"
 	end
 	local text = ("|c%s%s|r"):format(color, info.name or "?")
@@ -66,8 +74,8 @@ function Dialog.PriceText(price, money)
 end
 
 -- A ware as two columns: the name (with pack size and what is left) and the price.
-local function MerchantRowText(info, index, money)
-	local name = WareName(info, GetMerchantItemLink and GetMerchantItemLink(index))
+local function MerchantRowText(info, index, money, link, knownRecipe)
+	local name = WareName(info, link, knownRecipe)
 	if (info.numAvailable or -1) >= 0 then
 		name = ("%s |cff9a9a9a(%s)|r"):format(name, L.DIALOG_MERCHANT_LEFT:format(info.numAvailable))
 	end
@@ -118,7 +126,7 @@ end
 -- The group of a ware: the equipment slot (robe counts as chest), else the item class, else "other".
 local SLOT_ALIAS = { INVTYPE_ROBE = "INVTYPE_CHEST", INVTYPE_RANGEDRIGHT = "INVTYPE_RANGED" }
 local function WareGroup(entry)
-	local link = GetMerchantItemLink and GetMerchantItemLink(entry.index)
+	local link = entry.link
 	if link then
 		local _, _, _, equipLoc, _, classID = C_Item.GetItemInfoInstant(link)
 		if type(equipLoc) == "string" and equipLoc ~= "" and equipLoc ~= "INVTYPE_NON_EQUIP_IGNORE" then
@@ -149,10 +157,14 @@ local function MerchantEntries()
 	for index = 1, GetMerchantNumItems() or 0 do
 		local info = C_MerchantFrame.GetItemInfo(index)
 		if info and info.name then
-			if hide and (info.isUsable == false or IsKnownWare(index)) then
+			local link = GetMerchantItemLink and GetMerchantItemLink(index)
+			local unusable = hide and info.isUsable == false
+			local knownClass = not unusable and KnownWareClass(index, link)
+			if unusable or (hide and knownClass) then
 				hidden = hidden + 1
 			else
-				entries[#entries + 1] = { index = index, info = info }
+				entries[#entries + 1] = { index = index, info = info, link = link,
+					knownRecipe = knownClass == Enum.ItemClass.Recipe }
 			end
 		end
 	end
@@ -266,16 +278,17 @@ function Dialog.MerchantView()
 			if buyback then
 				name, price = WareName(info), Dialog.PriceText(info.price, money) or ""
 			else
-				name, price = MerchantRowText(info, index, money)
+				name, price = MerchantRowText(info, index, money, entry.link, entry.knownRecipe)
 			end
 			rows[#rows + 1] = {
 				text = name,
 				price = price,
 				icon = info.texture,
+				desaturateIcon = entry.knownRecipe,
 				number = wareNumber,
 				arrowSlot = arrowSlot,
 				upgrade = arrowSlot and info.isUsable ~= false
-					and ns.RewardComparisonState(GetMerchantItemLink(index), QueueMerchantRefresh) or false,
+					and ns.RewardComparisonState(entry.link, QueueMerchantRefresh) or false,
 				dim = info.isPurchasable == false,
 				picked = isPicked, -- in the basket: a tick on the icon, a green tint and the quantity field
 				counter = isPicked and not buyback and QuantityOf(index) or nil,

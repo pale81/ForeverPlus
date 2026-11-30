@@ -161,6 +161,7 @@ local function RenderView(view)
 			row.Icon:SetShown(info.icon ~= nil)
 			if info.icon then
 				row.Icon:SetTexture(info.icon)
+				row.Icon:SetDesaturated(info.desaturateIcon == true)
 			end
 			row.Arrow:ClearAllPoints()
 			row.Arrow:SetPoint("LEFT", row.Icon, "RIGHT", 3, 0)
@@ -272,6 +273,7 @@ local function RenderView(view)
 				row.Icon:SetShown(info.icon ~= nil)
 				if info.icon then
 					row.Icon:SetTexture(info.icon)
+					row.Icon:SetDesaturated(false)
 				end
 				row.Text:ClearAllPoints()
 				row.Text:SetPoint("TOPLEFT", iconWidth, 0)

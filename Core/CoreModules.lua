@@ -2,7 +2,7 @@
 local _, ns = ...
 local P = ns.CorePrivate
 local ActiveMeasurement, CopyDefaults, ErrorHandler = P.ActiveMeasurement, P.CopyDefaults, P.ErrorHandler
-local RecordFrameCall, SESSION_CALL_MIN, addonName = P.RecordFrameCall, P.SESSION_CALL_MIN, P.addonName
+local RecordSessionCall, addonName = P.RecordSessionCall, P.addonName
 
 ---------------------------------------------------------------------------
 -- Modules
@@ -114,8 +114,8 @@ loader:SetScript("OnEvent", function(self, event, arg1)
 			local elapsed = debugprofilestop() - start
 			if measurement and measurement == ns.spikes and ns.measuring then
 				ns.RecordTiming("Core: RunOutOfCombat", elapsed)
-			elseif elapsed >= SESSION_CALL_MIN then
-				RecordFrameCall("Core: RunOutOfCombat", elapsed)
+			else
+				RecordSessionCall("Core: RunOutOfCombat", elapsed)
 			end
 		else
 			for i = 1, #queue do
@@ -348,8 +348,8 @@ SlashCmdList.FOREVERPLUS = function(msg)
 	local elapsed = debugprofilestop() - start
 	if measurement and measurement == ns.spikes and ns.measuring then
 		ns.RecordTiming(label, elapsed)
-	elseif elapsed >= SESSION_CALL_MIN then
-		RecordFrameCall(label, elapsed)
+	else
+		RecordSessionCall(label, elapsed)
 	end
 end
 

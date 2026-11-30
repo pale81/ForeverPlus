@@ -317,6 +317,19 @@ end)()
 	assert(not ns:GetModule("DataCapture").DiagnoseText():find("== " .. ns.L.DIAG_SPIKES:format(ns.SLOW_MS) .. " ==", 1, true),
 		"diagnose omits moments section after reset")
 
+	-- Calls under 0.15 ms count together under one name: such a frame is no longer reported as unattributed.
+	now = now + 0.1
+	sample()
+	local tinyCall = ns.Measured("Items: tiny", function() clock = clock + 0.1 end)
+	tinyCall()
+	tinyCall()
+	now, clockText = now + 0.1, "19:00:09"
+	perAddon = { [ns.name] = 7.0 }
+	sample()
+	report = info.SpikesText()
+	assert(report:find("19:00:09 | " .. ns.name .. " | 7.0 ms | " .. ns.L.INFO_SPIKES_SMALL_CALLS .. " (0.2 ms, 2×)", 1, true)
+		and not report:find(ns.L.INFO_SPIKES_UNATTRIBUTED, 1, true), "short calls are summed per frame: " .. report)
+
 	GameTooltip.AddLine, GameTooltip.AddDoubleLine, GameTooltip_AddNormalLine = savedAddLine, savedAddDouble, savedAddNormal
 	IsShiftKeyDown, ns.ShowEditWindow = savedShift, savedEdit
 	debugprofilestop, date, InCombatLockdown = savedClock, savedDate, savedCombat

@@ -99,6 +99,10 @@
 		arrowTicker = { Run = fn, Cancel = function(self) self.cancelled = true end }
 		return arrowTicker
 	end
+	-- A frozen clock: one ticker run handles every queued row, however slow the machine is at that moment
+	-- (with the real clock the arrow budget sometimes ran out after the first row).
+	local savedClock = debugprofilestop
+	debugprofilestop = function() return 0 end
 	local lines = {}
 	frame.GetObjectType = function() return "Frame" end
 	setmetatable(frame, { __index = function(self, key)
@@ -232,6 +236,7 @@
 	P.db.preview = savedPreview
 	C_Timer.NewTimer, C_Timer.NewTicker, ns.RecipeUpgradeState = savedTimer, savedTicker, savedUpgrade
 	C_TooltipInfo = savedTooltipInfo
+	debugprofilestop = savedClock
 	C_Spell, GameTooltip, GameTooltip_SetTitle, GameTooltip_AddNormalLine = savedSpell, savedTooltip, savedTitle, savedLine
 	ProfessionsFrame, C_TradeSkillUI, UnitLevel = savedFrame, savedTradeSkill, savedLevel
 	print("profession plan OK")

@@ -562,6 +562,12 @@ local function RecordFrameCall(name, elapsed)
 	frameHasCalls = true
 end
 
+-- Calls under SESSION_CALL_MIN count together under one name: a slow frame made of many short calls is not
+-- reported as unattributed.
+local function RecordSessionCall(name, elapsed)
+	RecordFrameCall(elapsed >= SESSION_CALL_MIN and name or ns.L.INFO_SPIKES_SMALL_CALLS, elapsed)
+end
+
 function ns.RecordTiming(name, elapsed)
 	if ns.measuring or (P.sessionSampler and elapsed >= SESSION_CALL_MIN) then
 		RecordFrameCall(name, elapsed)
@@ -720,8 +726,8 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
 				local elapsed = PopMeasure(start)
 				if measurement and measurement == ns.spikes and ns.measuring then
 					ns.RecordTiming(SpikeName(EventLabel(owner, event), elapsed, memory), elapsed)
-				elseif elapsed >= SESSION_CALL_MIN then
-					RecordFrameCall(SpikeName(EventLabel(owner, event), elapsed, memory), elapsed)
+				else
+					RecordSessionCall(SpikeName(EventLabel(owner, event), elapsed, memory), elapsed)
 				end
 			end
 		elseif P.sessionSampler then
@@ -730,9 +736,7 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
 				runningOwner = owner
 				xpcall(fn, ErrorHandler, owner, event, ...)
 				local elapsed = PopMeasure(start)
-				if elapsed >= SESSION_CALL_MIN then
-					RecordFrameCall(EventLabel(owner, event), elapsed)
-				end
+				RecordSessionCall(EventLabel(owner, event), elapsed)
 			end
 		else
 			for owner, fn in pairs(set) do
@@ -760,8 +764,8 @@ function ns.Measured(name, fn)
 			local elapsed = PopMeasure(start)
 			if measurement and measurement == ns.spikes and ns.measuring then
 				ns.RecordTiming(SpikeName(name, elapsed, memory), elapsed)
-			elseif elapsed >= SESSION_CALL_MIN then
-				RecordFrameCall(SpikeName(name, elapsed, memory), elapsed)
+			else
+				RecordSessionCall(SpikeName(name, elapsed, memory), elapsed)
 			end
 			return
 		end
@@ -771,10 +775,7 @@ function ns.Measured(name, fn)
 		end
 		local start = PushMeasure()
 		fn(...)
-		local elapsed = PopMeasure(start)
-		if elapsed >= SESSION_CALL_MIN then
-			RecordFrameCall(name, elapsed)
-		end
+		RecordSessionCall(name, PopMeasure(start))
 	end
 end
 
@@ -782,8 +783,8 @@ local function FinishMeasured(name, start, memBefore, measurement, ...)
 	local elapsed = PopMeasure(start)
 	if measurement and measurement == ns.spikes and ns.measuring then
 		ns.RecordTiming(SpikeName(name, elapsed, memBefore), elapsed)
-	elseif elapsed >= SESSION_CALL_MIN then
-		RecordFrameCall(SpikeName(name, elapsed, memBefore), elapsed)
+	else
+		RecordSessionCall(SpikeName(name, elapsed, memBefore), elapsed)
 	end
 	return ...
 end
@@ -874,8 +875,8 @@ function ns.RunSliced(name, count, fn, onDone, budget)
 			local doneElapsed = debugprofilestop() - doneStart
 			if measurement and measurement == ns.spikes and ns.measuring then
 				ns.RecordTiming(name .. " (done)", doneElapsed)
-			elseif P.sessionSampler and doneElapsed >= SESSION_CALL_MIN then
-				RecordFrameCall(name .. " (done)", doneElapsed)
+			elseif P.sessionSampler then
+				RecordSessionCall(name .. " (done)", doneElapsed)
 			end
 		end
 	end)
@@ -952,5 +953,5 @@ P.ActiveMeasurement = ActiveMeasurement
 P.CopyDefaults = CopyDefaults
 P.ErrorHandler = ErrorHandler
 P.RecordFrameCall = RecordFrameCall
-P.SESSION_CALL_MIN = SESSION_CALL_MIN
+P.RecordSessionCall = RecordSessionCall
 P.addonName = addonName

@@ -2,6 +2,7 @@
 	-- Solo Party uses independent events, even with the chat summaries disabled.
 	local solo = ns:GetModule("SoloParty")
 	local saved = { CreateFrame, GetMoney, issecretvalue, ns.NewTimer, GetMoneyString, SOUNDKIT, PlaySound, C_TradeSkillUI, PlaySoundFile }
+	local savedSkillInfo = rawget(_G, "C_SkillInfo")
 	local money, timers, printed, visuals, positions = 1000, {}, {}, {}, {}
 	local frames, played, effects = {}, {}, {}
 	local bloodTextures, bloodLayer = {}, nil
@@ -10,9 +11,11 @@
 	fontSettings.face = "Fonts\\FRIZQT__.TTF"
 	C_TradeSkillUI = { GetProfessionInfoBySkillLineID = function(skill)
 		local names = { [356] = "Fischfang", [186] = "Bergbau", [393] = "Kürschnerei",
-			[182] = "Kräuterkunde", [185] = "Kochkunst", [129] = "Erste Hilfe", [165] = "Lederverarbeitung" }
+			[182] = "Kräuterkunde", [185] = "Kochkunst", [129] = "Erste Hilfe", [165] = "Lederverarbeitung", [202] = "Ingenieurskunst" }
 		return { professionName = names[skill] }
 	end }
+	local skillNames = { [43] = "Swords", [95] = "Verteidigung", [173] = "Dolche", [356] = "Fishing", [633] = "protected" }
+	C_SkillInfo = { GetSkillLineInfoByID = function(id) return { name = skillNames[id] } end }
 	solo:OnLogin()
 	SOUNDKIT = ns.CopyDefaults(SOUNDKIT, {})
 	SOUNDKIT.UI_MISSION_SUCCESS_CHEERS = 74702
@@ -85,12 +88,14 @@
 			end
 			frame.SetScale = function(self, scale) self.scale = scale end
 		end
-		frame.CreateTexture = function(_, _, drawLayer)
+		frame.CreateTexture = function(_, _, drawLayer, _, subLevel)
 			local texture = NewFrame("Texture")
 			if drawLayer == "BACKGROUND" then
+				frame.burst = texture
 				texture.SetTexture = function(_, path)
 					frames[#frames + 1], lastCardArt = path, frame
 				end
+				texture.SetDesaturated = function(self, value) self.desaturated = value end
 			else
 				local function Record(self, path)
 					assert(not path:find("Skillbar_", 1, true), "the card does not draw profession-bar art")
@@ -106,6 +111,10 @@
 				texture.SetRotation = function(self, angle) self.rotation = angle end
 				texture.SetSize = function(self, w, h) self.w, self.h = w, h end
 				texture.AddMaskTexture = function(self, mask) self.mask = mask end
+				if subLevel == 2 or subLevel == 3 then
+					if subLevel == 2 then frame.sealRim = texture else frame.seal = texture end
+					texture.SetTexture = function(self, asset) self.asset = asset end
+				end
 			end
 			return texture
 		end
@@ -155,6 +164,14 @@
 			end
 		end
 	end
+	local function CheckSeal(icon)
+		local card = lastCardArt
+		assert(card.seal:IsShown() and card.sealRim:IsShown() and card.burst.desaturated and card.seal.asset == icon,
+			"the skill card shows the correct emblem and tinted frame")
+		assert(card.seal.mask.path == card.sealRim.asset and card.sealRim.x < 0,
+			"the round seal sits to the left of the text")
+		return card.burst.vertexColor
+	end
 	local random = math.random
 	math.random = function(...)
 		local first, last = ...
@@ -174,6 +191,7 @@
 	assert(not layer, "only readable skill increases qualify")
 	Fire("CHAT_MSG_SKILL", skill)
 	assert(printed[1] == "Kürschnerei" and printed[2] == ns.L.SOLO_PARTY_RANK:format(51), "the new skill rank pops: " .. table.concat(printed, ", "))
+	CheckSeal(134366)
 
 	money = 1099
 	Fire("PLAYER_MONEY")
@@ -228,6 +246,7 @@
 	local preview = solo.options[#solo.options].func
 	preview()
 	assert(#printed == 12 and #played == 6, "preview starts with one effect and one sound")
+	CheckSeal(136245)
 	local bubble = assert(Effect(6, "SoloPartyWater", 0.5), "fishing has bubble particles")
 	local ripple = assert(Effect(6, "SoloPartyWater", 0), "fishing keeps its ripples")
 	assert(ripple.mask.path:find("SoloPartyEffectMask", 1, true), "ripples taper softly")
@@ -267,8 +286,11 @@
 	Fire("PLAYER_MONEY")
 	assert(#printed == 26 and #played == 12 and solo.db.enabled, "muting keeps qualifying pop-ups active")
 	Fire("CHAT_MSG_SKILL", "Eure Fertigkeit 'Fischfang' hat sich auf 51 erhöht.")
+	local fishingColor = CheckSeal(136245)
 	assert(Effect(#frames, "SoloPartyWater", 0.5), "the fishing effect follows the client-localized skill name")
 	Fire("CHAT_MSG_SKILL", "Eure Fertigkeit 'Bergbau' hat sich auf 51 erhöht.")
+	local miningColor = CheckSeal(136248)
+	assert(fishingColor[1] ~= miningColor[1], "professions have distinct frame palettes")
 	local smoke = assert(Effect(#frames, "BonusChest-OrangeSmoke-Wide"), "mining gets the forge effect")
 	for _, profession in ipairs({ { "Kräuterkunde", 0, 0 }, { "Kochkunst", 0, 0.5 }, { "Erste Hilfe", 0.5, 0.5 },
 		{ "Lederverarbeitung", 0.5, 0 } }) do
@@ -280,6 +302,15 @@
 	assert(not smoke:IsShown() and not bubble:IsShown(), "disabling effects clears active art")
 	Fire("CHAT_MSG_SKILL", skill)
 	assert(not effects[#frames] and printed[#printed - 1] == "Kürschnerei", "the frame and text continue without effects")
+	CheckSeal(134366)
+	for _, pair in ipairs({ { "Swords", 135274 }, { "Dolche", 135641 }, { "Verteidigung", 134950 }, { "Fishing", 136245 },
+		{ "Schlossknacken", 133743 }, { "Unbekannt", 133743 } }) do
+		Fire("CHAT_MSG_SKILL", ("Eure Fertigkeit '%s' hat sich auf 52 erhöht."):format(pair[1]))
+		CheckSeal(pair[2])
+	end
+	skillNames[633] = "Schlossknacken"
+	Fire("CHAT_MSG_SKILL", "Eure Fertigkeit 'Schlossknacken' hat sich auf 53 erhöht.")
+	CheckSeal(134237)
 
 	-- Experience: 10% of the level's need before the gain, level-ups counted across the boundary.
 	local savedXP = { UnitXP, UnitXPMax }
@@ -411,6 +442,8 @@
 	secretCrit = true
 	for _ = 1, 6 do
 		Fire("UNIT_COMBAT", "target", "WOUND", "CRITICAL", 4000)
+		assert(not lastCardArt.burst.desaturated and not lastCardArt.seal:IsShown() and not lastCardArt.sealRim:IsShown(),
+			"reused skill slots remove both seal and tint from critical cards")
 	end
 	secretCrit = false
 	for _ = 1, 6 do
@@ -419,7 +452,7 @@
 	end
 	secretMetrics = true
 	Fire("CHAT_MSG_SKILL", skill)
-	assert(lastArtWidth == 360, "secret text widths fall back to 220 instead of entering layout math")
+	assert(lastArtWidth > 360 and lastArtWidth < 430, "the default text width and seal fit when text metrics are protected")
 	Fire("UNIT_COMBAT", "target", "WOUND", "CRITICAL", 4150)
 	secretMetrics = false
 	Fire("UNIT_COMBAT", "target", "WOUND", "CRITICAL", 4200)
@@ -488,6 +521,7 @@
 	UnitCanAttack, UnitIsUnit, UnitThreatSituation, combat.db.enabled = unpack(savedCombat, 1, 4)
 	solo.db.sounds, solo.db.effects = true, true
 	CreateFrame, GetMoney, issecretvalue, ns.NewTimer, GetMoneyString, SOUNDKIT, PlaySound, C_TradeSkillUI, PlaySoundFile = unpack(saved, 1, 9)
+	C_SkillInfo = savedSkillInfo
 	fontSettings.face = savedFace
 	print("solo party OK")
 end)()

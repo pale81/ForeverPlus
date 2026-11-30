@@ -31,6 +31,8 @@ local STAR = [[Interface\Cooldown\star4]]
 local WATER = MEDIA .. "SoloPartyWater"
 local MOTIF_ART = MEDIA .. "SoloPartyMotifs"
 local SOFT_MASK = MEDIA .. "SoloPartyEffectMask"
+local ROUND_MASK = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
+local SEAL_SIZE, SEAL_GAP = 46, 12
 local SMOKE = { atlas = "BonusChest-OrangeSmoke-Wide", file = STAR }
 local MIST = { atlas = "UF-DruidCP-Smoke", file = STAR }
 local ARCANE = { atlas = "Cast_Channel_Sparkles_01", file = STAR }
@@ -70,15 +72,86 @@ local THEMES = {
 	spent = { paper = { 0.89, 0.72, 0.62 }, text = { 1, 0.82, 0.68 }, light = { 0.80, 0.38, 0.23 },
 		aura = SMOKE, particle = MOTES, lift = 0.12 },
 }
-local SKILL_EFFECTS = {
-	[129] = "firstAid",
-	[164] = "forge", [186] = "forge", [202] = "forge", -- Blacksmithing, Mining, Engineering
-	[165] = "fibers", [197] = "fibers", [393] = "fibers", -- Leatherworking, Tailoring, Skinning
-	[171] = "alchemy", [182] = "nature", [185] = "cooking",
-	[333] = "arcane", [755] = "arcane", [773] = "arcane", -- Enchanting, Jewelcrafting, Inscription
-	[356] = "fishing",
+local function SkillStyle(icon, theme, r, g, b)
+	return { icon = icon, theme = theme, color = r and { r, g, b } or THEMES[theme].light }
+end
+
+-- FileDataIDs of built-in icons. Chat supplies localized names rather than skill IDs.
+local PROFESSION_STYLES = {
+	[40] = SkillStyle(136242, "skill", 0.64, 0.90, 0.40), -- Poisons
+	[129] = SkillStyle(133671, "firstAid", 0.82, 0.95, 0.66), -- First Aid
+	[164] = SkillStyle(136241, "forge", 1, 0.59, 0.36), -- Blacksmithing
+	[165] = SkillStyle(136247, "fibers", 0.90, 0.63, 0.38), -- Leatherworking
+	[171] = SkillStyle(136240, "alchemy"),
+	[182] = SkillStyle(136246, "nature"), -- Herbalism
+	[185] = SkillStyle(133971, "cooking", 1, 0.77, 0.42),
+	[186] = SkillStyle(136248, "forge", 0.66, 0.82, 0.98), -- Mining
+	[197] = SkillStyle(136249, "fibers", 0.68, 0.83, 0.96), -- Tailoring
+	[202] = SkillStyle(136243, "forge", 0.53, 0.87, 0.80), -- Engineering
+	[333] = SkillStyle(136244, "arcane"), -- Enchanting
+	[356] = SkillStyle(136245, "fishing"),
+	[393] = SkillStyle(134366, "fibers", 0.92, 0.74, 0.57), -- Skinning
+	[755] = SkillStyle(134097, "arcane", 0.50, 0.88, 1), -- Jewelcrafting
+	[773] = SkillStyle(237171, "arcane", 1, 0.76, 0.51), -- Inscription
 }
-local skillEffectsByName = { [L.SOLO_PARTY_PREVIEW_SKILL] = SKILL_EFFECTS[356] }
+local FIST_STYLE = SkillStyle(132938, "skill", 0.94, 0.64, 0.47)
+local SKILL_STYLES = {
+	[43] = SkillStyle(135274, "skill", 0.74, 0.85, 1), -- Swords
+	[44] = SkillStyle(132392, "skill", 1, 0.67, 0.44), -- Axes
+	[45] = SkillStyle(135495, "skill", 0.76, 0.89, 0.47), -- Bows
+	[46] = SkillStyle(135610, "skill", 0.83, 0.72, 0.56), -- Guns
+	[54] = SkillStyle(133476, "skill", 0.91, 0.77, 0.57), -- Maces
+	[55] = SkillStyle(135317, "skill", 0.76, 0.78, 1), -- Two-Handed Swords
+	[95] = SkillStyle(134950, "skill", 0.54, 0.76, 1), -- Defense
+	[136] = SkillStyle(135145, "skill", 0.78, 0.68, 0.92), -- Staves
+	[160] = SkillStyle(133040, "skill", 0.94, 0.64, 0.60), -- Two-Handed Maces
+	[162] = FIST_STYLE, -- Unarmed and fist weapons in Forever's character pane
+	[172] = SkillStyle(132400, "skill", 0.97, 0.61, 0.42), -- Two-Handed Axes
+	[173] = SkillStyle(135641, "skill", 0.64, 0.88, 0.78), -- Daggers
+	[176] = SkillStyle(135426, "skill", 0.72, 0.80, 0.88), -- Thrown
+	[226] = SkillStyle(135530, "skill", 0.83, 0.85, 0.53), -- Crossbows
+	[228] = SkillStyle(135464, "skill", 0.78, 0.59, 1), -- Wands
+	[229] = SkillStyle(135129, "skill", 0.67, 0.83, 0.96), -- Polearms
+	[473] = FIST_STYLE,
+	[633] = SkillStyle(134237, "skill", 0.94, 0.79, 0.50), -- Lockpicking
+	[762] = SkillStyle(132261, "skill", 0.85, 0.72, 0.48), -- Riding
+	[3012] = SkillStyle(133742, "skill", 0.76, 0.78, 0.97), -- Comprehension
+	[3014] = SkillStyle(132140, "skill", 0.89, 0.64, 0.49), -- Feral Combat
+}
+local DEFAULT_SKILL_STYLE = SkillStyle(133743, "skill")
+local skillStylesByName = { [L.SOLO_PARTY_PREVIEW_SKILL] = PROFESSION_STYLES[356] }
+
+local function ReadSkillName(info, field)
+	if type(info) ~= "table" or ns.Secret(info) or (issecrettable and issecrettable(info)) then
+		return
+	end
+	local name = info[field]
+	return type(name) == "string" and not ns.Secret(name) and name ~= "" and name or nil
+end
+
+local function CacheSkillStyles(styles, getProfessionInfo)
+	local getSkillInfo = C_SkillInfo and C_SkillInfo.GetSkillLineInfoByID
+	for id, style in pairs(styles) do
+		local alias = getProfessionInfo and ReadSkillName(getProfessionInfo(id), "professionName")
+		if alias and not skillStylesByName[alias] then
+			skillStylesByName[alias] = style
+		end
+		local name = getSkillInfo and ReadSkillName(getSkillInfo(id), "name")
+		if name then
+			skillStylesByName[name] = style
+		end
+	end
+end
+
+local function GetSkillStyle(name)
+	if not skillStylesByName[name] then
+		-- Retry on a miss: a newly learned skill may not have had a name when we last looked.
+		CacheSkillStyles(PROFESSION_STYLES, C_TradeSkillUI and C_TradeSkillUI.GetProfessionInfoBySkillLineID)
+		CacheSkillStyles(SKILL_STYLES)
+	end
+	return skillStylesByName[name] or DEFAULT_SKILL_STYLE
+end
+
 local POSITIONS = { { 0.21, 0.66 }, { 0.79, 0.37 }, { 0.50, 0.67 }, { 0.21, 0.37 }, { 0.79, 0.66 }, { 0.50, 0.38 } }
 local POP, HOLD, END = 0.22, 1.35, 1.78
 -- Start on either side at different heights, then drift away from the lettering.
@@ -362,7 +435,37 @@ local function CreateCard()
 		label = label, value = value, secretValue = secretValue }
 end
 
-local function ShowBurst(kind, label, value, themeName, bloodyPreview)
+local function SetSkillSeal(card, style, textWidth)
+	if not style then
+		if card.seal then
+			card.seal:Hide()
+			card.sealRim:Hide()
+		end
+		return 0
+	end
+	if not card.seal then
+		local rim = card.art:CreateTexture(nil, "ARTWORK", nil, 2)
+		rim:SetTexture(ROUND_MASK)
+		rim:SetSize(SEAL_SIZE, SEAL_SIZE)
+		local icon = card.art:CreateTexture(nil, "ARTWORK", nil, 3)
+		icon:SetSize(SEAL_SIZE - 6, SEAL_SIZE - 6)
+		icon:SetPoint("CENTER", rim)
+		icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+		local mask = card.art:CreateMaskTexture()
+		mask:SetTexture(ROUND_MASK, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+		mask:SetAllPoints(icon)
+		icon:AddMaskTexture(mask)
+		card.seal, card.sealRim = icon, rim
+	end
+	card.sealRim:SetPoint("CENTER", card.art, "CENTER", -(textWidth + SEAL_GAP) / 2, 1)
+	card.sealRim:SetVertexColor(unpack(style.color))
+	card.sealRim:Show()
+	card.seal:SetTexture(style.icon)
+	card.seal:Show()
+	return (SEAL_SIZE + SEAL_GAP) / 2
+end
+
+local function ShowBurst(kind, label, value, skillStyle, bloodyPreview)
 	if not root then
 		root = CreateFrame("Frame", nil, UIParent)
 		root:SetAllPoints()
@@ -374,7 +477,7 @@ local function ShowBurst(kind, label, value, themeName, bloodyPreview)
 	nextSlot = nextSlot % #POSITIONS + 1
 	local card = cards[nextSlot] or CreateCard()
 	cards[nextSlot] = card
-	local theme = THEMES[themeName or kind]
+	local theme = THEMES[skillStyle and skillStyle.theme or kind]
 	local baseSize = TEXT_SIZES[kind]
 	local size = baseSize + math.random(-3, 3)
 	card.bloody = kind == "crit" and (bloodyPreview or SoloParty.db.bloody)
@@ -387,20 +490,32 @@ local function ShowBurst(kind, label, value, themeName, bloodyPreview)
 	SetCardFont(valueText, baseSize, size)
 	card.label:SetText(label)
 	valueText:SetText(value)
-	card.label:SetTextColor(0.94, 0.87, 0.72)
 	valueText:SetTextColor(unpack(theme.text))
 	valueText:SetShadowColor(0.05, 0.03, 0.02, 0.90)
-	card.label:SetPoint("CENTER", card.art, "CENTER", 0, size * 0.43)
-	valueText:SetPoint("CENTER", card.art, "CENTER", 0, -size * 0.24)
-	if card.bloody then
-		card.burst:SetVertexColor(1, 1, 1)
+	card.burst:SetDesaturated(skillStyle ~= nil)
+	if skillStyle then
+		local r, g, b = unpack(skillStyle.color)
+		card.burst:SetVertexColor(0.46 + 0.54 * r, 0.46 + 0.54 * g, 0.46 + 0.54 * b)
+		card.label:SetTextColor(0.55 + 0.45 * r, 0.55 + 0.45 * g, 0.55 + 0.45 * b)
 	else
-		card.burst:SetVertexColor(unpack(theme.paper))
+		card.label:SetTextColor(0.94, 0.87, 0.72)
+		if card.bloody then
+			card.burst:SetVertexColor(1, 1, 1)
+		else
+			card.burst:SetVertexColor(unpack(theme.paper))
+		end
 	end
 	-- Critical damage is secret. Its text and text width must stay out of layout calculations.
 	local textWidth = secret and 220
 		or math.max(ns.Number(card.label:GetStringWidth(), 220), ns.Number(card.value:GetStringWidth(), 220))
+	local textX = SetSkillSeal(card, skillStyle, textWidth)
+	card.label:SetPoint("CENTER", card.art, "CENTER", textX, size * 0.43)
+	valueText:SetPoint("CENTER", card.art, "CENTER", textX, -size * 0.24)
 	local width, height = math.max(225, textWidth * 1.50 + 30), 55 + size * 1.45
+	if skillStyle then
+		-- Reserve the seal and its gap as part of the lettering area, clear of the jagged frame.
+		width = math.max(width, (textWidth + SEAL_SIZE + SEAL_GAP) * 1.40 + 31)
+	end
 	card.width, card.height = width, height
 	card.art:SetSize(width, height)
 	SetEffects(card, SoloParty.db.effects and theme or nil)
@@ -496,7 +611,7 @@ end
 function SoloParty:CHAT_MSG_SKILL(_, message)
 	local name, rank = ns.ParseSkillRankMessage(message)
 	if name then
-		ShowBurst("skill", name, L.SOLO_PARTY_RANK:format(rank), skillEffectsByName[name])
+		ShowBurst("skill", name, L.SOLO_PARTY_RANK:format(rank), GetSkillStyle(name))
 	end
 end
 
@@ -573,20 +688,11 @@ function SoloParty:OnOptionChanged(key)
 end
 
 function SoloParty:OnLogin()
-	if C_TradeSkillUI and C_TradeSkillUI.GetProfessionInfoBySkillLineID then
-		for skillLine, effect in pairs(SKILL_EFFECTS) do
-			local info = C_TradeSkillUI.GetProfessionInfoBySkillLineID(skillLine)
-			local name = info and info.professionName
-			if type(name) == "string" and not ns.Secret(name) and name ~= "" then
-				skillEffectsByName[name] = effect
-			end
-		end
-	end
 	self:OnOptionChanged()
 end
 
 local PREVIEW_STEPS = {
-	function() ShowBurst("skill", L.SOLO_PARTY_PREVIEW_SKILL, L.SOLO_PARTY_RANK:format(75), SKILL_EFFECTS[356]) end,
+	function() ShowBurst("skill", L.SOLO_PARTY_PREVIEW_SKILL, L.SOLO_PARTY_RANK:format(75), PROFESSION_STYLES[356]) end,
 	function() ShowMoney("loot", 12500) end,
 	function() ShowMoney("spent", 3500) end,
 	function() ShowBurst("xp", L.SOLO_PARTY_XP, L.SOLO_PARTY_XP_VALUE:format(450)) end,

@@ -78,7 +78,7 @@ local function CreateTab(header, key)
 		if InCombatLockdown() then
 			P.UpdateTabs(world, instance)
 		end
-		P.SortTracker()
+		P.SortTracker(true)
 	end)
 	return tab
 end

@@ -21,6 +21,7 @@ GetZoneText = function() return "Brachland" end
 strcmputf8i = function(a, b) return a < b and -1 or (a > b and 1 or 0) end
 CopyTable = function(t) local c = {} for k, v in pairs(t) do c[k] = v end return c end
 local sort = ns.QuestsPrivate.SortTracker
+WorldMapFrame:Hide() -- the open world map holds automatic sorts back; tested below
 q.cdb = q.cdb or {}
 q.cdb.watched, q.cdb.trackerTab = nil, "world"
 q.db.classFirst, q.db.instanceTab, q.db.regionOnly = false, false, false
@@ -118,6 +119,34 @@ do
 	ns.IsQuestReady = realReady
 	C_QuestLog.AddQuestWatch = savedAdd
 end
+-- On the open world map every watch change rebuilds Blizzard's quest log: automatic sorts wait
+-- until it closes, the player's own tracking and a tab click sort at once.
+;(function()
+	q.db.trackerSort, q.db.classFirst, q.db.instanceTab, q.db.regionOnly, q.db.readyOnly = "level", false, false, false, false
+	q.cdb.watched = { [11] = true, [12] = true }
+	local function Track(a, b)
+		for i = #watches, 1, -1 do table.remove(watches, i) end
+		watches[1], watches[2] = a, b
+	end
+	local function CloseMap()
+		WorldMapFrame:Hide()
+		WorldMapFrame:GetScript("OnHide")(WorldMapFrame)
+	end
+	WorldMapFrame:Show()
+	Track(11, 12); sort()
+	assert(table.concat(watches, ",") == "11,12", "an automatic sort leaves the watches alone while the world map is open")
+	CloseMap()
+	assert(table.concat(watches, ",") == "12,11", "closing the world map catches up on the sort")
+	WorldMapFrame:Show()
+	Track(11, 12); sort(true)
+	assert(table.concat(watches, ",") == "12,11", "a tab click sorts at once on the open world map")
+	Track(11, 12); ns.QuestsPrivate.OnWatchListChanged(nil, nil, 11, true)
+	assert(table.concat(watches, ",") == "12,11", "the player's own tracking sorts at once on the open world map")
+	Track(12, 11); CloseMap()
+	assert(table.concat(watches, ",") == "12,11", "nothing left to catch up after closing the map")
+	q.db.trackerSort = "default"
+end)()
+WorldMapFrame:Show()
 print("sort OK")
 -- Reputation text
 local repText = uv(uv(xp.OnLogin, "HookBars"), "UpdateRepText")

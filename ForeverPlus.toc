@@ -55,6 +55,7 @@ Data\Library.lua
 Data\Radar.lua
 Data\RadarEG.lua
 Data\LootEG.lua
+Data\LootNamesDE.lua
 Data\VendorItemsEG.lua
 Data\QuestRewardsEG.lua
 Data\QuestsEG.lua

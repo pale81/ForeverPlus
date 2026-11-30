@@ -29,10 +29,9 @@ local function NpcID(guid)
 end
 Observations.NpcID = NpcID
 
-local function PlayerPosition()
-	local mapID = ns.Number(C_Map.GetBestMapForUnit("player"))
+local function MapPosition(mapID)
 	local position = mapID and C_Map.GetPlayerMapPosition(mapID, "player")
-	if not position then
+	if ns.Secret(position) or not position then
 		return
 	end
 	local x, y = position:GetXY()
@@ -40,6 +39,12 @@ local function PlayerPosition()
 	if x and y and (x ~= 0 or y ~= 0) then
 		return mapID, x * 100, y * 100
 	end
+end
+
+Observations.MapPosition = MapPosition
+
+local function PlayerPosition()
+	return MapPosition(ns.Number(C_Map.GetBestMapForUnit("player")))
 end
 
 -- Adds a point to a list of cells { map, x, y, n }: merged with a close one.
@@ -199,7 +204,7 @@ function Observations.OnObjectiveUpdate(questID, source)
 end
 
 -- A creature's loot window opened: the player stands next to it.
-function Observations.Creature(npcID)
+function Observations.Creature(npcID, mapID, x, y)
 	if not (Observations.db.record and npcID) then
 		return
 	end
@@ -212,7 +217,8 @@ function Observations.Creature(npcID)
 		list = {}
 		ns.db.creaturePoints[npcID] = list
 	end
-	local mapID, x, y = PlayerPosition()
+	-- False means the shared position for the current loot window could not be read.
+	if mapID == nil then mapID, x, y = PlayerPosition() end
 	if mapID then
 		Observations.AddCell(list, mapID, x, y)
 	end

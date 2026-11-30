@@ -21,7 +21,8 @@ local MAX_SOURCES = 3000   -- recorded sources
 local MAX_ITEMS = 80       -- items per source
 local TOOLTIP_SOURCES = 3
 local TOOLTIP_DROPS = 20
-local MIN_WINDOWS = 2      -- sources with fewer windows are not shown as a share
+local MIN_WINDOWS = 2      -- below this the unit tooltip says "seen once"
+local MAX_LOCATIONS = 6    -- maps remembered per creature
 local creatureDrops = {}
 LootSources.objectListeners = {} -- fn("object:<id>", { itemID, ... }, { [itemID] = name }) for each newly opened object
 local NON_CORPSE_SPELLS = { [921] = true, [8613] = true, [8617] = true, [8618] = true, [10768] = true }
@@ -98,7 +99,7 @@ local function ReadWindow()
 	return next(sources) and sources
 end
 
-function LootSources.Record(guid, key, items, name)
+function LootSources.Record(guid, key, items, name, location)
 	local sources = ns.db.lootSources
 	local entry = sources[key]
 	if not entry then
@@ -113,6 +114,12 @@ function LootSources.Record(guid, key, items, name)
 	entry.windows = entry.windows + 1
 	if name and not entry.name then
 		entry.name = name
+	end
+	if location then
+		entry.locations = entry.locations or {}
+		if #entry.locations < MAX_LOCATIONS and not tContains(entry.locations, location) then
+			entry.locations[#entry.locations + 1] = location
+		end
 	end
 	local known = 0
 	for _ in pairs(entry.items) do
@@ -131,20 +138,17 @@ function LootSources.Record(guid, key, items, name)
 	local cache = LootSources.merged
 	if cache and cache.sourcesRef == sources then
 		local ownByItem, byItem = cache.ownByItem, cache.byItem
-		-- entry.windows increased for every recorded item of this source; refresh only those items.
-		for id, drops in pairs(entry.items) do
+		-- The merged index only needs invalidating when a source first records the item.
+		for id in pairs(seen) do
 			local list = ownByItem[id]
 			if not list then
 				list = {}
 				ownByItem[id] = list
 			end
-			local row = list[key]
-			if row then
-				row.drops, row.windows = drops, entry.windows
-			else
-				list[key] = { drops = drops, windows = entry.windows }
+			if not list[key] then
+				list[key] = true
+				byItem[id] = nil
 			end
-			byItem[id] = nil
 		end
 	else
 		LootSources.merged = nil
@@ -202,6 +206,28 @@ end
 
 -- Fast loot calls this before taking slots. The two loot events cover manual
 -- looting, the game's auto-loot, and clients whose slots only appear on opening.
+local function LootInstance()
+	local _, instanceType, _, _, _, _, _, mapID = GetInstanceInfo()
+	if not ns.Secret(instanceType) and (instanceType == "party" or instanceType == "raid") then
+		mapID = ns.Number(mapID)
+		return mapID and mapID > 0 and -mapID or nil
+	end
+end
+
+local function ReadLootLocation(observations)
+	-- Location reads must never stop fast loot. One player position serves all corpses in the window.
+	local instanceOK, instance = pcall(LootInstance)
+	local mapOK, uiMap = pcall(C_Map.GetBestMapForUnit, "player")
+	uiMap = mapOK and ns.Number(uiMap)
+	uiMap = uiMap and uiMap > 0 and uiMap or nil
+	local mapID, x, y
+	if uiMap and observations.db.record then
+		local readable, map, playerX, playerY = pcall(observations.MapPosition, uiMap)
+		if readable then mapID, x, y = map, playerX, playerY end
+	end
+	return instanceOK and instance or uiMap, mapID or false, x, y
+end
+
 function LootSources.CaptureWindow()
 	if not LootSources.db.record or not GetLootSourceInfo then
 		return
@@ -227,6 +253,8 @@ function LootSources.CaptureWindow()
 			end
 		end
 	end
+	local observations = ns:GetModule("Observations")
+	local location, pointMap, x, y
 	for guid, source in pairs(sources) do
 		local npcID = tonumber(source.key:match("^npc:(%d+)$"))
 		if not opened[guid] and source.key:sub(1, 7) == "object:" then
@@ -236,9 +264,12 @@ function LootSources.CaptureWindow()
 			end
 		end
 		if not opened[guid] and not (npcID and nonCorpseLoot) then
-			LootSources.Record(guid, source.key, source.items, source.name)
+			if npcID and pointMap == nil then
+				location, pointMap, x, y = ReadLootLocation(observations)
+			end
+			LootSources.Record(guid, source.key, source.items, source.name, npcID and location)
 			if npcID then
-				ns:GetModule("Observations").Creature(npcID)
+				observations.Creature(npcID, pointMap, x, y)
 			end
 		end
 	end
@@ -270,13 +301,13 @@ local function EnsureMergeCache()
 	end
 	local ownByItem = {}
 	for key, entry in pairs(sources or {}) do
-		for item, drops in pairs(entry.items) do
+		for item in pairs(entry.items) do
 			local list = ownByItem[item]
 			if not list then
 				list = {}
 				ownByItem[item] = list
 			end
-			list[key] = { drops = drops, windows = entry.windows }
+			list[key] = true
 		end
 	end
 	cache = {
@@ -307,14 +338,9 @@ local function MergedForItem(itemID)
 			list[row[1]] = { drops = row[2], windows = row[3] }
 		end
 	end
-	if ownRows then
-		for key, entry in pairs(ownRows) do
-			local row = list[key]
-			if row then
-				row.drops, row.windows = row.drops + entry.drops, row.windows + entry.windows
-			else
-				list[key] = { drops = entry.drops, windows = entry.windows }
-			end
+	for key in pairs(ownRows or {}) do
+		if not list[key] then
+			list[key] = { drops = 0, windows = 0 }
 		end
 	end
 	cache.byItem[itemID] = list
@@ -356,37 +382,79 @@ function LootSources.Sources(itemID)
 	end
 	local sorted = {}
 	for key, row in pairs(list) do
-		sorted[#sorted + 1] = { key = key, drops = row.drops, windows = row.windows }
+		-- Include all local windows, even when none has yielded this shipped item.
+		local own = ns.db.lootSources[key]
+		sorted[#sorted + 1] = {
+			key = key, drops = row.drops + (own and own.items[itemID] or 0),
+			windows = row.windows + (own and own.windows or 0), multiple = row.drops > row.windows,
+		}
 	end
 	-- By the lower end of the share (95 % interval): 40 of 60 windows are a better
 	-- hint than 2 of 2.
 	for _, source in ipairs(sorted) do
 		local n, p = source.windows, source.drops / source.windows
 		local z2 = 1.96 * 1.96
-		source.score = (p + z2 / (2 * n) - 1.96 * math.sqrt((p * (1 - p) + z2 / (4 * n)) / n)) / (1 + z2 / n)
+		source.score = not source.multiple and p <= 1
+			and (p + z2 / (2 * n) - 1.96 * math.sqrt((p * (1 - p) + z2 / (4 * n)) / n)) / (1 + z2 / n) or -1
 	end
 	table.sort(sorted, function(a, b)
 		if a.score ~= b.score then
 			return a.score > b.score
 		end
-		return a.windows > b.windows
+		if a.windows ~= b.windows then
+			return a.windows > b.windows
+		end
+		return a.key < b.key
 	end)
 	return sorted
 end
 
+local function Text(value)
+	return type(value) == "string" and not ns.Secret(value) and value ~= "" and value ~= "?" and value or nil
+end
+
+local function GermanBossName(key)
+	local data = ns.LootData
+	local name = data and data.names and data.names[key]
+	local locations = data and data.locations and data.locations[key]
+	local instances = ns.DungeonJournalData and ns.DungeonJournalData.instances
+	if not (name and locations and instances) then return end
+	for _, location in ipairs(locations) do
+		local entry = location < 0 and instances[-location]
+		for _, boss in ipairs(entry and entry.bosses or {}) do
+			if boss[2] == name then return Text(boss[3]) end
+		end
+	end
+end
+
+local function GermanName(key, kind, id)
+	local translated = ns.LootData and ns.LootData.namesDE and ns.LootData.namesDE[key]
+		or ns.LootNamesDE and ns.LootNamesDE[key]
+	if translated or kind ~= "npc" then return translated end
+	local boss = GermanBossName(key)
+	if boss then return boss end
+	local lib = ns.QuestieDB.Get()
+	local l10n, npc = lib and lib.l10n, lib and lib.Npc
+	if l10n and l10n.currentLocale == "deDE" and type(l10n.GetProvenance) == "function"
+		and npc and type(npc.Get) == "function" and l10n.GetProvenance("Npc", id, "name") then
+		return Text(npc.Get(id, "name"))
+	end
+end
+
 local function SourceName(key)
 	local own = ns.db.lootSources[key]
-	local name = own and own.name or ns.db.lootNames[key]
 	local kind, id = key:match("^(%a+):(%d+)$")
+	local name = decimalComma and GermanName(key, kind, tonumber(id)) or nil
+	name = name or Text(own and own.name) or Text(ns.db.lootNames[key])
 	if not name and kind == "npc" then
 		local npc = ns:GetModule("Observations").Npc(tonumber(id))
-		name = npc and npc.name
+		name = Text(npc and npc.name)
 	end
 	if not name and kind == "item" then
-		name = C_Item.GetItemNameByID(tonumber(id))
+		name = Text(C_Item.GetItemNameByID(tonumber(id)))
 	end
-	name = name or ns.LootData and ns.LootData.names and ns.LootData.names[key]
-	if name and name ~= "?" then
+	name = name or ns.LootData and ns.LootData.names and Text(ns.LootData.names[key])
+	if name then
 		return name
 	end
 	return kind == "npc" and L.LOOTSRC_NPC:format(id) or kind == "object" and L.LOOTSRC_OBJECT:format(id)
@@ -394,6 +462,59 @@ local function SourceName(key)
 end
 
 LootSources.SourceName = SourceName
+
+function LootSources.InstanceLocation(id)
+	local entry = ns.DungeonJournalData and ns.DungeonJournalData.instances[id]
+	local kind = entry and entry.kind or ns.Instances and ns.Instances[id]
+	local name = entry and (decimalComma and entry.name[2] or entry.name[1]) or Text(GetRealZoneText(id))
+	if not name then return end
+	local format = kind == "raid" and L.LOOTSRC_LOCATION_RAID
+		or kind == "dungeon" and L.LOOTSRC_LOCATION_DUNGEON or L.LOOTSRC_LOCATION_INSTANCE
+	return format:format(name)
+end
+
+local function SourceLocation(key)
+	local places, seen = {}, {}
+	local function Add(location)
+		if not location or location == 0 then return end
+		local label
+		if location < 0 then
+			label = LootSources.InstanceLocation(-location)
+		else
+			local info = C_Map.GetMapInfo(location)
+			local name = not ns.Secret(info) and info and Text(info.name)
+			label = name and L.LOOTSRC_LOCATION_ZONE:format(name)
+		end
+		if label and not seen[label] then
+			seen[label] = true
+			places[#places + 1] = label
+		end
+	end
+	local shipped = ns.LootData and ns.LootData.locations and ns.LootData.locations[key]
+	local own = ns.db.lootSources[key]
+	for _, location in ipairs(shipped or {}) do Add(location) end
+	for _, location in ipairs(own and own.locations or {}) do Add(location) end
+	local npcID = tonumber(key:match("^npc:(%d+)$"))
+	if npcID and #places == 0 then
+		for _, point in ipairs(ns:GetModule("Observations").CreaturePoints(npcID)) do Add(point[1]) end
+	end
+	return #places > 0 and table.concat(places, " · ") or npcID and L.LOOTSRC_LOCATION_UNKNOWN or nil
+end
+
+LootSources.SourceLocation = SourceLocation
+
+function LootSources.DropChance(drops, windows, multiple)
+	if multiple or not windows or windows <= 0 or drops > windows then
+		return L.LOOTSRC_CHANCE_UNKNOWN
+	end
+	local rate = drops / windows * 100
+	if rate > 0 and rate < 0.1 then return L.LOOTSRC_UNIT_BELOW end
+	local tenths = math.floor(rate * 10 + 0.5)
+	if tenths == 1000 and drops < windows then return L.LOOTSRC_CHANCE_NEAR_FULL end
+	if tenths % 10 == 0 then return L.LOOTSRC_CHANCE_WHOLE:format(tenths / 10) end
+	local share = L.LOOTSRC_UNIT_PERCENT:format(tenths / 10)
+	return decimalComma and (share:gsub("%.", ",")) or share
+end
 
 -- A section of the extra block of item tooltips: a heading and the best sources.
 ns.AddItemSection(20, function(data)
@@ -408,9 +529,11 @@ ns.AddItemSection(20, function(data)
 	local lines = { { left = L.LOOTSRC_HEADER, lc = { 1, 0.82, 0 } } }
 	for i = 1, math.min(TOOLTIP_SOURCES, #sources) do
 		local source = sources[i]
-		local share = ("%d%%"):format(math.floor(source.drops / source.windows * 100 + 0.5))
-		lines[#lines + 1] = { left = "  " .. SourceName(source.key), lc = { 1, 1, 1 }, rc = { 0.7, 0.7, 0.7 },
-			right = source.windows >= MIN_WINDOWS and L.LOOTSRC_SHARE:format(share, source.drops, source.windows) or L.LOOTSRC_ONCE }
+		local chance = LootSources.DropChance(source.drops, source.windows, source.multiple)
+		lines[#lines + 1] = { left = "  " .. SourceName(source.key), right = L.LOOTSRC_CHANCE:format(chance) }
+		local sample = L.LOOTSRC_UNIT_COUNT:format(source.drops, source.windows)
+		local place = SourceLocation(source.key)
+		lines[#lines + 1] = { left = "    " .. (place and place .. " · " or "") .. sample, lc = { 0.7, 0.7, 0.7 }, wrap = true }
 	end
 	if #sources > TOOLTIP_SOURCES then
 		lines[#lines + 1] = { left = "  " .. L.LOOTSRC_MORE:format(#sources - TOOLTIP_SOURCES), lc = { 0.7, 0.7, 0.7 } }

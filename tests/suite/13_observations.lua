@@ -54,9 +54,16 @@ end)()
 	local savedNum, savedType, savedLink, savedSource = GetNumLootItems, GetLootSlotType, GetLootSlotLink, GetLootSourceInfo
 	local savedFishing, savedSlot, savedCVar, savedClick = IsFishingLoot, LootSlot, GetCVarBool, IsModifiedClick
 	local savedGUID, savedName, savedSecret = UnitGUID, UnitName, issecretvalue
+	local savedInstance, savedMap = rawget(_G, "GetInstanceInfo"), C_Map.GetBestMapForUnit
+	local savedContains, savedMapInfo = rawget(_G, "tContains"), C_Map.GetMapInfo
 	local observations = ns:GetModule("Observations")
-	local savedCreature, observed = observations.Creature, 0
-	observations.Creature = function() observed = observed + 1 end
+	local savedCreature, observed, mapReads = observations.Creature, 0, 0
+	local savedPoints, savedCreatureCount = ns.db.creaturePoints, observations.creatureCount
+	ns.db.creaturePoints, observations.creatureCount = {}, 0
+	observations.Creature = function(...)
+		observed = observed + 1
+		savedCreature(...)
+	end
 	ns.db.lootSources, loot.count, loot.merged = {}, 0, nil
 	loot.db.record, items.db.fastLoot = true, true
 	local handlers = {}
@@ -81,6 +88,12 @@ end)()
 	UnitGUID = function(unit) return unit == "mouseover" and first end
 	UnitName = function() return "Wolf" end
 	issecretvalue = function(v) return v == "secret" end
+	tContains = function(list, value)
+		for _, item in ipairs(list) do if item == value then return true end end
+		return false
+	end
+	GetInstanceInfo = function() return "Dungeon", "party", nil, nil, nil, nil, nil, 43 end
+	C_Map.GetBestMapForUnit = function() mapReads = mapReads + 1 return 1429 end
 	LootSlot = function(i)
 		assert(ns.db.lootSources[key] and ns.db.lootSources[key].windows == 2, "fast loot records every corpse before looting")
 		table.remove(window, i)
@@ -89,6 +102,8 @@ end)()
 	local entry = ns.db.lootSources[key]
 	assert(#window == 0 and entry.items[35] == 2 and entry.name == "Wolf" and observed == 2,
 		"shared and duplicate item slots count once per corpse")
+	assert(#entry.locations == 1 and entry.locations[1] == -43 and mapReads == 1,
+		"all corpses share one map read and the dungeon ID is kept once per source")
 	handlers.LOOT_OPENED()
 	window = { { 1, "item:35", first, 1 } }
 	handlers.LOOT_OPENED()
@@ -104,11 +119,19 @@ end)()
 	handlers.UNIT_SPELLCAST_INTERRUPTED(nil, nil, "player", "skinning")
 	handlers.LOOT_OPENED(nil, nil, false, true)
 	assert(not ns.db.lootSources["npc:999982"], "opening a bag item does not record a corpse")
+	GetInstanceInfo = function() return "Azeroth", "none" end
+	C_Map.GetBestMapForUnit = function() return 1429 end
+	C_Map.GetMapInfo = function(id) if id == 1429 then return { name = "Elwynn" } end end
 	handlers.LOOT_OPENED()
 	assert(ns.db.lootSources["npc:999982"].items[25] == 1, "manual opening retries once loot is readable")
+	assert(loot.SourceLocation("npc:999982") == ns.L.LOOTSRC_LOCATION_ZONE:format(C_Map.GetMapInfo(1429).name),
+		"a local-only outdoor source uses the recorded zone")
 	window = { { 2, nil, "Creature-0-1-2-3-999982-0002", 40 } }
+	C_Map.GetBestMapForUnit = function() error("restricted map API") end
 	handlers.LOOT_READY()
-	assert(ns.db.lootSources["npc:999982"].windows == 2, "a money-only corpse counts toward the number of windows")
+	assert(ns.db.lootSources["npc:999982"].windows == 2, "a money-only corpse counts even when the location API fails")
+	GetInstanceInfo, C_Map.GetBestMapForUnit, C_Map.GetMapInfo = savedInstance, savedMap, savedMapInfo
+	tContains = savedContains
 	loot.db.record = false
 	window = { { 1, "item:25", "Creature-0-1-2-3-999983-0001", 1 } }
 	loot.CaptureWindow()
@@ -117,9 +140,53 @@ end)()
 	GetNumLootItems, GetLootSlotType, GetLootSlotLink, GetLootSourceInfo = savedNum, savedType, savedLink, savedSource
 	IsFishingLoot, LootSlot, GetCVarBool, IsModifiedClick = savedFishing, savedSlot, savedCVar, savedClick
 	UnitGUID, UnitName, issecretvalue, observations.Creature = savedGUID, savedName, savedSecret, savedCreature
+	ns.db.creaturePoints, observations.creatureCount = savedPoints, savedCreatureCount
 	loot.db.record, items.db.fastLoot = savedRecord, savedFastLoot
 	ns.db.lootSources, loot.count, loot.merged = savedSources, savedCount, savedMerged
 	print("loot capture before fast loot OK")
+end)()
+;(function()
+	local loot = ns:GetModule("LootSources")
+	local section
+	for _, entry in ipairs(ns.itemSections) do
+		if entry.order == 20 then section = entry.fn break end
+	end
+	local oldData, oldSources, oldMerged = ns.LootData, ns.db.lootSources, loot.merged
+	local oldMapInfo = C_Map.GetMapInfo
+	local oldTooltip = loot.db.tooltip
+	local german = GetLocale() == "deDE"
+	local zone = german and "Wald von Elwynn" or "Elwynn Forest"
+	C_Map.GetMapInfo = function(id) if id == 1429 then return { name = zone } end end
+	ns.LootData = {
+		names = { ["npc:113"] = "Stonetusk Boar" },
+		locations = { ["npc:113"] = { 1429 } },
+		items = { [777991] = { { "npc:113", 1, 1 }, { "npc:777001", 3, 1 } } },
+	}
+	ns.db.lootSources = {
+		["npc:113"] = { name = "Stonetusk Boar", windows = 0, items = {} },
+		["npc:777001"] = { windows = 3, items = {} },
+	}
+	loot.db.tooltip = true
+	local lines = section({ id = 777991 })
+	assert(lines[2].left == "  " .. (german and "Steinhauereber" or "Stonetusk Boar"), "German names win over stale recorded English names")
+	assert(lines[2].right == ns.L.LOOTSRC_CHANCE:format(german and "100 %" or "100%")
+		and lines[3].left:find(ns.L.LOOTSRC_LOCATION_ZONE:format(zone), 1, true)
+		and lines[3].left:find(ns.L.LOOTSRC_UNIT_COUNT:format(1, 1), 1, true), "single sample has a rate, zone and sample size")
+	assert(lines[4].right == ns.L.LOOTSRC_CHANCE:format(ns.L.LOOTSRC_CHANCE_UNKNOWN)
+		and lines[5].left:find(ns.L.LOOTSRC_LOCATION_UNKNOWN, 1, true)
+		and lines[5].left:find(ns.L.LOOTSRC_UNIT_COUNT:format(3, 4), 1, true),
+		"known multiple slots keep the chance unknown even after adding local windows")
+	local oldCount = loot.count
+	loot.Record("loot-test-no-drop", "npc:113", {})
+	assert(section({ id = 777991 })[2].right == ns.L.LOOTSRC_CHANCE:format(german and "50 %" or "50%"),
+		"a newly recorded window without the item counts toward the same cached source")
+	loot.count = oldCount
+	assert(loot.DropChance(1, 10001) == ns.L.LOOTSRC_UNIT_BELOW and loot.DropChance(9999, 10000) == ns.L.LOOTSRC_CHANCE_NEAR_FULL)
+	loot.db.tooltip = false
+	assert(section({ id = 777991 }) == nil, "source section still observes its option")
+	loot.db.tooltip, C_Map.GetMapInfo = oldTooltip, oldMapInfo
+	ns.LootData, ns.db.lootSources, loot.merged = oldData, oldSources, oldMerged
+	print("localized loot source details OK")
 end)()
 ;(function()
 	local loot, tooltipModule = ns:GetModule("LootSources"), ns:GetModule("Tooltip")

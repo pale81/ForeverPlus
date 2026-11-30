@@ -60,10 +60,9 @@ local function BossNames()
 	if bossOf then return bossOf end
 	bossOf = {}
 	local german = GetLocale() == "deDE"
-	for _, entry in pairs(ns.DungeonJournalData and ns.DungeonJournalData.instances or {}) do
-		local instance = german and entry.name[2] or entry.name[1]
+	for instanceID, entry in pairs(ns.DungeonJournalData and ns.DungeonJournalData.instances or {}) do
 		for _, boss in ipairs(entry.bosses or {}) do
-			bossOf[boss[1]] = { german and boss[3] or boss[2], instance }
+			bossOf[boss[1]] = { german and boss[3] or boss[2], instanceID }
 		end
 	end
 	return bossOf
@@ -71,22 +70,31 @@ end
 
 -- The best place to get an item: encounter rolls first, then the corpse with the best record.
 local function BestSource(id)
+	local sources = ns:GetModule("LootSources")
 	local best
 	for encounter, entry in pairs(ns.LootData and ns.LootData.encounters or {}) do
 		for _, row in ipairs(entry[2]) do
-			if row[1] == id and (not best or row[2] / entry[1] > best.share) then
-				local boss = BossNames()[encounter]
-				best = { share = row[2] / entry[1], drops = row[2], windows = entry[1],
-					name = boss and L.UPGRADES_BOSS:format(boss[1], boss[2]) or L.UPGRADES_ENCOUNTER:format(encounter) }
+			if row[1] == id then
+				local share = row[2] <= entry[1] and row[2] / entry[1] or -1
+				if not best or share > best.share or share == best.share and entry[1] > best.windows then
+					best = { share = share, drops = row[2], windows = entry[1], encounter = encounter }
+				end
 			end
 		end
 	end
-	if best then return best end
-	local sources = ns:GetModule("LootSources")
+	if best then
+		local boss = BossNames()[best.encounter]
+		best.name = boss and boss[1] or L.UPGRADES_ENCOUNTER:format(best.encounter)
+		best.location = boss and sources.InstanceLocation(boss[2]) or L.LOOTSRC_LOCATION_UNKNOWN
+		best.sample = L.UPGRADES_BOSS_SAMPLE:format(best.drops, best.windows)
+		return best
+	end
 	local first = sources.Sources(id)[1]
 	if first then
-		return { share = first.drops / first.windows, drops = first.drops, windows = first.windows,
-			name = sources.SourceName(first.key) }
+		first.name = sources.SourceName(first.key)
+		first.location = sources.SourceLocation(first.key)
+		first.sample = L.LOOTSRC_UNIT_COUNT:format(first.drops, first.windows)
+		return first
 	end
 end
 
@@ -142,21 +150,26 @@ end
 local function Build()
 	local rows, loading = Upgrades.Rate()
 	local items = {}
+	local loot = ns:GetModule("LootSources")
 	for _, group in ipairs(Upgrades.Pick(rows, PER_SLOT, Upgrades.ORDER)) do
 		items[#items + 1] = { text = _G[group.slot] or group.slot }
 		for _, row in ipairs(group.rows) do
 			local name, _, quality, _, minLevel = C_Item.GetItemInfo(row.id)
 			local source = BestSource(row.id)
-			local share = source and ("%d%%"):format(math.floor(source.share * 100 + 0.5)) or ""
+			local chance = source and loot.DropChance(source.drops, source.windows, source.multiple) or L.LOOTSRC_CHANCE_UNKNOWN
+			local bounded = chance == L.LOOTSRC_UNIT_BELOW or chance == L.LOOTSRC_CHANCE_NEAR_FULL
+			local column = (bounded or chance == L.LOOTSRC_CHANCE_UNKNOWN) and L.UPGRADES_CHANCE or L.UPGRADES_CHANCE_APPROX
 			local text = name or row.link
 			if row.state == "later" then text = text .. "  |cff999999" .. L.UPGRADES_LEVEL:format(ns.Number(minLevel, 0)) .. "|r" end
 			items[#items + 1] = {
-				text = text, icon = C_Item.GetItemIconByID(row.id), quality = ns.Number(quality), right = share,
+				text = text, icon = C_Item.GetItemIconByID(row.id), quality = ns.Number(quality), right = column:format(chance),
 				tooltip = function(tooltip)
 					tooltip:SetHyperlink(row.link)
 					if source then
 						tooltip:AddLine(" ")
-						tooltip:AddLine(L.UPGRADES_SOURCE:format(source.name, share, source.drops, source.windows), 1, 0.82, 0, true)
+						tooltip:AddLine(L.UPGRADES_SOURCE:format(source.name), 1, 0.82, 0, true)
+						if source.location then tooltip:AddLine(source.location, 1, 1, 1, true) end
+						tooltip:AddLine(L.LOOTSRC_CHANCE:format(chance) .. " · " .. source.sample, 0.8, 0.8, 0.8, true)
 					end
 				end,
 				onClick = function()

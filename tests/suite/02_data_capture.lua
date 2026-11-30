@@ -797,7 +797,14 @@ end)()
 	assert(#picked[2].rows == 1, "no gain is no upgrade")
 	-- rating candidates from the loot data
 	local oldData, oldItem, oldState, oldGain = ns.LootData, C_Item, ns.ItemLinkUpgradeState, ns.ItemUpgradeGain
-	ns.LootData = { names = {}, items = { [100] = { { "npc:9", 1, 4 } }, [101] = {}, [102] = {} },
+	local loot = ns:GetModule("LootSources")
+	local german = GetLocale() == "deDE"
+	local guardian, caverns = german and "Deviatwächter" or "Deviate Guardian", german and "Höhlen des Wehklagens" or "Wailing Caverns"
+	local dungeon = ns.L.LOOTSRC_LOCATION_DUNGEON:format(caverns)
+	assert(loot.SourceName("npc:3637") == guardian and loot.SourceLocation("npc:3637") == dungeon,
+		"the shipped example has the localized name and dungeon")
+	ns.LootData = { names = { ["npc:3637"] = "Deviate Guardian" }, locations = { ["npc:3637"] = { -43 } },
+		items = { [100] = { { "npc:3637", 1, 3 } }, [101] = {}, [102] = {} },
 		encounters = { [2741] = { 4, { { 103, 2 } } } } }
 	local loads = {}
 	C_Item = setmetatable({
@@ -811,8 +818,21 @@ end)()
 	local rows, loading = upgrades.Rate()
 	assert(#rows == 2 and loading == 1 and loads[1] == 102, "equippable candidates rated, missing data requested")
 	local built = uv(upgrades.Open, "Build")()
+	local third = german and "33,3 %" or "33.3%"
+	local half = german and "50 %" or "50%"
 	assert(built.items[1].text and built.items[2].text == "Item 100" and built.items[3].text:find("Item 103", 1, true)
-		and built.items[3].right == "50%", "list with header, items and boss share")
+		and built.items[2].right == ns.L.UPGRADES_CHANCE_APPROX:format(third)
+		and built.items[3].right == ns.L.UPGRADES_CHANCE_APPROX:format(half), "every upgrade labels its estimated chance")
+	local function Lines(row)
+		local lines = {}
+		row.tooltip({ SetHyperlink = function() end, AddLine = function(_, line) lines[#lines + 1] = line end })
+		return lines
+	end
+	local corpse, boss = Lines(built.items[2]), Lines(built.items[3])
+	assert(corpse[2] == ns.L.UPGRADES_SOURCE:format(guardian) and corpse[3] == dungeon
+		and corpse[4] == ns.L.LOOTSRC_CHANCE:format(third) .. " · " .. ns.L.LOOTSRC_UNIT_COUNT:format(1, 3), "corpse tooltip")
+	assert(boss[3] == loot.InstanceLocation(36)
+		and boss[4] == ns.L.LOOTSRC_CHANCE:format(half) .. " · " .. ns.L.UPGRADES_BOSS_SAMPLE:format(2, 4), "boss roll tooltip")
 	assert(built.title == ns.L.UPGRADES_LOADING:format(1), "title tells what is still loading")
 	ns.LootData, C_Item, ns.ItemLinkUpgradeState, ns.ItemUpgradeGain = oldData, oldItem, oldState, oldGain
 	-- the button lies above the character model scene

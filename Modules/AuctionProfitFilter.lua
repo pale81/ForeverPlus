@@ -36,9 +36,11 @@ local filter = {
 	keys = {},         -- [row] = { rank, value, index }: place of a shown row in the view
 	loading = {},      -- rows that passed but wait for item data to be rated
 	rerate = false,    -- item data arrived: the loading rows are rated again on the next refresh
+	requested = {},    -- [item ID] = true: item data requested during this search
 }
 local originalProvider
 local ownCount -- the view's count function while it is in place
+local refreshQueued, redrawOwed, refreshDelay, refreshGen = false, false, 0, 0
 
 -- The merchant price; 0 for an item that is loaded but has none, nil until its data is there.
 local function KnownVendorPrice(itemID)
@@ -106,8 +108,8 @@ local RANK_UPGRADE, RANK_LATER, RANK_WORSE, RANK_NONE, RANK_LOADING = 1, 2, 3, 4
 -- Also keeps gain and gain per gold for the label.
 local function RatedKey(rank, gain, rowData, index)
 	local perGold
-	local price = rowData.minPrice
-	if type(price) == "number" and price > 0 then
+	local price = ns.Number(rowData.minPrice)
+	if price and price > 0 then
 		perGold = gain / (price / 10000)
 	end
 	if Auction.db.scoreValueSort then
@@ -116,13 +118,82 @@ local function RatedKey(rank, gain, rowData, index)
 	return { rank, gain, index, gain, perGold }
 end
 
+local function ValidItemLink(link)
+	return type(link) == "string" and not ns.Secret(link) and link:find("item:", 1, true) and link or nil
+end
+
+local function RequestItemData(itemID)
+	if not itemID or C_Item.IsItemDataCachedByID(itemID) then
+		return
+	end
+	if not filter.requested[itemID] then
+		filter.requested[itemID] = true
+		C_Item.RequestLoadItemDataByID(itemID)
+	end
+end
+
+-- Item link of a row for rating and whether its data is still loading.
+-- Asks Blizzard for the item key info when no sample link is there yet so random-enchant suffixes
+-- (itemSuffix ~= 0) are not rated by the bare base item without their bonus stats.
+local function RatedLink(rowData)
+	local itemKey = rowData and rowData.itemKey
+	local itemID = ItemIDOf(rowData)
+	if not itemID or (itemKey and itemKey.battlePetSpeciesID and itemKey.battlePetSpeciesID > 0) then
+		return nil, false
+	end
+	local link = Auction.RowLink(rowData, itemKey)
+	if link then
+		return link, false
+	end
+	if C_Item.IsEquippableItem and not C_Item.IsEquippableItem(itemID) then
+		return nil, false
+	end
+	local keyLoaded = true
+	if itemKey and C_AuctionHouse and C_AuctionHouse.GetItemKeyInfo then
+		if not C_AuctionHouse.GetItemKeyInfo(itemKey) then
+			keyLoaded = false
+		else
+			link = Auction.RowLink(rowData, itemKey)
+			if link then
+				return link, false
+			end
+		end
+	end
+	local suffix = itemKey and itemKey.itemSuffix or 0
+	if suffix ~= 0 then
+		if not keyLoaded then
+			return nil, true
+		end
+		if C_TooltipInfo and C_TooltipInfo.GetItemKey then
+			local reqLevel = C_AuctionHouse and C_AuctionHouse.GetItemKeyRequiredLevel
+				and C_AuctionHouse.GetItemKeyRequiredLevel(itemKey) or nil
+			local tip = C_TooltipInfo.GetItemKey(itemID, itemKey.itemLevel or 0, suffix, reqLevel)
+			link = ValidItemLink(tip and tip.hyperlink)
+			if link then
+				return link, false
+			end
+		end
+		if C_Item.IsItemDataCachedByID(itemID) then
+			link = ValidItemLink(select(2, C_Item.GetItemInfo(("item:%d::::::%d"):format(itemID, suffix))))
+			return link, false
+		end
+		return nil, true
+	end
+	if C_Item.IsItemDataCachedByID(itemID) then
+		link = ValidItemLink(select(2, C_Item.GetItemInfo(itemID)))
+		return link, not link and not keyLoaded
+	end
+	return nil, true
+end
+
 -- Place of a shown row: rank first (lower first), then value (higher first), then Blizzard's order.
 function Auction.SortKey(rowData, index)
 	if Rated() then
 		local itemID = ItemIDOf(rowData)
-		local link = Auction.RowLink(rowData, rowData.itemKey)
-		if not link and itemID and C_Item.IsItemDataCachedByID(itemID) then
-			link = select(2, C_Item.GetItemInfo(itemID))
+		local link, wait = RatedLink(rowData)
+		if wait then
+			RequestItemData(itemID)
+			return { RANK_LOADING, 0, index }
 		end
 		local gain, block = ns.ItemLinkRating(link)
 		if gain == false and Auction.RecipeRating then
@@ -133,8 +204,8 @@ function Auction.SortKey(rowData, index)
 				gain, block = recipeGain, recipeBlock
 			end
 		end
-		if gain == nil or (not link and itemID and not C_Item.IsItemDataCachedByID(itemID)) then
-			VendorPrice(itemID) -- asks for the item data once
+		if gain == nil then
+			RequestItemData(itemID)
 			return { RANK_LOADING, 0, index }
 		elseif not gain then
 			return { RANK_NONE, 0, index }
@@ -210,6 +281,18 @@ local function Place(list, changed)
 			end
 		end
 	end
+	if #add == 0 then
+		local remove = false
+		for _, rowData in ipairs(list) do
+			if moved[rowData] then
+				remove = true
+				break
+			end
+		end
+		if not remove then
+			return list
+		end
+	end
 	table.sort(add, Before)
 	local out, a = {}, 1
 	for _, rowData in ipairs(list) do
@@ -261,9 +344,11 @@ end
 local function ResetFilter()
 	filter.source, filter.verdict, filter.judged, filter.list = nil, {}, 0, {}
 	filter.waiting, filter.keys, filter.late, filter.loading, filter.rerate = {}, {}, {}, {}, false
+	filter.requested = {}
 	filter.scanPending = false
 	filter.requests, filter.requestedAt, filter.capped = 0, -1, false
 	filter.searchId, filter.timerStarted = (filter.searchId or 0) + 1, false
+	redrawOwed = false
 end
 
 local QueueRefresh -- below, after the paging
@@ -274,7 +359,7 @@ local function SyncFilter(browseFrame, applyLateVerdicts)
 	if type(rows) ~= "table" then
 		return
 	end
-	if rows ~= filter.source then
+	if rows ~= filter.source or #rows < filter.judged then
 		-- Blizzard replaces the table on an update and appends to it on paging.
 		-- Verdicts and waiting indexes belong to the original table.
 		if #rows < filter.judged then
@@ -282,6 +367,7 @@ local function SyncFilter(browseFrame, applyLateVerdicts)
 		else
 			filter.verdict, filter.waiting, filter.list, filter.judged = {}, {}, {}, 0
 			filter.scanPending, filter.keys, filter.late, filter.loading, filter.rerate = false, {}, {}, {}, false
+			filter.requested = {}
 		end
 		filter.source = rows
 	end
@@ -361,6 +447,16 @@ end
 
 local MeasuredSync = ns.Measured("Auction: filter sync", SyncFilter)
 
+local function FilterDone()
+	if filter.capped then
+		return true
+	end
+	if (filter.source and filter.judged < #filter.source) or filter.rerate or #filter.late > 0 then
+		return false
+	end
+	return C_AuctionHouse.HasFullBrowseResults()
+end
+
 local function SetFilterProvider(browseFrame, on)
 	local itemList = browseFrame and browseFrame.ItemList
 	if not itemList or not itemList.SetDataProvider or not itemList.getNumEntries then
@@ -381,10 +477,8 @@ local function SetFilterProvider(browseFrame, on)
 				return filter.list[index]
 			end,
 			ownCount,
-			-- with no profitable row yet the list shows "searching" until the search is complete or given up
-			function()
-				return filter.capped or C_AuctionHouse.HasFullBrowseResults()
-			end)
+			-- with no hit yet the list shows "searching" until the scan and paging are complete or given up
+			FilterDone)
 	elseif originalProvider then
 		ownCount = nil
 		itemList:SetDataProvider(unpack(originalProvider, 1, 4))
@@ -410,7 +504,7 @@ local function UpdateFilterStatus(browseFrame)
 	end
 	local status = itemList.fpFilterStatus
 	local text = Hiding() and Auction.FilterStatusText(filter.requests + 1, #filter.list,
-		filter.capped or C_AuctionHouse.HasFullBrowseResults(), not Auction.db.vendorBuyFilter) or nil
+		FilterDone(), not Auction.db.vendorBuyFilter) or nil
 	if itemList.fpFilterStatusText == text then
 		return
 	end
@@ -478,8 +572,6 @@ function PageFilterStep(browseFrame)
 	C_AuctionHouse.RequestMoreBrowseResults()
 end
 
-local refreshQueued, redrawOwed = false, false
-
 -- If Blizzard has already scheduled a refresh, let it pick up the new view.
 local Redraw = ns.Measured("Auction: list redraw", function(itemList)
 	if itemList and itemList.RefreshScrollFrame and not itemList.scrollFrameDirty then
@@ -492,11 +584,16 @@ end)
 -- without a redraw.
 function QueueRefresh(delay, redraw)
 	redrawOwed = redrawOwed or redraw or false
-	if refreshQueued then
+	if refreshQueued and delay >= refreshDelay then
 		return
 	end
-	refreshQueued = true
+	refreshQueued, refreshDelay = true, delay
+	refreshGen = refreshGen + 1
+	local gen = refreshGen
 	ns.After("Auction: QueueRefresh (timer)", delay, function()
+		if gen ~= refreshGen then
+			return
+		end
 		refreshQueued = false
 		local browseFrame = AuctionHouseFrame and AuctionHouseFrame.BrowseResultsFrame
 		if not (ViewActive() and browseFrame and browseFrame:IsShown()) then
@@ -517,8 +614,9 @@ function QueueRefresh(delay, redraw)
 		end
 		filter.scanPending = false
 		local list = filter.list
+		local wasDone = FilterDone()
 		SyncFilter(browseFrame, true)
-		if list ~= filter.list then
+		if list ~= filter.list or (#filter.list == 0 and not wasDone and FilterDone()) then
 			redrawOwed = true
 			QueueRefresh(0)
 			return
@@ -537,8 +635,15 @@ local function ApplyBuyFilter()
 	ResetFilter()
 	SetFilterProvider(browseFrame, on)
 	Auction:ToggleEvent("GET_ITEM_INFO_RECEIVED", on, OnItemInfo)
-	if browseFrame.ItemList and browseFrame.ItemList.RefreshScrollFrame then
-		browseFrame.ItemList:RefreshScrollFrame()
+	Auction:ToggleEvent("ITEM_KEY_ITEM_INFO_RECEIVED", on, OnItemInfo)
+	local itemList = browseFrame.ItemList
+	if itemList then
+		if itemList.isInitialized and itemList.ScrollBox and itemList.ScrollBox.ScrollToBegin then
+			itemList.ScrollBox:ScrollToBegin()
+		end
+		if itemList.RefreshScrollFrame then
+			itemList:RefreshScrollFrame()
+		end
 	end
 	if on then
 		PageFilter(browseFrame)

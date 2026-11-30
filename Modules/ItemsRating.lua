@@ -721,7 +721,10 @@ function ns.ItemLinkRating(link)
 		return gain
 	end
 	local data = C_TooltipInfo.GetHyperlink(link)
-	return gain, Items.UseBlock(data and data.lines, LevelPattern())
+	if not data or not data.lines then
+		return nil
+	end
+	return gain, Items.UseBlock(data.lines, LevelPattern())
 end
 
 -- Comparison tooltips: the hovered item (a link) against the worn items shown beside it (`worn`, links).

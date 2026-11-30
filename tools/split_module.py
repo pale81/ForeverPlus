@@ -12,6 +12,9 @@ Commands (run in the addon folder):
       Runs the tests here and in <base checkout> (same tests before the split) with every upvalue lookup that
       finds nothing logged, compares output and lookups. With --private, test calls uv/setuv/upvalue that now
       miss a name moved into ns.<Name>Private are rewritten to use that table, and the run is repeated.
+  python3 tools/split_module.py audit
+      Checks all split modules for what the tests may miss: a name other files keep a copy of that is set again,
+      a name living in P used without P., an earlier file's local used as a global. Part of tools/check.sh.
 Afterwards: luacheck, sh tools/check.sh, a look at the diff.
 """
 import argparse
@@ -97,6 +100,36 @@ def assigned_names(line):
 def code_only(line):
     """The code of a line without strings and comments."""
     return STRINGS.sub(lambda m: "" if m.group(0).startswith("--") else '""', line)
+
+
+def indent(line):
+    return len(line) - len(line.lstrip("\t"))
+
+
+def local_lines(chunk, nm, strict=True):
+    """Lines where nm means a local of a function (its scope by indentation), not the top-level name. Raises
+    ValueError for `local nm = ... nm ...`, where the same line means both."""
+    shadow = re.compile(r"^(\t+)local\s[^=]*\b%s\b|function\s*[\w.:]*\s*\([^)]*\b%s\b|^(\t*)for\s+[\w\s,]*\b%s\b[\w\s,]*(=|\bin\b)"
+                        % ((re.escape(nm),) * 3))
+    out = set()
+    for no, line in enumerate(chunk):
+        code = code_only(line)
+        if not shadow.search(code):
+            continue
+        own = indent(line)
+        is_local = code.lstrip().startswith("local")
+        if strict and is_local and re.search(r"=.*\b%s\b" % re.escape(nm), code):
+            raise ValueError("%d: `local %s = ... %s ...`" % (no + 1, nm, nm))
+        out.add(no)
+        for later in range(no + 1, len(chunk)):
+            text = chunk[later]
+            if text.strip() == "" or text.lstrip().startswith("--"):
+                out.add(later)
+                continue
+            if (indent(text) < own) if is_local else (indent(text) <= own):
+                break
+            out.add(later)
+    return out
 
 
 def compiles(lines):
@@ -245,35 +278,13 @@ def split(args):
     mutable = sorted(nm for nm in cross if nm in assigned or rebound(nm))
     mutable_re = re.compile(r"(?<![\w.:])(%s)\b" % "|".join(mutable or ["\0none"]))
 
-    def indent(line):
-        return len(line) - len(line.lstrip("\t"))
-
-    def local_lines(chunk, nm):
-        """Lines where nm means a local of a function (its scope by indentation), not the top-level name."""
-        shadow = re.compile(r"^(\t+)local\s[^=]*\b%s\b|function\s*[\w.:]*\s*\([^)]*\b%s\b|^(\t*)for\s+[\w\s,]*\b%s\b[\w\s,]*(=|\bin\b)"
-                            % ((re.escape(nm),) * 3))
-        out = set()
-        for no, line in enumerate(chunk):
-            code = code_only(line)
-            m = shadow.search(code)
-            if not m:
-                continue
-            own = indent(line)
-            is_local = code.lstrip().startswith("local")
-            if is_local and re.search(r"=.*\b%s\b" % re.escape(nm), code):
-                sys.exit("%s line %d: `local %s = ... %s ...`; rename that local first" % (files[chunks.index(chunk)], no + 1, nm, nm))
-            out.add(no)
-            for later in range(no + 1, len(chunk)):
-                text = chunk[later]
-                if text.strip() == "" or text.lstrip().startswith("--"):
-                    out.add(later)
-                    continue
-                if (indent(text) < own) if is_local else (indent(text) <= own):
-                    break
-                out.add(later)
-        return out
     for k, chunk in enumerate(chunks):
-        skip = {nm: local_lines(chunk, nm) for nm in mutable}
+        skip = {}
+        for nm in mutable:
+            try:
+                skip[nm] = local_lines(chunk, nm)
+            except ValueError as err:
+                sys.exit("%s line %s; rename that local first" % (files[k], err))
         new = []
         for no, line in enumerate(chunk):
             names_here = [nm for nm in mutable if no not in skip[nm]]
@@ -430,6 +441,8 @@ def moved_state(root, private):
     marker = "ns.%sPrivate" % private
     used, exported = set(), set()
     for folder in ("Modules", "Core"):
+        if not os.path.isdir(os.path.join(root, folder)):
+            continue
         for f in os.listdir(os.path.join(root, folder)):
             path = os.path.join(root, folder, f)
             if f.startswith(private) and f.endswith(".lua"):
@@ -550,6 +563,103 @@ def verify(args):
         os.unlink(counter)
 
 
+# ---------------------------------------------------------------------------------------------------------------
+# Audit (run by tools/check.sh)
+# ---------------------------------------------------------------------------------------------------------------
+def split_groups(root):
+    """Files sharing a ns.<Name>Private table, in ForeverPlus.toc order: {Name: [path, ...]}."""
+    groups = collections.OrderedDict()
+    for line in open(os.path.join(root, "ForeverPlus.toc"), encoding="utf-8"):
+        path = line.strip().replace("\\", "/")
+        full = os.path.join(root, path)
+        if path.endswith(".lua") and os.path.isfile(full):
+            for stem in sorted(set(re.findall(r"ns\.(\w+)Private", open(full, encoding="utf-8").read()))):
+                groups.setdefault(stem, []).append(path)
+    return groups
+
+
+def brace_depths(lines):
+    """Depth of { } at the start of each line (inside a table constructor when > 0)."""
+    out, depth = [], 0
+    for line in lines:
+        out.append(depth)
+        code = code_only(line)
+        depth = max(0, depth + code.count("{") - code.count("}"))
+    return out
+
+
+def undefined(paths):
+    """{path: [(line, name), ...]}: globals each file reads or sets, with no standard library known."""
+    res = subprocess.run(["luacheck", "--no-config", "--std", "none", "--formatter", "plain", "--codes", "--"] + paths,
+                         capture_output=True, text=True)
+    out = {p: [] for p in paths}
+    for line in res.stdout.split("\n"):
+        m = re.match(r"^(.*?):(\d+):\d+: \(W11[123]\) .*'(\w+)'", line)
+        if m and m.group(1) in out:
+            out[m.group(1)].append((int(m.group(2)), m.group(3)))
+    return out
+
+
+def audit_findings(root):
+    """Mistakes a later change can make in a split module, which the tests may not notice."""
+    findings = []
+    groups = split_groups(root)
+    globals_of = undefined(sorted({os.path.join(root, f) for files in groups.values() for f in files}))
+    for stem, files in groups.items():
+        lines = {f: open(os.path.join(root, f), encoding="utf-8").read().split("\n") for f in files}
+        owner, imported, declared = {}, set(), {}
+        for k, f in enumerate(files):
+            for line in lines[f]:
+                m = re.match(r"^P\.(\w+) = (\w+)$", line)
+                if m and m.group(1) == m.group(2):
+                    owner[m.group(1)] = f
+                m = re.match(r"^local ([\w, ]+) = (P\.\w+(?:, P\.\w+)*)$", line)
+                if m:
+                    imported |= set(re.split(r"\s*,\s*", m.group(1)))
+                m = DECL.match(line)
+                if m:
+                    for nm in names_of(m):
+                        declared.setdefault(nm, k)
+        # 1. A name other files keep a copy of must not be set again once loaded.
+        for f in files:
+            depths = brace_depths(lines[f])
+            sets = [assigned_names(line) & imported for line in lines[f]]
+            for nm in sorted(set().union(*sets)):
+                scope = local_lines(lines[f], nm, strict=False)
+                for no, line in enumerate(lines[f]):
+                    if no in scope or nm not in sets[no]:
+                        continue
+                    m = DECL.match(line)
+                    if m and nm in names_of(m):
+                        continue
+                    if depths[no] > 0 and re.match(r"^\s*%s\s*=(?!=)" % re.escape(nm), code_only(line)):
+                        continue  # a field of a table constructor
+                    if f == owner.get(nm) and indent(line) == 0:
+                        continue  # set while the file loads, before it is exported
+                    findings.append("%s:%d: %s is set again, but other %s*.lua files keep a copy of it "
+                                    "(local %s = P.%s); keep it as P.%s everywhere" % (f, no + 1, nm, stem, nm, nm, nm))
+        # 2. Names that live in P must not be used bare. 3. A later file must not use an earlier one's local.
+        text = "\n".join("\n".join(l) for l in lines.values())
+        state = set(re.findall(r"(?<![\w.:])P\.(\w+)", text)) - set(owner)
+        for k, f in enumerate(files):
+            for no, nm in globals_of[os.path.join(root, f)]:
+                if nm in state:
+                    findings.append("%s:%d: %s lives in P now; write P.%s" % (f, no, nm, nm))
+                elif declared.get(nm, k) < k:
+                    findings.append("%s:%d: %s is a local of an earlier %s*.lua file; import it (local %s = P.%s) "
+                                    "and export it there (P.%s = %s)" % (f, no, nm, stem, nm, nm, nm, nm))
+    return findings
+
+
+def audit(args):
+    findings = audit_findings(".")
+    for line in findings:
+        print(line)
+    if findings:
+        sys.exit("split modules: %d problem(s)" % len(findings))
+    print("split modules: %d groups OK" % len(split_groups(".")))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -559,8 +669,9 @@ def main():
     v = sub.add_parser("verify")
     v.add_argument("base")
     v.add_argument("--private")
+    sub.add_parser("audit")
     args = parser.parse_args()
-    (split if args.cmd == "split" else verify)(args)
+    {"split": split, "verify": verify, "audit": audit}[args.cmd](args)
 
 
 if __name__ == "__main__":

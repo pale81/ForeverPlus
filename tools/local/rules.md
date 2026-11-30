@@ -31,7 +31,7 @@ Addon für WoW Forever (Client 1.60.x, Mainline-12-API, Spieltyp `camelot`). Lua
 - Generatoren: `tools/build_eg.py`, `build_radar.lua`, `build_points.lua`, `build_database.py`; Spielerbeiträge: `contrib/` und `tools/contrib.py`.
 
 ## Prüfen (vor jedem Commit)
-`sh tools/check.sh` – Tests (`tests/run.lua`) und `luacheck .` müssen ohne Fehler und mit 0 Warnungen durchlaufen.
+`sh tools/check.sh` – Tests (`tests/run.lua`), `luacheck .` und die Prüfung der aufgeteilten Module (`tools/split_module.py audit`) müssen ohne Fehler und mit 0 Warnungen durchlaufen.
 Einrichtung einmalig: `sh tools/setup-local.sh`.
 Harness: unbekannte Globale sind nachsichtige Platzhalter, die nicht in `_G` landen (ganze Tabellen zuweisen);
 `C_Timer.After` läuft sofort; Tests stehen in `tests/suite/` (Aufbau und gemeinsame Variablen: `tests/README.md`); neue Tests in `;(function() … end)()` kapseln (200-Locals-Grenze), eine Datei nie mit `;` beginnen.

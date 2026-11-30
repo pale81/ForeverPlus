@@ -25,6 +25,7 @@ local WorldMap = ns:NewModule("WorldMap", {
 		symbolScale = 100,
 		questStarts = true,
 		questTurnIns = true,
+		questAreas = true, -- Blizzard's blue quest areas on the world map and minimap (Modules/MapQuestAreas.lua)
 		discoveries = false,
 		discoveryWaypoint = true,
 		filterMenu = true,
@@ -462,6 +463,7 @@ function WorldMap:Apply()
 		ns.MapSymbols.Setup()
 	end
 	ns.MapSymbols.Refresh()
+	ns.MapQuestAreas.Apply()
 end
 
 -- Blizzard's colour picker for the tint, with the opacity as its alpha slider (as for the chat
@@ -654,6 +656,7 @@ function WorldMap:OnLogin()
 		self:RegisterEvent(event, ns.MapSymbols.ScanDiscoveries)
 	end
 	ns.MapSymbols.ScanDiscoveries()
+	ns.MapQuestAreas.Apply()
 	ns.OnAddOnLoaded("Blizzard_WorldMap", function()
 		self:Apply()
 		HookAreaLabel()
@@ -710,6 +713,7 @@ WorldMap.options = {
 	{ key = "placeInfo", type = "toggle", name = L.WORLDMAP_PLACE_INFO, desc = L.WORLDMAP_PLACE_INFO_DESC, new = true },
 	{ key = "questStarts", type = "toggle", name = L.WORLDMAP_QUEST_STARTS, desc = L.WORLDMAP_QUEST_STARTS_DESC },
 	{ key = "questTurnIns", type = "toggle", name = L.WORLDMAP_QUEST_TURN_INS, desc = L.WORLDMAP_QUEST_TURN_INS_DESC, new = true },
+	{ key = "questAreas", type = "toggle", name = L.WORLDMAP_QUEST_AREAS, desc = L.WORLDMAP_QUEST_AREAS_DESC, new = true },
 	{ key = "discoveries", type = "toggle", name = L.WORLDMAP_DISCOVERIES, desc = L.WORLDMAP_DISCOVERIES_DESC, new = true },
 	{ key = "discoveryWaypoint", type = "toggle", name = L.WORLDMAP_DISCOVERY_WAYPOINT, parent = "discoveries", new = true },
 	{ type = "button", name = L.WORLDMAP_DISCOVERY_RESET, text = L.WORLDMAP_DISCOVERY_RESET, parent = "discoveries", func = function()

@@ -2489,3 +2489,5 @@ L.ITEMS_MARK_WORSE_REWARD_DESC = "Setzt erhaltene seelengebundene Questbelohnung
 L.ITEMS_MARK_UNUSABLE_BOUND = "Niemals nutzbare seelengebundene Ausrüstung auf Verkaufsliste"
 L.ITEMS_MARK_UNUSABLE_BOUND_DESC = "Behandelt seelengebundene Rüstung und Waffen in deinen Taschen, die deine Klasse niemals nutzen kann (auch nicht nach dem Erlernen von Waffen- oder Rüstungsarten beim Lehrer, inklusive klassen- oder volksfremder Stücke), direkt als Schrott zum Verkauf. Ausgenommen sind unverkäufliche, noch in der Gruppe handelbare, erstattungsfähige und Quest-Gegenstände; einzelne Stücke lassen sich per Mittelklick oder in der Verkaufsliste ausnehmen."
 L.ITEMS_JUNK_UNUSABLE = "Niemals nutzbare seelengebundene Ausrüstung (in Taschen)"
+L.WORLDMAP_QUEST_AREAS = "Questgebiete zeigen"
+L.WORLDMAP_QUEST_AREAS_DESC = "Zeigt Blizzards blaue Gebiete um die runden Questsymbole auf der Weltkarte und der Minimap. Ausgeschaltet bleiben die Symbole sichtbar. Gilt für Karte und Minimap gemeinsam."

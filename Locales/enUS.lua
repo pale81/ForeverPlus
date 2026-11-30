@@ -2376,3 +2376,5 @@ L.ITEMS_MARK_WORSE_REWARD_DESC = "Automatically adds received soulbound quest re
 L.ITEMS_MARK_UNUSABLE_BOUND = "Add never-usable soulbound gear to sell list"
 L.ITEMS_MARK_UNUSABLE_BOUND_DESC = "Automatically treats soulbound armor and weapons in your bags that your class can never use (even after learning all weapon or armor proficiencies from trainers, including wrong-class or wrong-race gear) as junk for sale. Excludes unsellable, group-tradeable, refundable and quest items; individual items can be exempted via middle-click or the sell list."
 L.ITEMS_JUNK_UNUSABLE = "Never-usable soulbound gear (in bags)"
+L.WORLDMAP_QUEST_AREAS = "Show quest areas"
+L.WORLDMAP_QUEST_AREAS_DESC = "Shows Blizzard's blue areas around the round quest symbols on the world map and the minimap. When off, the symbols stay visible. Applies to the map and the minimap together."

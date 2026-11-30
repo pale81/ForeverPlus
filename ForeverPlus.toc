@@ -67,6 +67,7 @@ Data\ZoneLevels.lua
 Data\MapDiscoveries.lua
 Modules\WorldMap.lua
 Modules\MapQuestCalendar.lua
+Modules\MapQuestAreas.lua
 Modules\MapSymbols.lua
 Modules\MapEntranceInfo.lua
 Modules\MapSymbolsSources.lua

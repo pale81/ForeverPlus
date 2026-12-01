@@ -60,11 +60,13 @@
 	CreateFrame = function(kind, ...)
 		local frame = origCreateFrame(kind, ...)
 		if kind == "Button" then
-			frame.CreateTexture = function(self, _, layer)
-				local tex = origCreateTex(self)
-				tex.SetSize = function(_, w, h) tex.w, tex.h = w, h end
-				tex.SetColorTexture = function(_, ...) tex.color = { ... } end
-				tex.layer = layer
+			local createTexture = frame.CreateTexture
+			frame.CreateTexture = function(self, ...)
+				local tex = createTexture(self, ...)
+				tex.SetAllPoints = function() tex.fillsMarker = true end
+				tex.SetAtlas = function(_, atlas, useAtlasSize)
+					tex.atlas, tex.useAtlasSize = atlas, useAtlasSize
+				end
 				markerTextures[#markerTextures + 1] = tex
 				return tex
 			end
@@ -106,13 +108,10 @@
 	local usedMarkers = uv(releaseFn, "usedAreaMarkers")
 	assert(usedMarkers == 1 and markers[1]:IsShown(), "one center target marker shown for unexplored area")
 	local m = markers[1]
-	assert(#markerTextures == 4, "marker has two cross arms and two outline textures")
-	local horizontal, vertical = markerTextures[3], markerTextures[4]
-	assert(horizontal.layer == "ARTWORK" and horizontal.w > horizontal.h
-		and vertical.layer == "ARTWORK" and vertical.h > vertical.w, "marker has perpendicular foreground arms")
-	for _, arm in ipairs({ horizontal, vertical }) do
-		assert(arm.color[1] == 1 and arm.color[2] == 0.8 and arm.color[3] == 0.35, "marker arms are gold")
-	end
+	assert(#markerTextures == 1, "marker has one icon")
+	local icon = markerTextures[1]
+	assert(icon.atlas == "questlog-tab-icon-maplegend" and icon.useAtlasSize == false and icon.fillsMarker,
+		"marker uses the native map icon at the marker size")
 	assert(math.abs(m.nx - (260 + 365) / 2 / 1002) < 1e-6 and math.abs(m.ny - (420 + 510) / 2 / 668) < 1e-6, "marker centered in HitRect")
 
 	-- Hover tooltip shows localized area name and hint
@@ -134,12 +133,11 @@
 	assert(wpCall and wpCall.mapID == 1436 and wpCall.name == "Demonts Platz"
 		and math.abs(wpCall.x - (260 + 365) / 2 / 1002 * 100) < 1e-4, "click sets waypoint on HitRect center")
 
-	-- Live recoloring of the map tint leaves the cross gold.
+	-- Live recoloring of the map tint leaves the icon alone.
 	wm.db.revealTint = true
 	wm.db.revealColor = { r = 1, g = 0.4, b = 0.1 }
 	paintFn()
-	assert(rawget(horizontal, "vertexColor") == nil and rawget(vertical, "vertexColor") == nil,
-		"Paint does not tint the marker arms")
+	assert(rawget(icon, "vertexColor") == nil, "Paint does not tint the marker icon")
 
 	-- Turning revealAreas off hides markers
 	wm.db.revealAreas = false

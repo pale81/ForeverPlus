@@ -216,17 +216,6 @@ local function EnsureAreaLayer()
 	return areaLayer
 end
 
-local function AddMarkerCross(marker, layer, length, thickness, r, g, b, a)
-	local horizontal = marker:CreateTexture(nil, layer)
-	horizontal:SetSize(length, thickness)
-	horizontal:SetPoint("CENTER")
-	horizontal:SetColorTexture(r, g, b, a)
-	local vertical = marker:CreateTexture(nil, layer)
-	vertical:SetSize(thickness, length)
-	vertical:SetPoint("CENTER")
-	vertical:SetColorTexture(r, g, b, a)
-end
-
 local function AcquireAreaMarker()
 	local parent = EnsureAreaLayer()
 	if not parent then
@@ -236,11 +225,12 @@ local function AcquireAreaMarker()
 	local marker = areaMarkers[usedAreaMarkers]
 	if not marker then
 		marker = CreateFrame("Button", nil, parent)
-		marker:SetSize(14, 14)
+		marker:SetSize(18, 18)
 		marker:RegisterForClicks("LeftButtonUp")
 		marker.owningMap = WorldMapFrame
-		AddMarkerCross(marker, "BACKGROUND", 12, 4, 0.12, 0.08, 0.04, 1)
-		AddMarkerCross(marker, "ARTWORK", 10, 2, 1, 0.8, 0.35, 1)
+		local icon = marker:CreateTexture(nil, "ARTWORK")
+		icon:SetAllPoints()
+		icon:SetAtlas("questlog-tab-icon-maplegend", false)
 		marker:SetScript("OnEnter", function(self)
 			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 			GameTooltip_SetTitle(GameTooltip, AreaDisplayName(self.areaID))

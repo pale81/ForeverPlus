@@ -644,18 +644,30 @@ end)()
 	print("moments OK")
 end)()
 ;(function()
-	-- Moments: the level-up picture with a caption (congratulation, level, name and class, time on the level before)
-	-- and without the minimap; it waits for the time from Info, at most until the timeout.
+	-- Moments: the level-up picture with a caption (congratulation, level, name and class, time on the level before,
+	-- place, a short thought), without the minimap and the game's level-up message; it waits for the time from Info,
+	-- at most until the timeout.
 	local moments, info = ns:GetModule("Moments"), ns:GetModule("Info")
-	local saved = { Screenshot, ns.After, GetTime, UIParent, Minimap, UnitLevel, SecondsToTime, info.db.levelTime, UnitName, UnitClass }
+	local saved = { Screenshot, ns.After, GetTime, UIParent, Minimap, UnitLevel, SecondsToTime, info.db.levelTime, UnitName, UnitClass,
+		EventToastManagerFrame, GetZoneText, GetSubZoneText }
 	UnitName = function() return "Helaku" end
 	UnitClass = function() return "Mage", "MAGE" end
+	GetZoneText = function() return "Dun Morogh" end
+	GetSubZoneText = function() return "" end
+	EventToastManagerFrame = { alpha = 0.8, GetAlpha = function(self) return self.alpha end, SetAlpha = function(self, a) self.alpha = a end,
+		IsIgnoringParentAlpha = function() return false end, SetIgnoreParentAlpha = function() end }
+	local L = ns.L
 	local savedDB = { moments.db.shotBoss, moments.db.shotLevel, moments.db.levelSound, moments.db.shotHideUI, moments.db.shotCaption }
 	SecondsToTime = function(seconds) return tostring(seconds) .. "s" end
-	local congrats, level, time = moments.CaptionTexts(23, 4100)
-	assert(congrats == ns.L.MOMENTS_CAPTION_CONGRATS and level == ns.L.MOMENTS_CAPTION_LEVEL:format(23)
-		and time == ns.L.MOMENTS_CAPTION_TIME:format("4100s", 22), "caption texts")
-	assert(select(3, moments.CaptionTexts(23, nil)) == nil and select(3, moments.CaptionTexts(23, 0)) == nil, "no time: no line")
+	local congrats, level, details, thought = moments.CaptionTexts(23, 4100, "Dun Morogh", "Eisklammtal")
+	assert(congrats == L.MOMENTS_CAPTION_CONGRATS and level == L.MOMENTS_CAPTION_LEVEL:format(23)
+		and details == L.MOMENTS_CAPTION_TIME:format("4100s", 22) .. "  ·  Eisklammtal, Dun Morogh", "caption texts: " .. details)
+	assert(thought == L.MOMENTS_CAPTION_QUOTE:format(L.MOMENTS_REFLECT_11) and L.MOMENTS_REFLECT_11 ~= L.MOMENTS_REFLECT_12,
+		"a thought per level")
+	assert(select(4, moments.CaptionTexts(13)) == L.MOMENTS_CAPTION_QUOTE:format(L.MOMENTS_REFLECT_1)
+		and select(4, moments.CaptionTexts(12)) == L.MOMENTS_CAPTION_QUOTE:format(L.MOMENTS_REFLECT_12), "the thoughts come round again")
+	assert(select(3, moments.CaptionTexts(23, nil, "")) == "" and select(3, moments.CaptionTexts(23, 0)) == "", "no time, no place: empty")
+	assert(select(3, moments.CaptionTexts(23, nil, "Dun Morogh", "Dun Morogh")) == "Dun Morogh", "the zone once when it is the subzone")
 	local queue = {}
 	ns.After = function(_, delay, fn) queue[#queue + 1] = { delay, fn } end
 	local function Run(delay) -- runs the timers of this delay that are due, in order
@@ -678,7 +690,8 @@ end)()
 	Screenshot = function()
 		local frame = uv(moments.ShowUI, "caption")
 		seen = { minimap = Minimap.shown, alpha = UIParent.alpha, caption = frame and frame:IsShown(),
-			level = frame and frame.level.text, who = frame and frame.who.text, time = frame and frame.time.text }
+			level = frame and frame.level.text, who = frame and frame.who.text, time = frame and frame.time.text,
+			quote = frame and frame.quote.text, toast = EventToastManagerFrame.alpha }
 	end
 	local eventFrame = uv(ns.RegisterEvent, "eventFrame")
 	local function Fire(event, ...)
@@ -693,7 +706,7 @@ end)()
 	moments.ShowCaption({ level = 2 })
 	moments.ShowUI()
 	local built = uv(moments.ShowUI, "caption")
-	for _, key in ipairs({ "congrats", "level", "who", "time" }) do
+	for _, key in ipairs({ "congrats", "level", "who", "time", "quote" }) do
 		built[key] = { SetText = function(self, text) self.text = text end }
 	end
 	-- level 22 began at 900 s; the level-up to 23: the time arrives (from Info, its own line off) after the delay
@@ -706,12 +719,14 @@ end)()
 	info:TIME_PLAYED_MSG("TIME_PLAYED_MSG", 5000, 0)
 	Run(0)
 	assert(seen and seen.caption and seen.minimap == false and seen.alpha == 0, "picture: caption, no minimap, no interface")
-	assert(seen.level == ns.L.MOMENTS_CAPTION_LEVEL:format(23) and seen.time == ns.L.MOMENTS_CAPTION_TIME:format("4100s", 22)
+	assert(seen.toast == 0 and seen.quote == L.MOMENTS_CAPTION_QUOTE:format(L.MOMENTS_REFLECT_11), "the game's message away, a thought")
+	assert(seen.level == L.MOMENTS_CAPTION_LEVEL:format(23) and seen.time == L.MOMENTS_CAPTION_TIME:format("4100s", 22) .. "  ·  Dun Morogh"
 		and seen.who:find("Helaku", 1, true) and seen.who:find("Mage", 1, true), "caption: level, time, name, class")
 	Run(4)
 	Run(3)
 	local frame = uv(moments.ShowUI, "caption")
-	assert(Minimap.shown and UIParent.alpha == 1 and not frame:IsShown(), "everything back, caption gone")
+	assert(Minimap.shown and UIParent.alpha == 1 and not frame:IsShown() and EventToastManagerFrame.alpha == 0.8,
+		"everything back, caption gone")
 	-- no time after 4 seconds: the picture without the time line
 	seen, now = nil, 9100
 	Fire("PLAYER_LEVEL_UP", 24)
@@ -719,7 +734,7 @@ end)()
 	assert(not seen, "still waiting")
 	Run(4)
 	Run(0)
-	assert(seen and seen.caption and seen.time == "", "timeout: caption without time")
+	assert(seen and seen.caption and seen.time == "Dun Morogh", "timeout: caption without time")
 	Run(3)
 	-- the time before the delay: the picture right at the delay
 	seen, now = nil, 9200
@@ -727,7 +742,7 @@ end)()
 	moments.LevelTimeKnown(25, 60)
 	Run(1)
 	Run(0)
-	assert(seen and seen.time == ns.L.MOMENTS_CAPTION_TIME:format("60s", 24), "time first, picture at the delay")
+	assert(seen and seen.time == L.MOMENTS_CAPTION_TIME:format("60s", 24) .. "  ·  Dun Morogh", "time first, picture at the delay")
 	Run(4)
 	Run(3)
 	-- a hidden minimap stays hidden
@@ -743,6 +758,7 @@ end)()
 		table.remove(queue, 1)[2]()
 	end
 	Screenshot, ns.After, GetTime, UIParent, Minimap, UnitLevel, SecondsToTime, info.db.levelTime, UnitName, UnitClass = unpack(saved, 1, 10)
+	EventToastManagerFrame, GetZoneText, GetSubZoneText = saved[11], saved[12], saved[13]
 	moments.db.shotBoss, moments.db.shotLevel, moments.db.levelSound, moments.db.shotHideUI, moments.db.shotCaption = unpack(savedDB, 1, 5)
 	moments:Apply()
 	print("moments caption OK")

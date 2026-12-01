@@ -80,10 +80,15 @@ function Moments.HideUI()
 end
 
 local caption -- the level-up caption frame, built on first use
+local toastAlpha -- while the caption is shown: the alpha of the game's level-up message (it says the same)
 
 function Moments.ShowUI()
 	if caption then
 		caption:Hide()
+	end
+	if toastAlpha then
+		EventToastManagerFrame:SetAlpha(toastAlpha)
+		toastAlpha = nil
 	end
 	if not hidden then
 		return
@@ -102,11 +107,22 @@ function Moments.ShowUI()
 	hidden = nil
 end
 
--- The texts of the level-up caption. seconds: played time on the level before, nil when unknown.
-function Moments.CaptionTexts(level, seconds)
-	local time = type(seconds) == "number" and seconds > 0
-		and L.MOMENTS_CAPTION_TIME:format(SecondsToTime(seconds, true, false, 3), level - 1) or nil
-	return L.MOMENTS_CAPTION_CONGRATS, L.MOMENTS_CAPTION_LEVEL:format(level), time
+local REFLECTIONS = 12 -- L.MOMENTS_REFLECT_1 … _12: one short thought per level, in turn
+
+-- The texts of the level-up caption: congratulation, level, details (time on the level before and the place, each
+-- left out when unknown; "" without both) and a short thought. seconds: played time on the level before.
+function Moments.CaptionTexts(level, seconds, zone, subzone)
+	local details = {}
+	if type(seconds) == "number" and seconds > 0 then
+		details[#details + 1] = L.MOMENTS_CAPTION_TIME:format(SecondsToTime(seconds, true, false, 3), level - 1)
+	end
+	if type(zone) == "string" and zone ~= "" then
+		local place = type(subzone) == "string" and subzone ~= "" and subzone ~= zone and subzone .. ", " .. zone or zone
+		details[#details + 1] = place
+	end
+	local thought = L["MOMENTS_REFLECT_" .. ((level - 1) % REFLECTIONS + 1)]
+	return L.MOMENTS_CAPTION_CONGRATS, L.MOMENTS_CAPTION_LEVEL:format(level), table.concat(details, "  ·  "),
+		L.MOMENTS_CAPTION_QUOTE:format(thought)
 end
 
 local GOLD = { 1, 0.82, 0.25 }
@@ -140,8 +156,8 @@ local function BuildCaption()
 	local frame = CreateFrame("Frame", nil, UIParent)
 	frame:SetFrameStrata("FULLSCREEN_DIALOG")
 	frame:SetIgnoreParentAlpha(true) -- stays on the picture while the interface is see-through
-	frame:SetSize(1000, 196)
-	FadedStrip(frame, "BACKGROUND", 196, 0, 0, 0, 0.72)
+	frame:SetSize(1000, 232)
+	FadedStrip(frame, "BACKGROUND", 232, 0, 0, 0, 0.72)
 	for _, edge in ipairs({ "TOP", "BOTTOM" }) do
 		for _, half in ipairs(FadedStrip(frame, "BORDER", 2, GOLD[1], GOLD[2], GOLD[3], 0.95)) do
 			half:SetPoint(edge, 0, edge == "TOP" and -14 or 14)
@@ -155,21 +171,30 @@ local function BuildCaption()
 	frame.who:SetPoint("TOP", frame.level, "BOTTOM", 0, -6)
 	frame.time = CaptionText(frame, "Fonts\\FRIZQT__.TTF", 15, 0.86, 0.86, 0.86)
 	frame.time:SetPoint("TOP", frame.who, "BOTTOM", 0, -8)
+	frame.quote = CaptionText(frame, "Fonts\\FRIZQT__.TTF", 14, GOLD[1], GOLD[2], GOLD[3])
+	frame.quote:SetAlpha(0.85)
+	frame.quote:SetPoint("TOP", frame.time, "BOTTOM", 0, -10)
 	frame:Hide()
 	return frame
 end
 
--- Congratulation, the new level, name and class, the time on the level before: in the lower third of the picture.
+-- Congratulation, the new level, name and class, the time on the level before, the place and a short thought:
+-- in the lower third of the picture, instead of the game's level-up message (and the time line of Info below it).
 function Moments.ShowCaption(shot)
 	caption = caption or BuildCaption()
-	local congrats, level, time = Moments.CaptionTexts(shot.level, shot.seconds)
+	local congrats, level, details, thought = Moments.CaptionTexts(shot.level, shot.seconds, GetZoneText(), GetSubZoneText())
 	local className, classFile = UnitClass("player")
 	local color = classFile and C_ClassColor.GetClassColor(classFile)
 	local name = UnitName("player") or ""
 	caption.congrats:SetText(congrats)
 	caption.level:SetText(level)
 	caption.who:SetText((color and color:WrapTextInColorCode(name) or name) .. "  ·  " .. (className or ""))
-	caption.time:SetText(time or "")
+	caption.time:SetText(details)
+	caption.quote:SetText(thought)
+	if EventToastManagerFrame and not toastAlpha then
+		toastAlpha = EventToastManagerFrame:GetAlpha()
+		EventToastManagerFrame:SetAlpha(0)
+	end
 	caption:ClearAllPoints()
 	caption:SetPoint("CENTER", UIParent, "CENTER", 0, -UIParent:GetHeight() * 0.27)
 	caption:Show()

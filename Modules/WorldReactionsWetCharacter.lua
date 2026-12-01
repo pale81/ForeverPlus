@@ -6,7 +6,8 @@ local P = ns.WorldReactionsPrivate
 
 local Clamp, PlayFromPool, SUBMERGED_MIN, SWIM_MIN = P.Clamp, P.PlayFromPool, P.SUBMERGED_MIN, P.SWIM_MIN
 local TEXTURE, TWO_PI, UV_BEADS, UV_EMBERS, UV_GLOW = P.TEXTURE, P.TWO_PI, P.UV_BEADS, P.UV_EMBERS, P.UV_GLOW
-local UV_HEADS, WATER_DRIP_SOUNDS = P.UV_HEADS, P.WATER_DRIP_SOUNDS
+local UV_HEADS, WATER_DRIP_FALLBACK, WATER_DRIP_SOUNDS = P.UV_HEADS, P.WATER_DRIP_FALLBACK, P.WATER_DRIP_SOUNDS
+local WATER_SHAKE_SOUNDS = P.WATER_SHAKE_SOUNDS
 local WET_CAMPFIRE_MULT, WET_DURATION, WET_JUMP_COOLDOWN = P.WET_CAMPFIRE_MULT, P.WET_DURATION, P.WET_JUMP_COOLDOWN
 local WET_JUMP_MIN_AIRTIME, WET_JUMP_SHED, WET_MOVE_MULT = P.WET_JUMP_MIN_AIRTIME, P.WET_JUMP_SHED, P.WET_MOVE_MULT
 local WET_PREVIEW_DURATION = P.WET_PREVIEW_DURATION
@@ -711,7 +712,7 @@ function P.AnimateWetness(delta, w, h, uiScale, intensity)
 
 	-- 3. Subtle fading drip audio outside combat.
 	if wetness > 0.12 and not P.inCombat and P.wetNextDripAt > 0 and now >= P.wetNextDripAt then
-		PlayFromPool("wetDrip", WATER_DRIP_SOUNDS)
+		PlayFromPool("wetDrip", WATER_DRIP_SOUNDS, nil, WATER_DRIP_FALLBACK)
 		P.wetLastDripAt = now
 		P.wetNextDripAt = now + 2.3 + (1.0 - wetness) * 2.5 + mrandom() * 0.9
 	end
@@ -787,7 +788,7 @@ function P.OnWatchWetness(now, submerged, swimming, blocked)
 				SpawnCharDrop(true)
 			end
 			if not P.inCombat and (now - (P.wetLastDripAt or 0) >= 1.5) then
-				PlayFromPool("wetDrip", WATER_DRIP_SOUNDS)
+				PlayFromPool("wetShake", WATER_SHAKE_SOUNDS, nil, WATER_DRIP_FALLBACK)
 				P.wetLastDripAt = now
 			end
 		end
@@ -815,7 +816,7 @@ function WorldReactions.TriggerWetCharacter(isPreview)
 	RefreshCameraSample(now, true)
 	ResetPortraitBeads()
 	if isPreview then
-		PlayFromPool("wetDrip", WATER_DRIP_SOUNDS)
+		PlayFromPool("wetDrip", WATER_DRIP_SOUNDS, nil, WATER_DRIP_FALLBACK)
 		P.wetLastDripAt = now
 		P.wetNextDripAt = now + 2.3
 	else

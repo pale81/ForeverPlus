@@ -119,11 +119,33 @@
 		return savedFrameIndex(t, k)
 	end
 
-	-- Preview triggers character drips, masked wet portrait, and soft drip audio
+	-- Preview triggers character drips, masked wet portrait, and dry local outdoor drip audio
 	wr.TriggerWetCharacter(true)
 	local ov = _G.ForeverPlusWorldReactions
 	assert(ov and ov:IsShown() and wr.GetState().wetActive, "wet character preview activates overlay")
-	assert(#playedFiles == 1, "preview plays one soft drip sound immediately")
+	assert(#playedFiles == 1 and type(playedFiles[1]) == "string" and playedFiles[1]:find("WetDrip%d%d%.mp3$"),
+		"preview plays dry local outdoor drip MP3 instead of cave drip emitter: " .. tostring(playedFiles[1]))
+	for _, entry in ipairs(ns.WorldReactionsPrivate.WATER_DRIP_SOUNDS or {}) do
+		assert(type(entry) == "string" and entry:find("WetDrip%d%d%.mp3$"),
+			"all drip sounds use dry local outdoor MP3s without cave reverb")
+	end
+	for _, entry in ipairs(ns.WorldReactionsPrivate.WATER_SHAKE_SOUNDS or {}) do
+		assert(type(entry) == "string" and entry:find("WetShake%d%d%.mp3$"),
+			"all shake-off sounds use dry local outdoor MP3s")
+	end
+
+	-- Fallback pool plays native water laps if local MP3 playback fails
+	local fallbackPlayed = {}
+	local origPlay = PlaySoundFile
+	PlaySoundFile = function(id)
+		if type(id) == "string" then return false end
+		fallbackPlayed[#fallbackPlayed + 1] = id
+		return true
+	end
+	assert(ns.WorldReactionsPrivate.PlayFromPool("wetDrip", ns.WorldReactionsPrivate.WATER_DRIP_SOUNDS, nil, ns.WorldReactionsPrivate.WATER_DRIP_FALLBACK),
+		"PlayFromPool falls back cleanly to native water laps when local MP3 fails")
+	assert(#fallbackPlayed == 1 and type(fallbackPlayed[1]) == "number", "fallback played native FileDataID")
+	PlaySoundFile = origPlay
 
 	-- Advance one throttled animation frame (no ClearAllPoints allowed during animation!)
 	local clearCalls = 0

@@ -11,6 +11,7 @@ local PORTRAIT_SIZE, Palette, PlayingClip, Pooled = P.PORTRAIT_SIZE, P.Palette, 
 local Portrait, ROW_GAP, RefreshSubtitle, SCROLL_KINDS = P.Portrait, P.ROW_GAP, P.RefreshSubtitle, P.SCROLL_KINDS
 local ScreenDialog, StartReveal, TextFont, WIDTH = P.ScreenDialog, P.StartReveal, P.TextFont, P.WIDTH
 local history = P.history
+local FILM_ROW = { 0.86, 0.86, 0.86 } -- the options of the film: quiet white, the chosen one warm and bright
 
 -- Blocks: { text }, { title }, { rows }, { items, header, choose }, { money }.
 -- buttons: { text, action, enabled }.
@@ -18,6 +19,9 @@ local function RenderView(view)
 	local frame = P.bubble
 	local palette = Palette()
 	local screen = ScreenDialog(view)
+	-- A talk as in a film (DialogFilm.lua): the name and a plain, centred list of words; the buttons are rows of it.
+	local film = P.Film.Active(view)
+	frame.filmLook = film -- the subtitles take the film's look too (Cinematic.ShowSubtitle)
 	local usePlayer = not screen and Dialog.db.style == "PLAYER" and frame.hasArt
 	local useDark = not screen and not usePlayer
 	frame.Dark:SetShown(useDark)
@@ -230,8 +234,52 @@ local function RenderView(view)
 	end
 	if view.name and view.name ~= "" and not wordsHidden and not screen then
 		AddText(view.name, palette.name)
+	elseif film and view.name and view.name ~= "" then
+		-- The name in the fantasy font of the quest titles, a thin golden line below it.
+		local name = AddText(view.name, palette.name, _G.Fancy24Font and "Fancy24Font" or "GameFontNormalLarge", "CENTER")
+		P.Film.PlaceDivider(frame, name)
+		y = y + 6
 	end
-	for _, block in ipairs(wordsHidden and Dialog.WithoutWords(view.blocks) or view.blocks) do
+	if film and not (view.name and view.name ~= "") then
+		P.Film.PlaceDivider(frame, nil)
+	end
+	-- Buttons side by side at the bottom: main step, "back" (when there is a step before), close.
+	local buttons = {}
+	for _, info in ipairs(view.buttons or {}) do
+		buttons[#buttons + 1] = info
+	end
+	if #history > 0 then
+		table.insert(buttons, math.max(#buttons, 1), { text = L.DIALOG_BACK, action = Dialog.GoBack })
+	end
+	local blocks = wordsHidden and Dialog.WithoutWords(view.blocks) or view.blocks
+	if film then
+		-- The film's items are rows of words too (no frames); its buttons the last rows.
+		local listed = {}
+		for _, block in ipairs(blocks) do
+			if block.items then
+				listed[#listed + 1] = { header = block.header, rows = P.Film.ItemRows(block.items, block.choose,
+					P.current and P.current.selected, function(choice)
+						if P.current and P.current.view == view then
+							P.current.selected = choice
+							P.Render(view)
+						end
+					end, function(link)
+						return ns.RewardComparisonState and ns.RewardComparisonState(link, function()
+							if P.current and not P.current.pending and frame:IsShown() then
+								P.Render(P.current.view)
+							end
+						end)
+					end) }
+			else
+				listed[#listed + 1] = block
+			end
+		end
+		if #buttons > 0 then
+			listed[#listed + 1] = { rows = P.Film.ButtonRows(buttons) }
+		end
+		blocks, buttons = listed, {}
+	end
+	for _, block in ipairs(blocks) do
 		if block.title and not screen then
 			AddText(block.title, palette.title, _G.GameFontNormalLarge and "GameFontNormalLarge" or nil)
 		elseif block.text and block.speech and not screen then
@@ -239,6 +287,10 @@ local function RenderView(view)
 		elseif block.text and not screen and not (block.serviceIntro and frame.serviceIntroHidden) then
 			AddText(block.text, block.dim and palette.dim or palette.text, block.small and "GameFontHighlightSmall" or nil)
 		elseif block.rows then
+			if block.header then
+				-- The film's items: a small, quiet line above them.
+				AddText(block.header, palette.dim, "GameFontHighlightSmall", "CENTER")
+			end
 			-- A long list (merchant) scrolls on its own, the text above and the money below stay.
 			local listTop = y
 			if block.scroll and not scrolling then
@@ -266,11 +318,13 @@ local function RenderView(view)
 				row.Icon:SetPoint("TOPLEFT", 0, -1)
 				row.Arrow:ClearAllPoints()
 				row.Arrow:SetPoint("TOPLEFT", 21, -2)
-				row.ButtonBack:SetShown(screen and info.action ~= nil)
-				local iconWidth = (info.icon and 20 or 0) + (info.arrowSlot and 14 or 0)
+				row.ButtonBack:SetShown(screen and not film and info.action ~= nil)
+				row.Text:SetJustifyH(film and "CENTER" or "LEFT")
+				-- In the film the icon goes into the centred words.
+				local iconWidth = film and 0 or (info.icon and 20 or 0) + (info.arrowSlot and 14 or 0)
 				ns.SetItemComparisonArrow(row.Arrow, info.upgrade)
 				row.link = info.link
-				row.Icon:SetShown(info.icon ~= nil)
+				row.Icon:SetShown(info.icon ~= nil and not film)
 				if info.icon then
 					row.Icon:SetTexture(info.icon)
 					row.Icon:SetDesaturated(false)
@@ -298,9 +352,14 @@ local function RenderView(view)
 					row.Text:SetFontObject(textFont)
 				end
 				-- In the basket: a tick in front (the others get a blank of the same width).
-				label = (info.picked and "|A:common-icon-checkmark:14:14|a " or "|TInterface\\Common\\Spacer:14:14|t ") .. label
+				if film then
+					label = (info.picked and "|A:common-icon-checkmark:14:14|a " or "")
+						.. (info.icon and ("|T%s:16:16|t "):format(tostring(info.icon)) or "") .. label
+				else
+					label = (info.picked and "|A:common-icon-checkmark:14:14|a " or "|TInterface\\Common\\Spacer:14:14|t ") .. label
+				end
 				row.Text:SetText(label)
-				row.Picked:SetShown(info.picked and true or false)
+				row.Picked:SetShown(info.picked and not film and true or false)
 				row.onQuantity = info.onQuantity
 				if info.counter ~= nil then
 					local quantity = row.Qty or CreateQuantity(row)
@@ -312,7 +371,8 @@ local function RenderView(view)
 					row.Qty:Hide()
 				end
 				-- The chosen text stands out: brighter and warm next to the rest.
-				row.Text:SetTextColor(unpack(emphasised and { 1, 0.97, 0.78 } or (info.dim and palette.dim or palette.row)))
+				row.Text:SetTextColor(unpack(emphasised and { 1, 0.97, 0.78 } or (info.dim and palette.dim
+					or film and FILM_ROW or palette.row)))
 				row.number = info.action and #frame.rowActions or nil
 				if emphasised then
 					local glowText = Dialog.GlowText(label)
@@ -320,6 +380,7 @@ local function RenderView(view)
 						if fontFile and fontSize then
 							glow:SetFont(fontFile, fontSize * 1.2, "")
 						end
+						glow:SetJustifyH(film and "CENTER" or "LEFT")
 						glow:SetText(glowText)
 						glow:Show()
 					end
@@ -426,12 +487,15 @@ local function RenderView(view)
 					hover.total = block.money
 					hover:Show()
 				end
+			elseif film then
+				AddText(block.money, palette.dim, "GameFontHighlightSmall", "CENTER")
 			else
 				AddText(block.money, palette.text)
 			end
 		end
 	end
 	RefreshSubtitle(view, screen and PlayingClip(_G.Spoken))
+	P.Film.Update(frame, view)
 	if frame.selectedRow > #frame.rowActions and not frame.reclamped then
 		-- The arrow row no longer exists: once more with the last one chosen, so the fonts match.
 		frame.selectedRow = math.max(1, #frame.rowActions)
@@ -473,17 +537,9 @@ local function RenderView(view)
 		Dialog.ScrollContent(nil, offset)
 		y = faceRoom + visible + (hasContent and BLOCK_GAP or 0)
 	end
-	-- Buttons side by side at the bottom: main step, "back" (when there is a step before), close.
-	local buttons = {}
-	for _, info in ipairs(view.buttons or {}) do
-		buttons[#buttons + 1] = info
-	end
-	if #history > 0 then
-		table.insert(buttons, math.max(#buttons, 1), { text = L.DIALOG_BACK, action = Dialog.GoBack })
-	end
 	-- Abandon the quest of this step (progress): a small cross at the top right, two clicks.
 	frame.Filter:SetShown(view.filter and true or false)
-	Dialog.UpdateTools(view)
+	local actionLimit = Dialog.UpdateTools(view)
 	Dialog.UpdateFilter()
 	frame.Abandon:SetShown(view.abandonQuestID ~= nil)
 	frame.Abandon.questID = view.abandonQuestID
@@ -510,6 +566,10 @@ local function RenderView(view)
 			x = x + button:GetWidth() + 6
 		end
 		y = y + 22 + 2
+		if actionLimit and x - 6 > actionLimit then
+			-- The tools are anchored to the bottom. Give them a separate row when they would overlap the last button.
+			y = y + 14
+		end
 	else
 		y = y - BLOCK_GAP
 	end

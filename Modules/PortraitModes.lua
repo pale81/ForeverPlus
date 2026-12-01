@@ -114,6 +114,17 @@ local FEATURES = {
 		},
 		controls = {
 			{
+				module = "GuidingWind", key = "style",
+				name = L.WIND_STYLE, desc = L.WIND_STYLE_DESC, default = "standard",
+				choices = function()
+					local list = {}
+					for _, style in ipairs(ns:GetModule("GuidingWind").Styles()) do
+						list[#list + 1] = { style.key, style.name }
+					end
+					return list
+				end,
+			},
+			{
 				module = "GuidingWind", key = "interval",
 				name = L.WIND_INTERVAL, desc = L.WIND_INTERVAL_DESC,
 				min = 5, max = 60, step = 1, default = 14,
@@ -389,6 +400,49 @@ local function ModeFeatures(modeKey)
 		end
 	end
 	return list
+end
+
+-- Menu controls step a number between min and max, or walk through ctrl.choices()
+-- ({ value, text } pairs, e.g. the wind style).
+local function ChoiceIndex(ctrl, value)
+	local list = ctrl.choices()
+	for index, choice in ipairs(list) do
+		if choice[1] == value then
+			return index, list
+		end
+	end
+	return 1, list
+end
+
+local function ControlRaw(ctrl)
+	local mod = ns:GetModule(ctrl.module)
+	return mod and mod.db and mod.db[ctrl.key]
+end
+
+local function ControlText(ctrl)
+	local raw = ControlRaw(ctrl)
+	if ctrl.choices then
+		local index, list = ChoiceIndex(ctrl, raw == nil and ctrl.default or raw)
+		return list[index] and list[index][2] or ""
+	end
+	local value = ns.Number(raw, ctrl.default)
+	return ctrl.format and ctrl.format(value) or tostring(value)
+end
+
+-- Value one step (delta = 1 or -1) away, or nil at the end of the range.
+local function ControlStep(ctrl, delta)
+	local raw = ControlRaw(ctrl)
+	if ctrl.choices then
+		local index, list = ChoiceIndex(ctrl, raw == nil and ctrl.default or raw)
+		local choice = list[index + delta]
+		return choice and choice[1]
+	end
+	local current = ns.Number(raw, ctrl.default)
+	local nextVal = math.max(ctrl.min, math.min(ctrl.max, current + delta * ctrl.step))
+	if nextVal ~= current then
+		return nextVal
+	end
+	return nil
 end
 
 local function ItemKey(item)
@@ -827,6 +881,8 @@ PortraitModes.MoveFeature = MoveFeature
 PortraitModes.ResetAssignments = ResetAssignments
 
 -- For the PortraitModes*.lua files loaded after this one.
+P.ControlStep = ControlStep
+P.ControlText = ControlText
 P.FeatureMode = FeatureMode
 P.FeatureSubOptions = FeatureSubOptions
 P.HasCustomAssignments = HasCustomAssignments

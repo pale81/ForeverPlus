@@ -31,6 +31,7 @@ for _, part in ipairs({
 	"17_visuals.lua",
 	"18_camera.lua",
 	"19_info.lua",
+	"guiding_wind_crane.lua",
 	"20_auction.lua",
 	"21_world_reactions.lua",
 	"22_auction.lua",
@@ -48,6 +49,16 @@ for _, part in ipairs({
 	"34_instance_entrances.lua",
 	"35_world_reactions_wet.lua",
 	"36_tooltip_recipe_usage.lua",
+	"37_quests_dungeon_log.lua",
+	"39_auction_suffix.lua",
+	"40_player_notes_social.lua",
+	"41_map_quest_areas.lua",
+	"42_guiding_wind_silk.lua",
+	"43_items_armor_tie.lua",
+	"44_minimap_mail_money.lua",
+	"45_dialog_film.lua",
+	"46_reward_preselect.lua",
+	"47_movie_mode.lua",
 }) do
 	local chunk = assert(loadfile("suite/" .. part))
 	setfenv(chunk, env)

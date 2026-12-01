@@ -418,6 +418,24 @@ end)()
 	update({ tooltip = main })
 	assert(not second.arrow:IsShown() and main.arrow:IsShown() and main.arrow.rotation == 0
 		and main.arrow.vertexColor[2] == 1, "the hovered tooltip restores the green up arrow for better gear")
+	local label = NewFrame("FontString")
+	local labelText, labelPoint
+	label.SetText = function(_, text) labelText = text end
+	label.SetPoint = function(_, ...) labelPoint = { ... } end
+	main.CreateFontString = function() return label end
+	ns.CompareWinner = function() return "hovered", true, 367 end
+	update({ tooltip = main })
+	assert(label:IsShown() and labelText == ns.L.ITEMS_UPGRADE_PERCENT:format(367)
+		and labelPoint and labelPoint[1] == "RIGHT" and labelPoint[2] == main.arrow,
+		"the gain in percent stands left of the green arrow")
+	ns.CompareWinner = function() return "hovered", true end
+	update({ tooltip = main })
+	assert(main.arrow:IsShown() and not label:IsShown(), "no percent: the number goes away")
+	ns.CompareWinner = function() return "hovered", true, 12 end
+	update({ tooltip = main })
+	ns.CompareWinner = function() return nil end
+	update({ tooltip = main })
+	assert(not main.arrow:IsShown() and not label:IsShown(), "hiding the arrow hides the number")
 	ns.ItemLinkUpgradeState = savedState
 	ns.CompareWinner, ns.EquipSlots, GetInventoryItemLink, C_Item.GetItemInfoInstant = savedWinner, savedSlots, savedWorn, savedInfo
 	print("compare tooltip without GetItem OK")
@@ -828,8 +846,10 @@ end)()
 	Go({})
 	assert(spinning == nil, "cast over: circling stops")
 	Go({ teleport = true })
-	uv(camera.Start, "OnLeavingWorld")()
+	local listeners = uv(ns.RegisterEvent, "listeners")
+	listeners.PLAYER_LEAVING_WORLD[camera]()
 	assert(spinning == nil, "loading screen: circling stops")
+	listeners.PLAYER_ENTERING_WORLD[camera]()
 
 	Go({ talk = true })
 	Step(1)

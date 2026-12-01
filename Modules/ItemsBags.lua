@@ -445,7 +445,8 @@ local MENU_SECTIONS_BAG = {
 	{ L.ITEMS_BAGS, { { "Items", "autoSort", "ITEMS_AUTOSORT" }, { "Items", "moneyPickup", "ITEMS_MONEY_PICKUP" },
 		{ "BankView", "enabled", "BANKVIEW_ENABLE" } } },
 	{ L.ITEMS_DISPLAY, {
-		{ "Items", "upgradeArrow", "ITEMS_UPGRADE" }, { "Items", "rewardUpgrade", "ITEMS_REWARD_UPGRADE" }, { "Items", "upgradeScore", "ITEMS_SCORE" },
+		{ "Items", "upgradeArrow", "ITEMS_UPGRADE" }, { "Items", "upgradePercent", "ITEMS_UPGRADE_PERCENT_OPTION" },
+		{ "Items", "rewardUpgrade", "ITEMS_REWARD_UPGRADE" }, { "Items", "upgradeScore", "ITEMS_SCORE" },
 		{ "Items", "upgradePopup", "ITEMS_UPGRADE_POPUP" },
 	} },
 	{ L.ITEMS_MERCHANT, {

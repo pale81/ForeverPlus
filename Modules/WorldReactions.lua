@@ -58,13 +58,28 @@ local UV_EMBERS = {
 	{ 0.75 + PIXEL, 1 - PIXEL, 0.75 + PIXEL, 1 - PIXEL },        -- soft radial spark halo
 }
 
--- Verified Forever 1.60.1.71037 sounds from Data/EmitterSounds.lua.
+-- Verified Forever 1.60.1.71037 sounds from Data/EmitterSounds.lua, plus locally synthesized
+-- dry outdoor water-drip / shake-off MP3s (Media/WorldReactions/WetDrip01..06.mp3, WetShake01..02.mp3)
+-- to avoid the cavernous room reverb of dungeon drip emitters.
+local WET_SOUND_DIR = [[Interface\AddOns\ForeverPlus\Media\WorldReactions\]]
 local WATER_SPLASH_SOUNDS = {
 	4531307, 4531309, 4531311, 4531313, 4531315,
 	4531317, 4531319, 4531321, 4531323, 4531325,
 }
 local WATER_DRIP_SOUNDS = {
-	5744408, 5744410, 5744412, 5744414, 5744416, 5744418, 4505413,
+	WET_SOUND_DIR .. "WetDrip01.mp3",
+	WET_SOUND_DIR .. "WetDrip02.mp3",
+	WET_SOUND_DIR .. "WetDrip03.mp3",
+	WET_SOUND_DIR .. "WetDrip04.mp3",
+	WET_SOUND_DIR .. "WetDrip05.mp3",
+	WET_SOUND_DIR .. "WetDrip06.mp3",
+}
+local WATER_SHAKE_SOUNDS = {
+	WET_SOUND_DIR .. "WetShake01.mp3",
+	WET_SOUND_DIR .. "WetShake02.mp3",
+}
+local WATER_DRIP_FALLBACK = {
+	1869577, 1869576, 1869575, 1869574, 1869573,
 }
 local ARMOR_RATTLE_SOUNDS = {
 	1561730, 1561731, 1561732, 1561733, 1561734,
@@ -226,11 +241,20 @@ local function MapWorldSize(mapID)
 	return width, height
 end
 
-local function PlayFromPool(kind, pool, fallbackKit)
+local function PlayFromPool(kind, pool, fallbackKit, fallbackPool)
 	if PlaySoundFile and pool and #pool > 0 then
 		local index = soundLast[kind] and (soundLast[kind] % #pool + 1) or math.random(#pool)
 		soundLast[kind] = index
 		local ok = PlaySoundFile(pool[index], "SFX")
+		if ok then
+			return true
+		end
+	end
+	if PlaySoundFile and fallbackPool and #fallbackPool > 0 then
+		local fbKey = kind .. "_fb"
+		local index = soundLast[fbKey] and (soundLast[fbKey] % #fallbackPool + 1) or math.random(#fallbackPool)
+		soundLast[fbKey] = index
+		local ok = PlaySoundFile(fallbackPool[index], "SFX")
 		if ok then
 			return true
 		end
@@ -525,7 +549,9 @@ P.UV_HEADS = UV_HEADS
 P.UV_SHEET = UV_SHEET
 P.UV_TRAILS = UV_TRAILS
 P.WATER_DRIP_DELAY = WATER_DRIP_DELAY
+P.WATER_DRIP_FALLBACK = WATER_DRIP_FALLBACK
 P.WATER_DRIP_SOUNDS = WATER_DRIP_SOUNDS
+P.WATER_SHAKE_SOUNDS = WATER_SHAKE_SOUNDS
 P.WATER_DURATION = WATER_DURATION
 P.WATER_SHEET_DURATION = WATER_SHEET_DURATION
 P.WATER_SPLASH_SOUNDS = WATER_SPLASH_SOUNDS

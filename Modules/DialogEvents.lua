@@ -123,7 +123,7 @@ end
 
 function Dialog:Apply()
 	local on = self.db.enabled
-	P.cinematicActive = Cinematic.Configure(on and self.db.cinematic, self.cdb)
+	P.cinematicActive = Cinematic.Configure(on and (self.db.cinematic or self.db.profile), self.cdb)
 	Dialog.BindSpoken()
 	ns.dialogBubbles = on
 	for event in pairs(VIEWS) do
@@ -244,7 +244,7 @@ function Dialog:OnLogin()
 	ns.OnAddOnLoaded("Blizzard_TrainerUI", HookWindows)
 	ns.OnAddOnLoaded("Spoken", function()
 		ns.After("Dialog: Spoken ready", 0, function()
-			if self.db.cinematic or self.cdb.spokenStyleBeforeCinematic then self:Apply() end
+			if self.db.cinematic or self.db.profile or self.cdb.spokenStyleBeforeCinematic then self:Apply() end
 		end)
 	end)
 	self:Apply()
@@ -289,6 +289,14 @@ Dialog.options = {
 	{ key = "portraitAnimation", type = "toggle", name = L.DIALOG_PORTRAIT_ANIMATION, desc = L.DIALOG_PORTRAIT_ANIMATION_DESC, parent = "portrait" },
 	{ key = "portraitText", type = "toggle", name = L.DIALOG_PORTRAIT_TEXT, desc = L.DIALOG_PORTRAIT_TEXT_DESC, parent = "portrait" },
 	{ key = "cinematic", type = "toggle", name = L.DIALOG_CINEMATIC, desc = L.DIALOG_CINEMATIC_DESC, parent = "enabled" },
+	{ key = "profile", type = "toggle", name = L.DIALOG_PROFILE, desc = L.DIALOG_PROFILE_DESC, parent = "enabled", new = true },
+	{ key = "filmSound", type = "toggle", name = L.DIALOG_FILM_SOUND, desc = L.DIALOG_FILM_SOUND_DESC, parent = "profile",
+		new = true },
+	{ key = "filmSoundChoice", type = "dropdown", name = L.DIALOG_FILM_SOUND_CHOICE, parent = "filmSound", new = true,
+		values = function() return P.Film.SoundValues() end },
+	{ key = "filmSoundTest", type = "button", name = L.DIALOG_FILM_SOUND_TEST, text = L.QUESTS_TEST, func = function()
+		P.Film.PlaySound(Dialog.db.filmSoundChoice)
+	end },
 	{ key = "hidePlate", type = "toggle", name = L.DIALOG_HIDE_PLATE, desc = L.DIALOG_HIDE_PLATE_DESC, parent = "enabled", new = true },
 	{ key = "onScreen", type = "toggle", name = L.DIALOG_ONSCREEN, desc = L.DIALOG_ONSCREEN_DESC, parent = "enabled", new = true },
 	{ key = "camera", type = "toggle", name = L.DIALOG_CAMERA, desc = L.DIALOG_CAMERA_DESC, parent = "enabled", new = true },

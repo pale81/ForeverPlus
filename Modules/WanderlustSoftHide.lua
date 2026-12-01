@@ -450,6 +450,11 @@ function Wanderlust.IsSoftHidden()
 	return P.softHidden ~= nil
 end
 
+-- Whether Wanderlust hides the interface now (in either mode); the dialog's film then leaves it to Wanderlust.
+function Wanderlust.IsHidingUI()
+	return P.hidUI and true or false
+end
+
 function Wanderlust.IsChatSoftHidden()
 	return P.softHidden ~= nil and (P.fishingHidden == true or not Wanderlust.db.showChat)
 end

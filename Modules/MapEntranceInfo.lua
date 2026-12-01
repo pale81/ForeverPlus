@@ -116,6 +116,22 @@ local function InstanceNames(instanceID, entry)
 	return names
 end
 
+function Info.FindInstanceByName(title)
+	title = Text(title)
+	if not title then
+		return nil
+	end
+	local instances = ns.DungeonJournalData and ns.DungeonJournalData.instances
+	if type(instances) ~= "table" then
+		return nil
+	end
+	for instanceID, entry in pairs(instances) do
+		if InstanceNames(instanceID, entry)[title] then
+			return instanceID, entry
+		end
+	end
+end
+
 ---------------------------------------------------------------------------
 -- Quests (in log / available for this character)
 ---------------------------------------------------------------------------
@@ -295,6 +311,29 @@ function Info.QuestCounts(instanceID)
 		end
 	end
 	return inLog, available, total, unique
+end
+
+function Info.AvailableQuests(instanceID)
+	local entry = InstanceEntry(instanceID)
+	if not entry then
+		return {}
+	end
+	local bundled = ns.QuestieDB and ns.QuestieDB.Bundled and ns.QuestieDB.Bundled()
+	local calendar = QuestCalendar and QuestCalendar.Read and QuestCalendar.Read()
+	local playerLevel, faction, classID, raceMask, classMask, skills = PlayerCriteria(bundled)
+	local unique = CharacterQuests(instanceID, entry, faction, classID)
+	local list = {}
+	for questID, quest in pairs(unique) do
+		if IsQuestAvailable(quest, bundled, calendar, playerLevel, raceMask, classMask, skills) then
+			list[#list + 1] = {
+				id = questID,
+				level = quest[3],
+				side = quest[2],
+				fallbackName = quest[5],
+			}
+		end
+	end
+	return list
 end
 
 ---------------------------------------------------------------------------

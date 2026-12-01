@@ -668,12 +668,40 @@ end)()
 	class, usable[4] = "WARRIOR", true
 	visuals:OnOptionChanged("combatBuffRecommendation")
 	assert(Lit(4), "Warrior recommends Battle Shout")
+	local oldTime, oldNewTimer = GetTime, ns.NewTimer
+	local now, shoutExpires = GetTime(), nil
+	GetTime = function() return now end
+	ns.NewTimer = function(label, delay, callback)
+		if label == "Visuals: combat buff expires" then
+			assert(delay == 180, "Battle Shout cast starts the fallback duration")
+			shoutExpires = callback
+		end
+		return oldNewTimer(label, delay, callback)
+	end
+	Fire("UNIT_SPELLCAST_SUCCEEDED", nil, 6673)
+	assert(not Lit(4), "a successful Battle Shout cast clears its glow")
+	Fire("UNIT_AURA")
+	assert(not Lit(4), "an empty combat aura lookup does not override a fresh Battle Shout cast")
+	now = now + 180
+	assert(shoutExpires)()
+	assert(Lit(4), "Battle Shout returns when the cast fallback expires")
+	GetTime, ns.NewTimer = oldTime, oldNewTimer
+
 	auras["Battle Shout"] = { auraInstanceID = 12, sourceUnit = "party1" }
+	ids = { 12 }
 	Fire("UNIT_AURA")
 	assert(not Lit(4), "a group member's Battle Shout counts")
 	auras["Battle Shout"] = nil
 	Fire("UNIT_AURA")
+	assert(not Lit(4), "an empty combat lookup cannot override a known aura instance")
+	ids = {}
+	Fire("UNIT_AURA")
 	assert(Lit(4), "the shout glows again when it falls off")
+	auras["Battle Shout"] = { auraInstanceID = 13 }
+	Fire("UNIT_AURA")
+	auras["Battle Shout"] = nil
+	Fire("UNIT_AURA", { removedAuraInstanceIDs = { 13 } })
+	assert(Lit(4), "a confirmed aura removal clears the Battle Shout state")
 	combat = false
 	Fire("PLAYER_REGEN_ENABLED")
 	assert(not Lit(4), "leaving combat clears the shout glow")

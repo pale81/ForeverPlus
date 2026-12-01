@@ -2,7 +2,7 @@
 	-- Solo Party uses independent events, even with the chat summaries disabled.
 	local solo = ns:GetModule("SoloParty")
 	local saved = { CreateFrame, GetMoney, issecretvalue, ns.NewTimer, GetMoneyString, SOUNDKIT, PlaySound, C_TradeSkillUI, PlaySoundFile }
-	local savedSkillInfo = rawget(_G, "C_SkillInfo")
+	local savedSkillInfo, savedStopSound = rawget(_G, "C_SkillInfo"), StopSound
 	local money, timers, printed, visuals, positions = 1000, {}, {}, {}, {}
 	local frames, played, effects = {}, {}, {}
 	local bloodTextures, bloodLayer = {}, nil
@@ -30,10 +30,23 @@
 	for _, id in ipairs({ 1240622, 1324858, 1240623, 1324859, 1240624, 1324860 }) do
 		impacts[("Interface\\AddOns\\ForeverPlus\\Media\\LocalCrit\\%d.mp3"):format(id)] = id
 	end
-	local impactFiles = {}
+	local impactFiles, stoppedSkills = {}, {}
+	local currentSkillHandle, rejectSkill
+	StopSound = function(handle)
+		assert(handle == currentSkillHandle, "only the previous skill cue is stopped")
+		stoppedSkills[#stoppedSkills + 1] = handle
+		currentSkillHandle = nil
+	end
 	local rejectImpact, fallbackID
 	PlaySoundFile = function(file, channel)
-		assert(channel == "SFX", "critical sounds respect the effects channel")
+		assert(channel == "SFX", "party sounds respect the effects channel")
+		if type(file) == "number" and not rejectImpact then
+			assert(not currentSkillHandle, "skill sounds cannot overlap")
+			if rejectSkill == true or rejectSkill == file then return false end
+			played[#played + 1] = file
+			currentSkillHandle = #played + 900
+			return true, currentSkillHandle
+		end
 		if rejectImpact and impacts[file] then
 			assert(not fallbackID, "the fallback follows a single failed attempt")
 			fallbackID = impacts[file]
@@ -88,14 +101,13 @@
 			end
 			frame.SetScale = function(self, scale) self.scale = scale end
 		end
-		frame.CreateTexture = function(_, _, drawLayer, _, subLevel)
+		frame.CreateTexture = function(_, _, drawLayer)
 			local texture = NewFrame("Texture")
 			if drawLayer == "BACKGROUND" then
 				frame.burst = texture
 				texture.SetTexture = function(_, path)
 					frames[#frames + 1], lastCardArt = path, frame
 				end
-				texture.SetDesaturated = function(self, value) self.desaturated = value end
 			else
 				local function Record(self, path)
 					assert(not path:find("Skillbar_", 1, true), "the card does not draw profession-bar art")
@@ -111,10 +123,6 @@
 				texture.SetRotation = function(self, angle) self.rotation = angle end
 				texture.SetSize = function(self, w, h) self.w, self.h = w, h end
 				texture.AddMaskTexture = function(self, mask) self.mask = mask end
-				if subLevel == 2 or subLevel == 3 then
-					if subLevel == 2 then frame.sealRim = texture else frame.seal = texture end
-					texture.SetTexture = function(self, asset) self.asset = asset end
-				end
 			end
 			return texture
 		end
@@ -164,13 +172,14 @@
 			end
 		end
 	end
-	local function CheckSeal(icon)
-		local card = lastCardArt
-		assert(card.seal:IsShown() and card.sealRim:IsShown() and card.burst.desaturated and card.seal.asset == icon,
-			"the skill card shows the correct emblem and tinted frame")
-		assert(card.seal.mask.path == card.sealRim.asset and card.sealRim.x < 0,
-			"the round seal sits to the left of the text")
-		return card.burst.vertexColor
+	local skillMedia = "SoloPartySkills"
+	local function CheckDesign(art, sound)
+		local path = frames[#frames]:gsub("\\", "/")
+		assert(path:sub(-#(skillMedia .. "/" .. art)) == skillMedia .. "/" .. art,
+			"the skill card uses the complete themed texture for " .. art)
+		local graphics = assert(io.open(root .. "/Media/" .. skillMedia .. "/" .. art .. ".tga", "rb"))
+		graphics:close()
+		assert(not sound or played[#played] == sound, "the skill cue uses the expected native FileDataID")
 	end
 	local random = math.random
 	math.random = function(...)
@@ -191,7 +200,7 @@
 	assert(not layer, "only readable skill increases qualify")
 	Fire("CHAT_MSG_SKILL", skill)
 	assert(printed[1] == "Kürschnerei" and printed[2] == ns.L.SOLO_PARTY_RANK:format(51), "the new skill rank pops: " .. table.concat(printed, ", "))
-	CheckSeal(134366)
+	CheckDesign("Skinning", 567417)
 
 	money = 1099
 	Fire("PLAYER_MONEY")
@@ -213,13 +222,13 @@
 	money = 900
 	Fire("PLAYER_MONEY")
 	assert(printed[5] == ns.L.SOLO_PARTY_SPENT and printed[6] == "−100c", "exactly -10% of the purse before spending qualifies")
-	assert(#played == 3 and reward[played[1]] and reward[played[2]] and expense[played[3]], "each qualifying burst gets a sound from its pool")
-	assert(#frames == 3 and frames[1] ~= frames[2] and frames[2] ~= frames[3] and frames[1] ~= frames[3], "all three card variants appear")
+	assert(#played == 3 and reward[played[2]] and expense[played[3]], "each qualifying burst gets its own sound")
+	assert(#frames == 3 and frames[2] ~= frames[3], "generic cards draw separate variants")
 	assert(Effect(1, "SoloPartyMotifs", 0.5, 0), "skinning has strands")
 	assert(Effect(2, "UI-GoldIcon") and Effect(3, "BonusChest-OrangeSmoke-Wide"), "loot has coins and spending has smoke")
 	assert(visuals[1][3] == "" and visuals[2][3] == "", "card text uses a shadow without an outline")
-	for _, path in ipairs(frames) do
-		local asset = assert(io.open(root .. "/Media/" .. path:match("[^\\]+$") .. ".tga", "rb"))
+	for i = 2, 3 do
+		local asset = assert(io.open(root .. "/Media/" .. frames[i]:match("[^\\]+$") .. ".tga", "rb"))
 		asset:close()
 	end
 	assert(positions[1][1] ~= positions[2][1] and positions[2][1] ~= positions[3][1], "consecutive bursts use different places")
@@ -235,9 +244,10 @@
 	Fire("CHAT_MSG_MONEY", "Ihr plündert 1 Kupfer")
 	timers[3].fn()
 	assert(printed[8] == "+10c" and printed[10] == "+1c", "cash from zero and a second loot line in the same tick")
-	assert(reward[played[4]] and played[1] ~= played[2] and played[4] ~= played[1] and played[4] ~= played[2]
-		and played[5] == played[2], "the reward sound order changes after all three are used")
-	assert(frames[4] == frames[2] and frames[5] == frames[1], "the card order changes after all three are used")
+	assert(reward[played[4]] and reward[played[5]] and played[2] ~= played[4] and played[2] ~= played[5]
+		and played[4] ~= played[5], "skill cues do not advance the three generic reward sounds")
+	assert(frames[4] ~= frames[2] and frames[4] ~= frames[3] and frames[5] == frames[3],
+		"skill art leaves the normal card shuffle independent")
 	Fire("CHAT_MSG_MONEY", "Ihr plündert 5 Kupfer")
 	SetEnabled(false)
 	assert(timers[4].cancelled and not layer:IsShown(), "switching off clears pending loot and active effects")
@@ -246,7 +256,7 @@
 	local preview = solo.options[#solo.options].func
 	preview()
 	assert(#printed == 12 and #played == 6, "preview starts with one effect and one sound")
-	CheckSeal(136245)
+	CheckDesign("Fishing", 5744408)
 	local bubble = assert(Effect(6, "SoloPartyWater", 0.5), "fishing has bubble particles")
 	local ripple = assert(Effect(6, "SoloPartyWater", 0), "fishing keeps its ripples")
 	assert(ripple.mask.path:find("SoloPartyEffectMask", 1, true), "ripples taper softly")
@@ -286,11 +296,10 @@
 	Fire("PLAYER_MONEY")
 	assert(#printed == 26 and #played == 12 and solo.db.enabled, "muting keeps qualifying pop-ups active")
 	Fire("CHAT_MSG_SKILL", "Eure Fertigkeit 'Fischfang' hat sich auf 51 erhöht.")
-	local fishingColor = CheckSeal(136245)
+	CheckDesign("Fishing")
 	assert(Effect(#frames, "SoloPartyWater", 0.5), "the fishing effect follows the client-localized skill name")
 	Fire("CHAT_MSG_SKILL", "Eure Fertigkeit 'Bergbau' hat sich auf 51 erhöht.")
-	local miningColor = CheckSeal(136248)
-	assert(fishingColor[1] ~= miningColor[1], "professions have distinct frame palettes")
+	CheckDesign("Mining")
 	local smoke = assert(Effect(#frames, "BonusChest-OrangeSmoke-Wide"), "mining gets the forge effect")
 	for _, profession in ipairs({ { "Kräuterkunde", 0, 0 }, { "Kochkunst", 0, 0.5 }, { "Erste Hilfe", 0.5, 0.5 },
 		{ "Lederverarbeitung", 0.5, 0 } }) do
@@ -302,15 +311,15 @@
 	assert(not smoke:IsShown() and not bubble:IsShown(), "disabling effects clears active art")
 	Fire("CHAT_MSG_SKILL", skill)
 	assert(not effects[#frames] and printed[#printed - 1] == "Kürschnerei", "the frame and text continue without effects")
-	CheckSeal(134366)
-	for _, pair in ipairs({ { "Swords", 135274 }, { "Dolche", 135641 }, { "Verteidigung", 134950 }, { "Fishing", 136245 },
-		{ "Schlossknacken", 133743 }, { "Unbekannt", 133743 } }) do
+	CheckDesign("Skinning")
+	for _, pair in ipairs({ { "Swords", "Blades" }, { "Dolche", "Blades" }, { "Verteidigung", "Defense" }, { "Fishing", "Fishing" },
+		{ "Schlossknacken", "Book" }, { "Unbekannt", "Book" } }) do
 		Fire("CHAT_MSG_SKILL", ("Eure Fertigkeit '%s' hat sich auf 52 erhöht."):format(pair[1]))
-		CheckSeal(pair[2])
+		CheckDesign(pair[2])
 	end
 	skillNames[633] = "Schlossknacken"
 	Fire("CHAT_MSG_SKILL", "Eure Fertigkeit 'Schlossknacken' hat sich auf 53 erhöht.")
-	CheckSeal(134237)
+	CheckDesign("Lockpicking")
 
 	-- Experience: 10% of the level's need before the gain, level-ups counted across the boundary.
 	local savedXP = { UnitXP, UnitXPMax }
@@ -399,7 +408,8 @@
 	assert(#impactFiles == beforeCrit and printed[#printed] == "2900", "the critical sound can be disabled on its own")
 	local beforeReward = #played
 	Fire("CHAT_MSG_SKILL", skill)
-	assert(#played == beforeReward + 1 and reward[played[#played]], "the critical sound switch preserves other rewards")
+	assert(#played == beforeReward + 1, "the critical sound switch preserves skill cues")
+	CheckDesign("Skinning", 567417)
 	solo.db.critSound = true
 	solo.db.sounds = false
 	solo:OnOptionChanged("sounds")
@@ -442,17 +452,16 @@
 	secretCrit = true
 	for _ = 1, 6 do
 		Fire("UNIT_COMBAT", "target", "WOUND", "CRITICAL", 4000)
-		assert(not lastCardArt.burst.desaturated and not lastCardArt.seal:IsShown() and not lastCardArt.sealRim:IsShown(),
-			"reused skill slots remove both seal and tint from critical cards")
+		assert(not frames[#frames]:find(skillMedia, 1, true), "reused skill slots restore the critical artwork")
 	end
 	secretCrit = false
 	for _ = 1, 6 do
 		Fire("CHAT_MSG_SKILL", skill)
-		assert(lastArtWidth == 225, "reused slots measure clean skill text on the uncontaminated FontString")
+		assert(lastArtWidth == 235, "reused slots measure clean skill text on the uncontaminated FontString")
 	end
 	secretMetrics = true
 	Fire("CHAT_MSG_SKILL", skill)
-	assert(lastArtWidth > 360 and lastArtWidth < 430, "the default text width and seal fit when text metrics are protected")
+	assert(lastArtWidth == 360, "secret text width uses the safe default")
 	Fire("UNIT_COMBAT", "target", "WOUND", "CRITICAL", 4150)
 	secretMetrics = false
 	Fire("UNIT_COMBAT", "target", "WOUND", "CRITICAL", 4200)
@@ -517,11 +526,54 @@
 			assert(hasSmallCenterSplash, "a small blood splash remains inside the circle")
 		end
 	end
+	local skillPreview
+	for _, option in ipairs(solo.options) do
+		if option.id == "skillPreview" then skillPreview = option.func end
+	end
+	assert(skillPreview, "skill artwork has its own preview button")
+	preview()
+	pendingPreview = timers[#timers]
+	skillPreview()
+	local firstSkillHandle = currentSkillHandle
+	CheckDesign("Fishing", 5744408)
+	assert(pendingPreview.cancelled, "the skill preview cancels a running general preview")
+	skillPreview()
+	CheckDesign("Smithing", 569820)
+	assert(stoppedSkills[#stoppedSkills] == firstSkillHandle, "a second skill cue replaces the active cue")
+	rejectSkill = 4643771
+	skillPreview()
+	CheckDesign("Mining", 566127)
+	rejectSkill = false
+	skillPreview()
+	CheckDesign("Herbalism", 1038864)
+	firstSkillHandle = currentSkillHandle
+	solo.db.sounds = false
+	solo:OnOptionChanged("sounds")
+	assert(stoppedSkills[#stoppedSkills] == firstSkillHandle, "muting stops a playing skill cue")
+	sounds = #played
+	skillPreview()
+	CheckDesign("Cooking")
+	assert(#played == sounds, "muted skill previews still show their artwork")
+	local previewArt = { Fishing = true, Smithing = true, Mining = true, Herbalism = true, Cooking = true }
+	for _ = 6, 21 do
+		skillPreview()
+		local name = frames[#frames]:match("[^\\]+$")
+		assert(type(printed[#printed - 1]) == "string" and not previewArt[name], "every preview has a label and distinct art")
+		previewArt[name] = true
+		CheckDesign(name)
+	end
+	skillPreview()
+	CheckDesign("Fishing")
+	solo.db.sounds = true
+	rejectSkill = true
+	skillPreview()
+	CheckDesign("Smithing")
+	assert(#played == sounds, "if both native cues are unavailable the sign still appears without a fanfare")
 	SetEnabled(false)
 	UnitCanAttack, UnitIsUnit, UnitThreatSituation, combat.db.enabled = unpack(savedCombat, 1, 4)
 	solo.db.sounds, solo.db.effects = true, true
 	CreateFrame, GetMoney, issecretvalue, ns.NewTimer, GetMoneyString, SOUNDKIT, PlaySound, C_TradeSkillUI, PlaySoundFile = unpack(saved, 1, 9)
-	C_SkillInfo = savedSkillInfo
+	C_SkillInfo, StopSound = savedSkillInfo, savedStopSound
 	fontSettings.face = savedFace
 	print("solo party OK")
 end)()
@@ -608,6 +660,7 @@ end)()
 			module.ToggleEvent = function() end
 			module.RegisterEvent = function() end
 			module.db = ns.CopyDefaults(spec.defaults, {})
+			module.cdb = ns.CopyDefaults(spec.charDefaults or {}, {})
 			return module
 		end,
 		GetModule = function() return module end,

@@ -40,6 +40,7 @@ Modules\QuestieInfo.lua
 Data\EmitterSounds.lua
 Modules\Minimap.lua
 Modules\MinimapEmitterSounds.lua
+Modules\MinimapMailMoney.lua
 Modules\Teleports.lua
 Modules\InstanceStats.lua
 Data\MapOverlays.lua
@@ -67,6 +68,7 @@ Data\ZoneLevels.lua
 Data\MapDiscoveries.lua
 Modules\WorldMap.lua
 Modules\MapQuestCalendar.lua
+Modules\MapQuestAreas.lua
 Modules\MapSymbols.lua
 Modules\MapEntranceInfo.lua
 Modules\MapSymbolsSources.lua
@@ -100,6 +102,7 @@ Modules\Info.lua
 Modules\Quests.lua
 Modules\QuestsTracker.lua
 Modules\QuestsTabs.lua
+Modules\QuestsDungeonLog.lua
 Modules\QuestPreview.lua
 Modules\DataCapture.lua
 Modules\Transports.lua
@@ -118,6 +121,8 @@ Modules\Roleplay.xml
 Modules\RoleplayMSP.lua
 Modules\Roleplay.lua
 Modules\PlayerNotes.lua
+Modules\PlayerNotesSocial.lua
+Modules\PlayerNotesMarks.lua
 Modules\Scout.lua
 Modules\Upgrades.lua
 Modules\Flight.lua
@@ -125,6 +130,8 @@ Modules\Waypoint.lua
 Modules\WaypointBlizzardQuest.lua
 Modules\GuidingWind.lua
 Modules\GuidingWindGust.lua
+Modules\GuidingWindSilk.lua
+Modules\GuidingWindCrane.lua
 Modules\Moments.lua
 Modules\Chronicle.lua
 Modules\Landing.lua
@@ -144,6 +151,7 @@ Modules\Dialog.lua
 Modules\DialogBubble.lua
 Modules\DialogRows.lua
 Modules\DialogBlocks.lua
+Modules\DialogFilm.lua
 Modules\DialogPlacement.lua
 Modules\DialogViews.lua
 Modules\DialogMerchant.lua
@@ -183,6 +191,7 @@ Modules\PortraitModes.lua
 Modules\PortraitModesWindow.lua
 Modules\PortraitModesWheel.lua
 Modules\Camera.lua
+Modules\MovieMode.lua
 Modules\XPBar.lua
 Modules\MeterReset.lua
 Modules\DPSSim.lua

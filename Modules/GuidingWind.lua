@@ -15,6 +15,7 @@ local GuidingWind = ns:NewModule("GuidingWind", {
 		biomeParticles = true,
 		sound = true,
 		strength = 75,
+		style = "standard",
 	},
 })
 
@@ -323,6 +324,37 @@ function GuidingWind.CurrentBiome()
 	return GuidingWind.BiomeForMap(mapID)
 end
 
+-- Wind styles. "standard" is drawn in GuidingWindGust.lua; further styles register with
+-- { key, name, start(angle, options), hide(), state() } and are then offered in the menu.
+local STYLES = { { key = "standard", name = L.WIND_STYLE_STANDARD } }
+
+function GuidingWind.RegisterStyle(style)
+	STYLES[#STYLES + 1] = style
+end
+
+function GuidingWind.Styles()
+	return STYLES
+end
+
+-- Unknown keys (e.g. a style that no longer exists) fall back to the standard wind.
+local function ActiveStyle()
+	local key = GuidingWind.db and GuidingWind.db.style
+	for _, style in ipairs(STYLES) do
+		if style.key == key then
+			return style
+		end
+	end
+	return STYLES[1]
+end
+
+local function HideStyles(except)
+	for _, style in ipairs(STYLES) do
+		if style ~= except and style.hide then
+			style.hide()
+		end
+	end
+end
+
 function GuidingWind.HidesWaypointArrow()
 	return GuidingWind.db and GuidingWind.db.enabled and true or false
 end
@@ -446,9 +478,11 @@ local function EvaluateTrack(lane, heightBias, amp, freq, phase, p, angle, extra
 end
 
 -- For the GuidingWind*.lua files loaded after this one.
+P.ActiveStyle = ActiveStyle
 P.ATLAS_TEXTURE = ATLAS_TEXTURE
 P.BIOMES = BIOMES
 P.EvaluateTrack = EvaluateTrack
+P.HideStyles = HideStyles
 P.GLINT_FIRST_SEG = GLINT_FIRST_SEG
 P.GLINT_LAST_SEG = GLINT_LAST_SEG
 P.MOTE_SPECS = MOTE_SPECS

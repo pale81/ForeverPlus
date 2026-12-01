@@ -290,13 +290,15 @@ local function Score(link, ranged, offhand)
 	local cacheKey = link .. (ranged and "#r" or "") .. (offhand and "#o" or "") .. "#" .. mainEnchant .. ":" .. offEnchant
 	local cached = scoreCache[cacheKey]
 	if cached then
-		return cached[1], cached[2], cached[3], cached[4], cached[5]
+		return cached[1], cached[2], cached[3], cached[4], cached[5], cached[6]
 	end
 	local w, _, tree = GetWeights()
-	local score, humanoidBonus, hasDPS, hasAP, weaponDPS = 0, 0, false, false, nil
+	local score, humanoidBonus, hasDPS, hasAP, weaponDPS, armor = 0, 0, false, false, nil, 0
 	for key, value in pairs(C_Item.GetItemStats(link) or {}) do
 		local name = StatName(key)
-		if name == "DPS" then
+		if name == "ARMOR" then
+			armor = armor + value
+		elseif name == "DPS" then
 			hasDPS, weaponDPS = true, value
 			if ranged then
 				name = "RDPS"
@@ -344,8 +346,8 @@ local function Score(link, ranged, offhand)
 			score = score + procPoints + speedPoints
 		end
 	end
-	scoreCache[cacheKey] = { score, humanoidBonus, procPoints, speedPoints, creatures }
-	return score, humanoidBonus, procPoints, speedPoints, creatures
+	scoreCache[cacheKey] = { score, humanoidBonus, procPoints, speedPoints, creatures, armor }
+	return score, humanoidBonus, procPoints, speedPoints, creatures, armor
 end
 
 -- Red lines in the item tooltip mean the player cannot use it (class, armor type, level): "ok", "level" when the
@@ -413,18 +415,19 @@ end
 local function EquippedScore(invSlot)
 	local cached = equippedCache[invSlot]
 	if cached then
-		return cached[1], cached[2]
+		return cached[1], cached[2], cached[3]
 	end
 	local link = EquippedLink(invSlot)
 	if link == false then
 		return false
 	end
-	local value, bonus = 0, 0
+	local value, bonus, armor = 0, 0, 0
 	if link then
-		value, bonus = Score(link, invSlot == INVSLOT_RANGED, invSlot == INVSLOT_OFFHAND)
+		local _
+		value, bonus, _, _, _, armor = Score(link, invSlot == INVSLOT_RANGED, invSlot == INVSLOT_OFFHAND)
 	end
-	equippedCache[invSlot] = { value, bonus }
-	return value, bonus
+	equippedCache[invSlot] = { value, bonus, armor }
+	return value, bonus, armor
 end
 
 -- Results that depend on the bag partner, kept while the bag frames weigh (P.weighActive) until the next full bag
@@ -463,6 +466,9 @@ end
 
 -- Set by CompareScores when its result depends on the bags; such results are not cached.
 local partnerDependent = false
+-- Set by CompareScores: the armor the item adds over what it replaces, which decides a tie of the ratings
+-- (items without bonuses, whose small armor weight leaves them level).
+local armorGain = 0
 
 -- The usable items in the bags for one hand (main true: the main hand) in bag order, with their score and
 -- bonus against Humanoids; first[link] is the entry of the first slot holding that link (false: not usable).
@@ -536,7 +542,7 @@ end
 -- could replace, with a second comparison against Humanoids when different.
 -- False if it is unsuitable for comparison, nil while loading.
 local function CompareScores(link)
-	partnerDependent = false
+	partnerDependent, armorGain = false, 0
 	local _, _, _, equipLoc, _, classID, subClassID = C_Item.GetItemInfoInstant(link)
 	local slots = ns.EquipSlots(equipLoc)
 	if not slots or (classID == Enum.ItemClass.Weapon and IGNORED_WEAPONS[subClassID])
@@ -551,15 +557,17 @@ local function CompareScores(link)
 	local score, bonus, equippedScore, equippedHumanoidScore, humanoidScore
 	if equipLoc == "INVTYPE_2HWEAPON" then
 		-- Replaces main and off hand together.
-		local mainScore, mainBonus = EquippedScore(INVSLOT_MAINHAND)
-		local offScore, offBonus = EquippedScore(INVSLOT_OFFHAND)
+		local mainScore, mainBonus, mainArmor = EquippedScore(INVSLOT_MAINHAND)
+		local offScore, offBonus, offArmor = EquippedScore(INVSLOT_OFFHAND)
 		if mainScore == false or offScore == false then
 			return nil
 		end
 		equippedScore = mainScore + offScore
 		equippedHumanoidScore = equippedScore + mainBonus + offBonus
-		score, bonus = Score(link, ranged)
+		local armor
+		score, bonus, _, _, _, armor = Score(link, ranged)
 		humanoidScore = score + bonus
+		armorGain = armor - mainArmor - offArmor
 	elseif (FitsHand(equipLoc, true) or FitsHand(equipLoc, false)) and HasEquippedTwoHand() then
 		-- Against a worn two-hand weapon: together with the best partner for the other hand from the bags.
 		-- Without a partner only an item better on its own counts (half a pair is not "worse").
@@ -588,13 +596,13 @@ local function CompareScores(link)
 	else
 		-- The slot with the largest gain; an off-hand weapon has no weapon speed rating.
 		for _, invSlot in ipairs(slots) do
-			local value, equippedBonus = EquippedScore(invSlot)
+			local value, equippedBonus, equippedArmor = EquippedScore(invSlot)
 			if value == false then
 				return nil
 			end
-			local own, ownBonus = Score(link, ranged, invSlot == INVSLOT_OFFHAND)
+			local own, ownBonus, _, _, _, ownArmor = Score(link, ranged, invSlot == INVSLOT_OFFHAND)
 			if not score or own - value > score - equippedScore then
-				score, bonus, equippedScore = own, ownBonus, value
+				score, bonus, equippedScore, armorGain = own, ownBonus, value, ownArmor - equippedArmor
 			end
 			local humanoidValue = value + equippedBonus
 			if not humanoidScore or own + ownBonus - humanoidValue > humanoidScore - equippedHumanoidScore then
@@ -609,13 +617,14 @@ local function CompareScores(link)
 end
 
 -- Arrow states: true for an upgrade, "later" for a level-gated upgrade, "worse"
--- for an equippable downgrade, false for a tie or unsuitable gear.
+-- for an equippable downgrade, false for a tie or unsuitable gear. A tie of the ratings goes to the
+-- higher armor (armorGain of the CompareScores call that gave the scores).
 local function ScoreDirection(score, equippedScore)
 	if score then
 		local gain = score - equippedScore
-		if gain > 0.01 then
+		if gain > 0.01 or (gain >= -0.01 and armorGain > 0) then
 			return true
-		elseif gain < -0.01 then
+		elseif gain < -0.01 or armorGain < 0 then
 			return "worse"
 		end
 	end
@@ -721,12 +730,25 @@ function ns.ItemLinkRating(link)
 		return gain
 	end
 	local data = C_TooltipInfo.GetHyperlink(link)
-	return gain, Items.UseBlock(data and data.lines, LevelPattern())
+	if not data or not data.lines then
+		return nil
+	end
+	return gain, Items.UseBlock(data.lines, LevelPattern())
+end
+
+-- Gain over the worn item in percent, rounded; nil without a positive worn rating or below 1 %.
+function ns.UpgradePercent(score, equippedScore)
+	if type(score) ~= "number" or type(equippedScore) ~= "number" or equippedScore <= 0 then
+		return nil
+	end
+	local percent = math.floor((score - equippedScore) / equippedScore * 100 + 0.5)
+	return percent >= 1 and percent or nil
 end
 
 -- Comparison tooltips: the hovered item (a link) against the worn items shown beside it (`worn`, links).
--- Returns "hovered" and its upgrade state (true or "later"), or "worn" and the position of the best worn
--- item in `worn`; nil if neither is clearly better or the data is missing. Same rule as the bag arrows.
+-- Returns "hovered", its upgrade state (true or "later") and the gain in percent (option "upgradePercent"),
+-- or "worn" and the position of the best worn item in `worn`; nil if neither is clearly better or the data
+-- is missing. Same rule as the bag arrows.
 function ns.CompareWinner(link, worn)
 	if not Items.db or not Items.db.upgradeArrow or type(link) ~= "string" or ns.Secret(link)
 		or not C_Item.IsEquippableItem(link) then
@@ -736,14 +758,15 @@ function ns.CompareWinner(link, worn)
 	if not score then
 		return nil
 	end
-	if score > equippedScore + 0.01 then
+	local direction = ScoreDirection(score, equippedScore)
+	if direction == true then
 		local state = LinkUpgradeState(link)
 		if state then
-			return "hovered", state
+			return "hovered", state, Items.db.upgradePercent and ns.UpgradePercent(score, equippedScore) or nil
 		end
 		return nil
 	end
-	if equippedScore > score + 0.01 then
+	if direction == "worse" then
 		local slots = ns.EquipSlots(select(4, C_Item.GetItemInfoInstant(link)))
 		local ranged = slots and slots[1] == INVSLOT_RANGED
 		local best, bestScore
@@ -842,3 +865,4 @@ P.HandItemsSignature = HandItemsSignature
 P.HasEquippedTwoHand = HasEquippedTwoHand
 P.LinkComparisonState = LinkComparisonState
 P.LinkUpgradeState = LinkUpgradeState
+P.ScoreDirection = ScoreDirection

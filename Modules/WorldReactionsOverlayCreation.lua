@@ -587,7 +587,7 @@ function WorldReactions.TriggerWater(isPreview)
 		if not isPreview and not (WorldReactions.db and WorldReactions.db.enabled and WorldReactions.db.waterDrops) then
 			return
 		end
-		PlayFromPool("waterDrip", WATER_DRIP_SOUNDS)
+		PlayFromPool("waterDrip", WATER_DRIP_SOUNDS, nil, P.WATER_DRIP_FALLBACK)
 	end)
 end
 

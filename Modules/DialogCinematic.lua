@@ -67,10 +67,22 @@ local function CreateSubtitle(parent)
 	return frame
 end
 
+-- A soft shadow on `parent` around `region`, reaching `wide` points beside it and `high` above and below.
+function Cinematic.CreateShade(parent, region, wide, high)
+	local shade = parent:CreateTexture(nil, "BACKGROUND", nil, -8)
+	shade:SetTexture([[Interface\AddOns\ForeverPlus\Media\Bubble\soft-shadow]])
+	shade:SetPoint("TOPLEFT", region, "TOPLEFT", -wide, high)
+	shade:SetPoint("BOTTOMRIGHT", region, "BOTTOMRIGHT", wide, -high)
+	shade:SetAlpha(0.8)
+	shade:Hide()
+	return shade
+end
+
 function Cinematic.ShowSubtitle(parent, text)
 	local frame = parent.Subtitles
 	if not text or text == "" then
 		if frame then frame:Hide() end
+		if parent.SubtitleShade then parent.SubtitleShade:Hide() end
 		return
 	end
 	if not frame then
@@ -88,6 +100,16 @@ function Cinematic.ShowSubtitle(parent, text)
 	frame.Body:SetHeight(full)
 	frame:SetSize(width, visible)
 	frame.range = full - visible
+	-- The film (DialogFilm.lua): no box behind the words, a soft shadow that fades out around them.
+	local film = parent.filmLook == true
+	frame.Back:SetShown(not film)
+	frame.Text:SetShadowOffset(film and 2 or 1, film and -2 or -1)
+	if film then
+		parent.SubtitleShade = parent.SubtitleShade or Cinematic.CreateShade(parent, frame, 90, 40)
+	end
+	if parent.SubtitleShade then
+		parent.SubtitleShade:SetShown(film)
+	end
 	frame:Show()
 	frame:SetVerticalScroll(math.min(offset, frame.range))
 	ScrollSubtitle(frame, 0)

@@ -569,7 +569,8 @@ end)()
 	-- Moments: one picture per boss (two events), a picture and a sound at a level-up, each only with its option
 	local moments = ns:GetModule("Moments")
 	assert(moments.ShotDue(1000) == true and moments.ShotDue(1002) == false and moments.ShotDue(1010) == true, "one picture per boss")
-	local saved = { Screenshot, PlaySound, ns.After, GetTime, moments.db.shotBoss, moments.db.shotLevel, moments.db.levelSound }
+	local saved = { Screenshot, PlaySound, ns.After, GetTime, moments.db.shotBoss, moments.db.shotLevel, moments.db.levelSound, moments.db.shotCaption }
+	moments.db.shotCaption = false -- the caption has its own test below
 	local shots, sounds, now = 0, 0, 2000
 	Screenshot = function() shots = shots + 1 end
 	-- Other modules listen to a level-up too: only this module's sound is counted.
@@ -638,8 +639,129 @@ end)()
 	moments.PlayLevelSound = savedLevelSound
 	Screenshot, PlaySound, ns.After, GetTime = saved[1], saved[2], saved[3], saved[4]
 	moments.db.shotBoss, moments.db.shotLevel, moments.db.levelSound = saved[5], saved[6], saved[7]
+	moments.db.shotCaption = saved[8]
 	moments:Apply()
 	print("moments OK")
+end)()
+;(function()
+	-- Moments: the level-up picture with a caption (congratulation, level, name and class, time on the level before,
+	-- place, a short thought), without the minimap and the game's level-up message; it waits for the time from Info,
+	-- at most until the timeout.
+	local moments, info = ns:GetModule("Moments"), ns:GetModule("Info")
+	local saved = { Screenshot, ns.After, GetTime, UIParent, Minimap, UnitLevel, SecondsToTime, info.db.levelTime, UnitName, UnitClass,
+		EventToastManagerFrame, GetZoneText, GetSubZoneText }
+	UnitName = function() return "Helaku" end
+	UnitClass = function() return "Mage", "MAGE" end
+	GetZoneText = function() return "Dun Morogh" end
+	GetSubZoneText = function() return "" end
+	EventToastManagerFrame = { alpha = 0.8, GetAlpha = function(self) return self.alpha end, SetAlpha = function(self, a) self.alpha = a end,
+		IsIgnoringParentAlpha = function() return false end, SetIgnoreParentAlpha = function() end }
+	local L = ns.L
+	local savedDB = { moments.db.shotBoss, moments.db.shotLevel, moments.db.levelSound, moments.db.shotHideUI, moments.db.shotCaption }
+	SecondsToTime = function(seconds) return tostring(seconds) .. "s" end
+	local congrats, level, details, thought = moments.CaptionTexts(23, 4100, "Dun Morogh", "Eisklammtal")
+	assert(congrats == L.MOMENTS_CAPTION_CONGRATS and level == L.MOMENTS_CAPTION_LEVEL:format(23)
+		and details == L.MOMENTS_CAPTION_TIME:format("4100s", 22) .. "  ·  Eisklammtal, Dun Morogh", "caption texts: " .. details)
+	assert(thought == L.MOMENTS_CAPTION_QUOTE:format(L.MOMENTS_REFLECT_11) and L.MOMENTS_REFLECT_11 ~= L.MOMENTS_REFLECT_12,
+		"a thought per level")
+	assert(select(4, moments.CaptionTexts(13)) == L.MOMENTS_CAPTION_QUOTE:format(L.MOMENTS_REFLECT_1)
+		and select(4, moments.CaptionTexts(12)) == L.MOMENTS_CAPTION_QUOTE:format(L.MOMENTS_REFLECT_12), "the thoughts come round again")
+	assert(select(3, moments.CaptionTexts(23, nil, "")) == "" and select(3, moments.CaptionTexts(23, 0)) == "", "no time, no place: empty")
+	assert(select(3, moments.CaptionTexts(23, nil, "Dun Morogh", "Dun Morogh")) == "Dun Morogh", "the zone once when it is the subzone")
+	local queue = {}
+	ns.After = function(_, delay, fn) queue[#queue + 1] = { delay, fn } end
+	local function Run(delay) -- runs the timers of this delay that are due, in order
+		local i = 1
+		while queue[i] do
+			if queue[i][1] == delay then
+				table.remove(queue, i)[2]()
+			else
+				i = i + 1
+			end
+		end
+	end
+	local now = 9000
+	GetTime = function() return now end
+	UIParent = { alpha = 1, GetAlpha = function(self) return self.alpha end, SetAlpha = function(self, a) self.alpha = a end,
+		GetHeight = function() return 1000 end }
+	Minimap = { shown = true, IsShown = function(self) return self.shown end, Hide = function(self) self.shown = false end,
+		Show = function(self) self.shown = true end, IsForbidden = function() return false end, IsProtected = function() return false end }
+	local seen
+	Screenshot = function()
+		local frame = uv(moments.ShowUI, "caption")
+		seen = { minimap = Minimap.shown, alpha = UIParent.alpha, caption = frame and frame:IsShown(),
+			level = frame and frame.level.text, who = frame and frame.who.text, time = frame and frame.time.text,
+			quote = frame and frame.quote.text, toast = EventToastManagerFrame.alpha }
+	end
+	local eventFrame = uv(ns.RegisterEvent, "eventFrame")
+	local function Fire(event, ...)
+		eventFrame:GetScript("OnEvent")(eventFrame, event, ...)
+	end
+	moments.db.shotBoss, moments.db.shotLevel, moments.db.levelSound = false, true, false
+	moments.db.shotHideUI, moments.db.shotCaption = true, true
+	info.db.levelTime = false
+	moments:Apply()
+	assert(ns.levelTimeListener == moments.LevelTimeKnown, "Info hands the level time to the caption")
+	-- the caption frame, its texts recorded
+	moments.ShowCaption({ level = 2 })
+	moments.ShowUI()
+	local built = uv(moments.ShowUI, "caption")
+	for _, key in ipairs({ "congrats", "level", "who", "time", "quote" }) do
+		built[key] = { SetText = function(self, text) self.text = text end }
+	end
+	-- level 22 began at 900 s; the level-up to 23: the time arrives (from Info, its own line off) after the delay
+	UnitLevel = function() return 22 end
+	info:TIME_PLAYED_MSG("TIME_PLAYED_MSG", 1000, 100)
+	UnitLevel = function() return 23 end
+	Fire("PLAYER_LEVEL_UP", 23)
+	Run(1)
+	assert(not seen, "the picture waits for the time")
+	info:TIME_PLAYED_MSG("TIME_PLAYED_MSG", 5000, 0)
+	Run(0)
+	assert(seen and seen.caption and seen.minimap == false and seen.alpha == 0, "picture: caption, no minimap, no interface")
+	assert(seen.toast == 0 and seen.quote == L.MOMENTS_CAPTION_QUOTE:format(L.MOMENTS_REFLECT_11), "the game's message away, a thought")
+	assert(seen.level == L.MOMENTS_CAPTION_LEVEL:format(23) and seen.time == L.MOMENTS_CAPTION_TIME:format("4100s", 22) .. "  ·  Dun Morogh"
+		and seen.who:find("Helaku", 1, true) and seen.who:find("Mage", 1, true), "caption: level, time, name, class")
+	Run(4)
+	Run(3)
+	local frame = uv(moments.ShowUI, "caption")
+	assert(Minimap.shown and UIParent.alpha == 1 and not frame:IsShown() and EventToastManagerFrame.alpha == 0.8,
+		"everything back, caption gone")
+	-- no time after 4 seconds: the picture without the time line
+	seen, now = nil, 9100
+	Fire("PLAYER_LEVEL_UP", 24)
+	Run(1)
+	assert(not seen, "still waiting")
+	Run(4)
+	Run(0)
+	assert(seen and seen.caption and seen.time == "Dun Morogh", "timeout: caption without time")
+	Run(3)
+	-- the time before the delay: the picture right at the delay
+	seen, now = nil, 9200
+	Fire("PLAYER_LEVEL_UP", 25)
+	moments.LevelTimeKnown(25, 60)
+	Run(1)
+	Run(0)
+	assert(seen and seen.time == L.MOMENTS_CAPTION_TIME:format("60s", 24) .. "  ·  Dun Morogh", "time first, picture at the delay")
+	Run(4)
+	Run(3)
+	-- a hidden minimap stays hidden
+	Minimap.shown = false
+	moments.HideUI()
+	moments.ShowUI()
+	assert(Minimap.shown == false, "a minimap hidden before stays hidden")
+	moments.db.shotCaption = false
+	moments:Apply()
+	assert(ns.levelTimeListener == nil, "caption off: no listener")
+	-- the timers other modules started at these level-ups run as in the game
+	while queue[1] do
+		table.remove(queue, 1)[2]()
+	end
+	Screenshot, ns.After, GetTime, UIParent, Minimap, UnitLevel, SecondsToTime, info.db.levelTime, UnitName, UnitClass = unpack(saved, 1, 10)
+	EventToastManagerFrame, GetZoneText, GetSubZoneText = saved[11], saved[12], saved[13]
+	moments.db.shotBoss, moments.db.shotLevel, moments.db.levelSound, moments.db.shotHideUI, moments.db.shotCaption = unpack(savedDB, 1, 5)
+	moments:Apply()
+	print("moments caption OK")
 end)()
 ;(function()
 	-- Dialog bubble sizing: fits medium gossip steps without scrolling and keeps button spacing below clipped text.
@@ -689,6 +811,46 @@ end)()
 	dialog.db.enabled, dialog.db.portrait, dialog.db.textSpeed = wasEnabled, wasPortrait, wasSpeed
 	C_GossipInfo, UnitName, UnitExists = savedGossip, savedName, savedExists
 	print("dialog bubble sizing OK")
+end)()
+;(function()
+	-- The merchant's actions must leave the toolbar clickable as buyback and junk actions come and go.
+	local P = ns.DialogPrivate
+	local savedBubble, savedCurrent, savedGlobal = P.bubble, P.current, ForeverPlusDialogBubble
+	local bubble = P.CreateBubble()
+	local view = {
+		kind = "MERCHANT_SHOW", blocks = {}, filter = true, tools = {},
+		buttons = { { text = GOODBYE or CLOSE }, { text = ns.L.DIALOG_BUY }, { text = ns.L.DIALOG_BUYBACK } },
+	}
+	P.bubble, P.current = bubble, { view = view }
+	bubble.SetHeight = function(self, height) self.h = height end
+	local function RecordPoint(self, _, _, _, x, y)
+		self.x, self.y = x, y
+	end
+	local camera = bubble.Tools.camera
+	camera.SetPoint = RecordPoint
+	for index = 1, 4 do
+		local button = P.CreateButton(bubble)
+		button.SetPoint = RecordPoint
+		button.GetTextWidth = function() return 56 end
+		button.SetWidth = function(self, width) self.w = width end
+		bubble.pools.button[index] = button
+	end
+	P.Render(view)
+	local compactHeight = bubble:GetHeight()
+	local buyback = bubble.pools.button[3]
+	assert(camera:IsShown() and buyback.x + buyback:GetWidth() <= P.WIDTH + camera.x - 14,
+		"short action row leaves room for the camera beside it")
+	view.buttons[4] = { text = ns.L.DIALOG_SELL_JUNK:format(1) }
+	view.tools.sell = true
+	P.Render(view)
+	local sell = bubble.pools.button[4]
+	assert(camera:IsShown() and sell.y - 22 > -bubble:GetHeight() + camera.y + 14,
+		"the last action stays above the camera toolbar when it fills the row")
+	view.buttons[4], view.tools.sell = nil, nil
+	P.Render(view)
+	assert(camera:IsShown() and bubble:GetHeight() == compactHeight, "the footer returns to one row when the extra action goes away")
+	P.bubble, P.current, ForeverPlusDialogBubble = savedBubble, savedCurrent, savedGlobal
+	print("merchant action and toolbar layout OK")
 end)()
 ;(function()
 	-- Merchant: stock updates and loaded ware data redraw the list once per frame, in the next one.

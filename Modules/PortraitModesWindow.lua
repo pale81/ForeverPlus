@@ -2,6 +2,7 @@
 local _, ns = ...
 local L = ns.L
 local P = ns.PortraitModesPrivate
+local ControlStep, ControlText = P.ControlStep, P.ControlText
 local FeatureMode, FeatureSubOptions, HasCustomAssignments = P.FeatureMode, P.FeatureSubOptions, P.HasCustomAssignments
 local ICON_HIGHLIGHT, ICON_SELECTED, ITEM_BY_KEY, IsFeatureSelected = P.ICON_HIGHLIGHT, P.ICON_SELECTED, P.ITEM_BY_KEY, P.IsFeatureSelected
 local IsModeActive, ItemKey, MINUS_DOWN, MINUS_UP = P.IsModeActive, P.ItemKey, P.MINUS_DOWN, P.MINUS_UP
@@ -229,10 +230,8 @@ local function AcquireRow(index)
 	row.ActionButton = actionButton
 
 	local function StepControl(ctrl, delta)
-		local mod = ns:GetModule(ctrl.module)
-		local current = mod and mod.db and ns.Number(mod.db[ctrl.key], ctrl.default) or ctrl.default
-		local nextVal = math.max(ctrl.min, math.min(ctrl.max, current + delta * ctrl.step))
-		if nextVal ~= current then
+		local nextVal = ControlStep(ctrl, delta)
+		if nextVal ~= nil then
 			ns.SetOption(ctrl.module, ctrl.key, nextVal)
 			if not WATCHED_MODULES[ctrl.module] then
 				P.RefreshMenu()
@@ -476,8 +475,6 @@ P.RefreshMenu = function()
 				row.Text:Show()
 			elseif entry.kind == "control" then
 				local ctrl = entry.control
-				local mod = ns:GetModule(ctrl.module)
-				local value = mod and mod.db and ns.Number(mod.db[ctrl.key], ctrl.default) or ctrl.default
 				local activeCtrl = IsFeatureSelected(entry.feature.key) and (not ctrl.enabled or ctrl.enabled())
 				entry.controlEnabled = activeCtrl
 				row:EnableMouse(true)
@@ -492,13 +489,16 @@ P.RefreshMenu = function()
 				row.Text:SetPoint("RIGHT", row.Minus, "LEFT", -8, 0)
 				row.Text:Show()
 				row.Value:SetFontObject(activeCtrl and "GameFontHighlightSmall" or "GameFontDisableSmall")
-				row.Value:SetText(ctrl.format and ctrl.format(value) or tostring(value))
+				row.Value:SetWidth(ctrl.choices and 96 or 48)
+				row.Value:SetText(ControlText(ctrl))
 				row.Value:Show()
-				row.Minus:SetEnabled(activeCtrl and value > ctrl.min)
-				row.Minus:SetAlpha(activeCtrl and value > ctrl.min and 1 or 0.4)
+				local canDown = activeCtrl and ControlStep(ctrl, -1) ~= nil
+				local canUp = activeCtrl and ControlStep(ctrl, 1) ~= nil
+				row.Minus:SetEnabled(canDown)
+				row.Minus:SetAlpha(canDown and 1 or 0.4)
 				row.Minus:Show()
-				row.Plus:SetEnabled(activeCtrl and value < ctrl.max)
-				row.Plus:SetAlpha(activeCtrl and value < ctrl.max and 1 or 0.4)
+				row.Plus:SetEnabled(canUp)
+				row.Plus:SetAlpha(canUp and 1 or 0.4)
 				row.Plus:Show()
 			else
 				row:EnableMouse(false)

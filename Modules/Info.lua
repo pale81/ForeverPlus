@@ -123,7 +123,18 @@ local function ShowLevelLine()
 	return true
 end
 
+-- ns.levelTimeListener (set by Moments for its level-up caption) gets the time too, also with this line switched off.
+local function LevelTimeWanted()
+	return Info.db.levelTime or ns.levelTimeListener ~= nil
+end
+
 local function LevelTimeKnown(level, seconds)
+	if ns.levelTimeListener then
+		ns.levelTimeListener(level, seconds)
+	end
+	if not Info.db.levelTime then
+		return
+	end
 	levelText = L.INFO_LEVEL_TIME:format(level - 1, SecondsToTime(seconds, true, false, 3))
 	levelTextAt = GetTime()
 	if not ShowLevelLine() then
@@ -144,7 +155,7 @@ function Info:TIME_PLAYED_MSG(_, total, levelTime)
 		local start = total - levelTime
 		if levelPending and GetTime() - levelPending.at < LEVEL_WAIT then
 			local reached = levelPending.level
-			if self.db.levelTime and entry.levelStart and entry.levelStartLevel == reached - 1 and start > entry.levelStart then
+			if LevelTimeWanted() and entry.levelStart and entry.levelStartLevel == reached - 1 and start > entry.levelStart then
 				LevelTimeKnown(reached, start - entry.levelStart)
 			end
 		end
@@ -896,7 +907,7 @@ function Info:OnLogin()
 	self:RegisterEvent("TIME_PLAYED_MSG")
 	self:RegisterEvent("PLAYER_LEVEL_UP", function(_, _, level)
 		CharacterEntry().level = level
-		if self.db.levelTime and type(level) == "number" then
+		if LevelTimeWanted() and type(level) == "number" then
 			levelPending = { level = level, at = GetTime() }
 			levelText = nil
 			-- A moment later, so the server has counted the new level.

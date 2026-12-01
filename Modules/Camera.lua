@@ -21,6 +21,7 @@ local Camera = ns:NewModule("Camera", {
 		close = false,
 		move = false,
 		warnOnce = true,
+		filmZoom = false, -- the distance the player last zoomed to during a talk as a film (false: the film's own)
 		-- style (no default, so older saved settings are recognised): 2 since the camera keeps the own distance
 		saved = {}, -- cvar -> { original =, applied = } while the module controls it
 	},
@@ -34,16 +35,24 @@ local Camera = ns:NewModule("Camera", {
 -- rotate: degrees per second around the character; always: no option, applies when nothing else does.
 local MERCHANT_BUBBLE = {
 	key = "merchantBubble", option = "bubble", zoom = 9.5, shoulder = 1, pad = 0.08, cutoff = 0, duration = 0.9,
-	instant = true,
+	instant = true, focus = true,
 }
 local DIALOG_BUBBLE = {
 	key = "dialogBubble", option = "bubble", zoom = 8, shoulder = 1.3, pad = 0.14, cutoff = 0, duration = 1,
-	instant = true,
+	instant = true, focus = true,
+}
+
+-- A talk as in a film (Dialog, option "profile"): close over the shoulder, the NPC large beside the player; the
+-- camera glides in slowly, as a camera move of a film.
+local DIALOG_FILM = {
+	key = "dialogFilm", option = "bubble", zoom = 4.5, shoulder = 1.1, pad = 0.2, cutoff = 0, duration = 6,
+	instant = true, focus = true,
 }
 
 local SITUATIONS = {
 	{ key = "taxi", zoom = 12, shoulder = 0, pad = 0.35 },
 	{ key = "teleport", shoulder = 0, pad = 0.3, rotate = 45 },
+	DIALOG_FILM,
 	MERCHANT_BUBBLE,
 	DIALOG_BUBBLE,
 	{ key = "talk", zoom = 7, shoulder = 1.6, pad = 0.3 },
@@ -62,6 +71,12 @@ local TELEPORTS = { [8690] = true, [556] = true, [3561] = true, [3562] = true, [
 
 local SHOULDER, PAD = "test_cameraOverShoulder", "test_cameraDynamicPitchBaseFovPad"
 local CUTOFF = "test_cameraDynamicPitchSmartPivotCutoffDist"
+local FOCUS_ENABLE = "test_cameraTargetFocusInteractEnable"
+local INTERACTION_FOCUS = {
+	{ "test_cameraTargetFocusInteractStrengthYaw", "0" },
+	{ "test_cameraTargetFocusInteractStrengthPitch", "1" },
+	{ FOCUS_ENABLE, "1" },
+}
 -- Set once while the module runs: without them the action camera does nothing.
 local CONTROL = {
 	{ "CameraKeepCharacterCentered", "0" },
@@ -71,6 +86,9 @@ local CONTROL = {
 local MANAGED = { [SHOULDER] = true, [PAD] = true, [CUTOFF] = true }
 for _, control in ipairs(CONTROL) do
 	MANAGED[control[1]] = true
+end
+for _, focus in ipairs(INTERACTION_FOCUS) do
+	MANAGED[focus[1]] = true
 end
 local DURATION = 2.5
 local BACK_DURATION = 3 -- back to the player's own distance: slower
@@ -85,6 +103,7 @@ local DEFAULT_YAW_SPEED = 180
 
 local running, ticker, current
 local dialogSession, restoreAfterBlend = false, false
+local leavingWorld = false
 local currentMoving = false
 local playerZoom = 0 -- the player's own zoom steps since the situation began
 local zoomBefore -- the player's own distance before the first situation that zooms
@@ -129,10 +148,25 @@ end
 -- The distance of a situation (nil: the player's own); with the option a little closer standing still and a
 -- little further while moving.
 function Camera.ZoomFor(situation, moving, moveOn)
+	if situation == DIALOG_FILM then
+		return Camera.FilmZoom(Camera.db)
+	end
 	if not Moves(situation, moveOn) then
 		return situation.zoom
 	end
 	return situation.zoom + (moving and MOVE_OUT or STILL_IN)
+end
+
+-- The film's distance: the one the player last zoomed to during a film, else the film's own.
+function Camera.FilmZoom(db)
+	return ns.Number(db and db.filmZoom, nil) or DIALOG_FILM.zoom
+end
+
+-- The player zoomed during a film: that distance is the film's from now on.
+function Camera.RememberFilmZoom(db, situation, distance)
+	if situation == DIALOG_FILM and ns.Number(distance, nil) then
+		db.filmZoom = distance
+	end
 end
 
 -- What the camera shows: the situation, and whether moving matters in it.
@@ -196,8 +230,29 @@ local function PutBack(cvar, state)
 	end
 end
 
+-- Dynamic pitch adjusts the framing around the existing view. The interaction focus aims at the NPC even
+-- when the view starts pointed down. Only take over the vertical axis, and release it as the shot ends.
+local function ApplyInteractionFocus(on)
+	if on then
+		if leavingWorld or Camera.db.saved[FOCUS_ENABLE] or GetCVar(FOCUS_ENABLE) == nil then return end
+		for _, focus in ipairs(INTERACTION_FOCUS) do
+			Set(focus[1], focus[2])
+		end
+	else
+		local saved = Camera.db.saved
+		for index = #INTERACTION_FOCUS, 1, -1 do
+			local cvar = INTERACTION_FOCUS[index][1]
+			if saved[cvar] then
+				PutBack(cvar, saved[cvar])
+				saved[cvar] = nil
+			end
+		end
+	end
+end
+
 -- Puts every changed setting back, unless the player changed it in the meantime.
 function Camera.Restore()
+	ApplyInteractionFocus(false)
 	for cvar, state in pairs(Camera.db.saved) do
 		PutBack(cvar, state)
 	end
@@ -253,8 +308,12 @@ local function OnPlayerZoom(delta)
 	end
 	zoomTarget = Camera.StepZoom(zoomTarget, delta, MaxZoom())
 	playerZoom = playerZoom + delta
+	Camera.RememberFilmZoom(Camera.db, current, zoomTarget)
 	if blend then
 		blend.to[3] = nil
+	end
+	if not current or not current.zoom then
+		zoomBefore = nil
 	end
 end
 
@@ -294,6 +353,19 @@ local function Quantize(value, step)
 	return math.floor(value / step + 0.5) * step
 end
 
+local function FinishBlend()
+	blend = nil
+	if blender then
+		ns.SetUpdate(blender, "Camera: blend", nil)
+	end
+	if restoreAfterBlend and not running then
+		FinishDialogRestore()
+	elseif not current or not current.zoom then
+		-- A bubble opened during the return must still inherit the original distance.
+		zoomBefore = nil
+	end
+end
+
 local function BlendStep()
 	local now = GetTime()
 	local t = (now - blend.start) / blend.duration
@@ -321,11 +393,7 @@ local function BlendStep()
 		end
 	end
 	if done then
-		blend = nil
-		ns.SetUpdate(blender, "Camera: blend", nil)
-		if restoreAfterBlend and not running then
-			FinishDialogRestore()
-		end
+		FinishBlend()
 	end
 end
 
@@ -335,13 +403,7 @@ local function BlendTo(shoulder, pad, zoom, duration)
 	if fromShoulder == shoulder and fromPad == pad and (not zoom or zoom == fromZoom) then
 		Set(SHOULDER, shoulder)
 		Set(PAD, pad)
-		blend = nil
-		if blender then
-			ns.SetUpdate(blender, "Camera: blend", nil)
-		end
-		if restoreAfterBlend and not running then
-			FinishDialogRestore()
-		end
+		FinishBlend()
 		return
 	end
 	blend = {
@@ -361,6 +423,9 @@ function Camera.Apply(situation, moving)
 	moving = moving and true or false
 	local moveOn = Camera.db.move
 	if situation == current then
+		if situation and situation.focus then
+			ApplyInteractionFocus(true)
+		end
 		if not situation or not Moves(situation, moveOn) or moving == currentMoving then
 			return
 		end
@@ -371,10 +436,10 @@ function Camera.Apply(situation, moving)
 		return
 	end
 	current, currentMoving, playerZoom = situation, moving, 0
+	ApplyInteractionFocus(situation and situation.focus)
 	if not situation then
 		ApplyCutoff(nil)
 		BlendTo(tonumber(Original(SHOULDER)) or 0, tonumber(Original(PAD)) or 0, zoomBefore, BACK_DURATION)
-		zoomBefore = nil
 		Rotate(nil)
 		return
 	end
@@ -385,7 +450,7 @@ function Camera.Apply(situation, moving)
 		zoomBefore = zoomBefore or zoomTarget
 	elseif zoomBefore then
 		-- A situation at the player's own distance: back there, slowly.
-		zoom, zoomBefore, duration = zoomBefore, nil, BACK_DURATION
+		zoom, duration = zoomBefore, BACK_DURATION
 	end
 	BlendTo(situation.shoulder, situation.pad, zoom, duration)
 	Rotate(situation.rotate)
@@ -417,6 +482,11 @@ local function DialogSituationForKind(kind)
 	return nil
 end
 
+local function FilmKind()
+	local dialog = ns:GetModule("Dialog")
+	return dialog and dialog.FilmKind and dialog.FilmKind() or nil
+end
+
 local stateCache = { close = true }
 
 function Camera.State()
@@ -425,6 +495,7 @@ function Camera.State()
 	stateCache.teleport = CastingTeleport()
 	stateCache.merchantBubble = bubbleKind == "MERCHANT_SHOW" or bubbleKind == "TRAINER_SHOW"
 	stateCache.dialogBubble = bubbleKind ~= nil and not stateCache.merchantBubble
+	stateCache.dialogFilm = FilmKind() ~= nil
 	stateCache.talk = Flag(UnitExists("npc"))
 	stateCache.combat = Flag(InCombatLockdown())
 	stateCache.mounted = Flag(IsMounted())
@@ -446,6 +517,9 @@ function Camera.Update()
 	local settled = Camera.Settled(hold, shot, GetTime())
 	if settled or (situation and situation.instant) then
 		Camera.Apply(situation, state.moving)
+	elseif current and current.focus and Camera.db.saved[FOCUS_ENABLE] then
+		-- Release the focus as soon as the bubble ends, before the next shot is settled.
+		ApplyInteractionFocus(false)
 	end
 end
 
@@ -456,8 +530,9 @@ function Camera.OnDialogChanged()
 		return
 	end
 	local dialog = ns:GetModule("Dialog")
-	local kind = dialog and dialog.db and dialog.db.camera and not InCombatLockdown() and ActiveBubbleKind() or nil
-	local situation = DialogSituationForKind(kind)
+	local framing = dialog and dialog.db and dialog.db.camera and not InCombatLockdown()
+	local kind = framing and ActiveBubbleKind() or nil
+	local situation = framing and FilmKind() and DIALOG_FILM or DialogSituationForKind(kind)
 	if situation then
 		if not dialogSession then
 			dialogSession = true
@@ -469,13 +544,12 @@ function Camera.OnDialogChanged()
 		end
 		restoreAfterBlend = false
 		Camera.Apply(situation, false)
-	elseif dialogSession then
+	elseif dialogSession and not restoreAfterBlend then
 		restoreAfterBlend = true
 		current, currentMoving, playerZoom = nil, false, 0
+		ApplyInteractionFocus(false)
 		ApplyCutoff(nil)
-		local targetZoom = zoomBefore
-		zoomBefore = nil
-		BlendTo(tonumber(Original(SHOULDER)) or 0, tonumber(Original(PAD)) or 0, targetZoom, DIALOG_BACK_DURATION)
+		BlendTo(tonumber(Original(SHOULDER)) or 0, tonumber(Original(PAD)) or 0, zoomBefore, DIALOG_BACK_DURATION)
 	end
 end
 
@@ -497,7 +571,9 @@ end
 
 -- A loading screen (after a teleport) must not leave the camera turning.
 local function OnLeavingWorld()
+	leavingWorld = true
 	Rotate(nil)
+	ApplyInteractionFocus(false)
 end
 
 ---------------------------------------------------------------------------
@@ -550,7 +626,6 @@ function Camera.Start()
 	for _, event in ipairs(FAST_EVENTS) do
 		Camera:RegisterEvent(event, OnFastEvent)
 	end
-	Camera:RegisterEvent("PLAYER_LEAVING_WORLD", OnLeavingWorld)
 	ticker = ns.NewTicker("Camera: situation", 0.25, Camera.Update)
 	Camera.Update()
 end
@@ -568,7 +643,6 @@ function Camera.Stop()
 	for _, event in ipairs(FAST_EVENTS) do
 		Camera:UnregisterEvent(event)
 	end
-	Camera:UnregisterEvent("PLAYER_LEAVING_WORLD")
 	Rotate(nil)
 	ZoomTo(zoomBefore)
 	zoomBefore, zoomTarget, current, blend = nil, nil, nil, nil
@@ -596,6 +670,11 @@ function Camera:OnLogin()
 	hooksecurefunc("CameraZoomOut", ns.Measured("Camera: zoom out", function(amount)
 		OnPlayerZoom(tonumber(amount) or 1)
 	end))
+	self:RegisterEvent("PLAYER_LEAVING_WORLD", OnLeavingWorld)
+	self:RegisterEvent("PLAYER_ENTERING_WORLD", function()
+		leavingWorld = false
+	end)
+	ApplyInteractionFocus(false) -- also release focus saved before a /reload
 	if self.db.enabled then
 		Camera.Start()
 	elseif next(self.db.saved) then

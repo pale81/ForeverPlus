@@ -6,7 +6,7 @@ local P = ns.DialogPrivate
 local Cinematic, CreateBubble, ExpectVoice, FinishReveal = P.Cinematic, P.CreateBubble, P.ExpectVoice, P.FinishReveal
 local INSET, MatchesVoice, OPEN_DELAY, OPEN_MAX, OPEN_QUIET = P.INSET, P.MatchesVoice, P.OPEN_DELAY, P.OPEN_MAX, P.OPEN_QUIET
 local OPEN_STEP, PlayingClip, Portrait, RefreshSubtitle = P.OPEN_STEP, P.PlayingClip, P.Portrait, P.RefreshSubtitle
-local SCROLL_KINDS, SHADOW_ROOM, SameSpeech, ScreenDialog = P.SCROLL_KINDS, P.SHADOW_ROOM, P.SameSpeech, P.ScreenDialog
+local SCROLL_KINDS, SHADOW_ROOM, SameSpeech, ScreenDialog, WIDTH = P.SCROLL_KINDS, P.SHADOW_ROOM, P.SameSpeech, P.ScreenDialog, P.WIDTH
 local Trace, WindowState, collapsed, history, reveal = P.Trace, P.WindowState, P.collapsed, P.history, P.reveal
 
 ---------------------------------------------------------------------------
@@ -352,6 +352,7 @@ local function Hide()
 	RestorePlate()
 	if P.bubble then
 		Portrait.Stop(P.bubble.Portrait)
+		P.Film.Stop(P.bubble)
 		P.bubble:Hide()
 		P.bubble:ClearAllPoints()
 	end
@@ -436,7 +437,13 @@ local function PlaceCurrent()
 		if plateWatch then plateWatch:Hide() end
 		P.bubble:SetClampedToScreen(true)
 		P.bubble:SetClampRectInsets(0, 0, 0, 0)
-		P.bubble:SetPoint("BOTTOM", UIParent, "BOTTOM", 0, 150)
+		local film = P.Film.Active(P.current.view)
+		-- In the film the NPC's plate (name, health) does not hang over the scene.
+		local plate = film and Dialog.db.hidePlate and NpcNameplate()
+		if plate then
+			HidePlate(plate)
+		end
+		P.bubble:SetPoint("BOTTOM", UIParent, "BOTTOM", 0, film and P.Film.ListBottom(UIParent:GetHeight()) or 150)
 		P.bubble:SetAlpha(1)
 		P.bubble:Show()
 		P.bubble.Fade:Stop()
@@ -505,6 +512,7 @@ function Dialog.ToolLook(tool, key)
 end
 
 -- Repair, sell junk, restock and camera symbols beside the book: only those relevant to this list, packed to the left.
+-- The next slot also marks the right edge available for action buttons with a gap before the tools.
 function Dialog.UpdateTools(view)
 	local frame = P.bubble
 	if not frame then
@@ -517,7 +525,10 @@ function Dialog.UpdateTools(view)
 	local x = (view and view.kind == "MERCHANT_SHOW" and view.filter) and 2 - 18 or 2
 	for _, key in ipairs({ "locked", "camera", "repair", "sell", "restock" }) do
 		local tool = frame.Tools[key]
-		local state = key == "camera" and (isList and Dialog.IsCameraFitOn() or nil) or available[key]
+		local state = available[key]
+		if key == "camera" and isList then
+			state = Dialog.IsCameraFitOn()
+		end
 		tool:SetShown(state ~= nil)
 		if state ~= nil then
 			tool.enabledLook = state
@@ -527,6 +538,7 @@ function Dialog.UpdateTools(view)
 			x = x - 18
 		end
 	end
+	return x < 2 and WIDTH + x or nil
 end
 
 -- Builds the step on show again (the option lit with Tab changes the look of its row).
@@ -705,6 +717,17 @@ local function Show(view, fromBack)
 		P.current = { view = view }
 	end
 	if alreadyRead then P.current.readView = view end
+	-- A reward to choose: the best one by the rating, else the most valuable, is chosen already (Items option).
+	if view.kind == "QUEST_COMPLETE" and P.current.selected == nil and (view.choiceCount or 0) > 1
+		and ns.PreferredQuestChoice then
+		local function Preselect()
+			if P.current and P.current.view == view and P.current.selected == nil then
+				P.current.selected = ns.PreferredQuestChoice()
+				if P.current.selected and not P.current.pending then Dialog.Rerender() end
+			end
+		end
+		P.current.selected = ns.PreferredQuestChoice(Preselect)
+	end
 	Dialog.BindSpoken()
 	if not P.current.voiceChecked then
 		P.current.voiceChecked = true

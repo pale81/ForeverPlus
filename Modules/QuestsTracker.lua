@@ -392,12 +392,38 @@ local MeasuredFacts = ns.MeasuredReturn("Quests: tracker sort (facts)", PassOn)
 local MeasuredTabs = ns.MeasuredReturn("Quests: tracker sort (tabs)", PassOn)
 local MeasuredWrite = ns.MeasuredReturn("Quests: tracker sort (write)", PassOn)
 
-function P.SortTracker()
+-- On the open world map Blizzard rebuilds the whole quest log for every single watch change
+-- (QuestMapFrame_UpdateAll on QUEST_WATCH_LIST_CHANGED), 10-20 ms for a re-sort: automatic sorts wait
+-- until the map closes. The player's own tracking and a tab click (`immediate`) sort at once.
+local playerSort, sortAfterMap, mapHooked = false, false, false
+
+local function SortAfterMap()
+	if sortAfterMap then
+		sortAfterMap = false
+		P.QueueSort()
+	end
+end
+
+local function WaitForMap(immediate)
+	if immediate or not (WorldMapFrame and WorldMapFrame:IsShown()) then
+		return false
+	end
+	sortAfterMap = true
+	if not mapHooked then
+		mapHooked = true
+		WorldMapFrame:HookScript("OnHide", ns.Measured("Quests: tracker sort after map", SortAfterMap))
+	end
+	return true
+end
+
+function P.SortTracker(immediate)
 	sortPending = false
 	if InCombatLockdown() then
 		ns.RunOutOfCombat(P.QueueSort) -- the tracker is not touched in combat; sort afterwards
 		return
 	end
+	immediate = immediate == true or playerSort
+	playerSort = false
 	if not IsManaging() then
 		if P.UpdateTabs then
 			P.UpdateTabs()
@@ -416,7 +442,7 @@ function P.SortTracker()
 		MeasuredTabs(P.UpdateTabs, world, instance, tab)
 	end
 	local desired = DesiredWatches(facts, wanted, tab)
-	if SameOrder(current, desired) then
+	if SameOrder(current, desired) or WaitForMap(immediate) then
 		return
 	end
 	if not MeasuredWrite(WriteWatches, current, desired) then
@@ -455,6 +481,7 @@ local function OnWatchListChanged(_, _, questID, added)
 				Quests.cdb.trackerTab = IsInstanceQuest(questID) and "instance" or "world"
 			end
 		end
+		playerSort = true
 	end
 	P.QueueSort()
 end

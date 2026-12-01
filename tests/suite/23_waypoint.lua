@@ -1,4 +1,4 @@
--- WorldMap: unexplored area core outlines (HitRect) and center target markers
+-- WorldMap: unexplored area core bounds (HitRect) and center markers
 (function()
 	local wm = ns:GetModule("WorldMap")
 	assert(wm.db.revealAreas == true, "revealAreas defaults to true")
@@ -55,12 +55,31 @@
 	local origCreateTex = pinObj.CreateTexture
 	local origGetMap = pinObj.GetMap
 	local areaTexMade = {}
+	local markerTextures = {}
+	local origCreateFrame = CreateFrame
+	CreateFrame = function(kind, ...)
+		local frame = origCreateFrame(kind, ...)
+		if kind == "Button" then
+			local createTexture = frame.CreateTexture
+			frame.CreateTexture = function(self, ...)
+				local tex = createTexture(self, ...)
+				tex.SetAllPoints = function(_, target) tex.anchor = target end
+				tex.SetAtlas = function(_, atlas, useAtlasSize)
+					tex.atlas, tex.useAtlasSize = atlas, useAtlasSize
+				end
+				markerTextures[#markerTextures + 1] = tex
+				return tex
+			end
+		end
+		return frame
+	end
 	pinObj.CreateTexture = function(self, name, layer, tmpl, sub)
 		local tex = origCreateTex(self, name, layer, tmpl, sub)
 		if sub == 2 then areaTexMade[#areaTexMade + 1] = tex end
 		return tex
 	end
-	local mockMap = { GetMapID = function() return 1436 end, IsShown = function() return true end,
+	local isShown = false
+	local mockMap = { GetMapID = function() return 1436 end, IsShown = function() return isShown end,
 		GetCanvasContainer = function() return { GetCurrentLayerIndex = function() return 1 end } end }
 	pinObj.GetMap = function() return mockMap end
 
@@ -80,16 +99,50 @@
 
 	wm.db.reveal, wm.db.revealTint, wm.db.revealAreas = true, false, true
 	wm.db.revealColor = { r = 0.2, g = 0.9, b = 0.4 }
-	drawFn()
+	local scheduled, originalAfter = nil, ns.After
+	ns.After = function(_, delay, fn)
+		assert(delay == 0 and not scheduled, "native map opening and refresh must share one deferred draw")
+		scheduled = fn
+	end
+	local symbols, questAreas = ns.MapSymbols, ns.MapQuestAreas
+	ns.MapSymbols = { Setup = function() end, Refresh = function() end }
+	ns.MapQuestAreas = { Apply = function() end }
+	local hook, hookScript, enumerate = hooksecurefunc, WorldMapFrame.HookScript, WorldMapFrame.EnumeratePinsByTemplate
+	local refresh, onShow
+	hooksecurefunc = function(object, method, fn)
+		if object == pinObj and method == "RefreshOverlays" then refresh = fn end
+	end
+	WorldMapFrame.HookScript = function(_, script, fn)
+		if script == "OnShow" then onShow = fn end
+	end
+	WorldMapFrame.EnumeratePinsByTemplate = function()
+		return function(_, previous) if not previous then return pinObj end end
+	end
+	setuv(wm.Apply, "pin", nil)
+	wm:Apply()
+	hooksecurefunc, WorldMapFrame.HookScript, WorldMapFrame.EnumeratePinsByTemplate = hook, hookScript, enumerate
+
+	isShown = true
+	refresh()
+	onShow()
+	wm:Apply()
+	ns.MapSymbols, ns.MapQuestAreas = symbols, questAreas
+	assert(#markerTextures == 0 and scheduled, "native map opening must not create markers synchronously")
+	scheduled()
+	scheduled = nil
+	CreateFrame = origCreateFrame
 
 	assert(#areaTexMade == 0, "no rectangular core outline or fill textures drawn, got " .. #areaTexMade)
 
-	local markers = uv(paintFn, "areaMarkers")
-	local usedMarkers = uv(paintFn, "usedAreaMarkers")
+	local releaseFn = uv(drawFn, "Release")
+	local markers = uv(releaseFn, "areaMarkers")
+	local usedMarkers = uv(releaseFn, "usedAreaMarkers")
 	assert(usedMarkers == 1 and markers[1]:IsShown(), "one center target marker shown for unexplored area")
 	local m = markers[1]
-	assert(m.dot.vertexColor[1] == 0.2 and m.dot.vertexColor[2] == 0.9 and m.dot.vertexColor[3] == 0.4,
-		"marker dot keeps chosen color even when revealTint is off")
+	assert(#markerTextures == 1, "marker has one icon")
+	local icon = markerTextures[1]
+	assert(icon.atlas == "questlog-tab-icon-maplegend" and icon.useAtlasSize == false and icon.anchor == m,
+		"marker uses the native map icon at the marker size")
 	assert(math.abs(m.nx - (260 + 365) / 2 / 1002) < 1e-6 and math.abs(m.ny - (420 + 510) / 2 / 668) < 1e-6, "marker centered in HitRect")
 
 	-- Hover tooltip shows localized area name and hint
@@ -111,11 +164,21 @@
 	assert(wpCall and wpCall.mapID == 1436 and wpCall.name == "Demonts Platz"
 		and math.abs(wpCall.x - (260 + 365) / 2 / 1002 * 100) < 1e-4, "click sets waypoint on HitRect center")
 
-	-- Live Paint() updates dot color
+	-- Live recoloring of the map tint leaves the icon alone.
+	wm.db.revealTint = true
 	wm.db.revealColor = { r = 1, g = 0.4, b = 0.1 }
 	paintFn()
-	assert(m.dot.vertexColor[1] == 1 and m.dot.vertexColor[2] == 0.4 and m.dot.vertexColor[3] == 0.1,
-		"Paint updates marker dot color")
+	assert(rawget(icon, "vertexColor") == nil, "Paint does not tint the marker icon")
+
+	-- Closing before a queued draw must not leave markers visible.
+	refresh()
+	isShown = false
+	scheduled()
+	ns.After = originalAfter
+	assert(not m:IsShown(), "deferred draw must ignore a map that was closed meanwhile")
+	isShown = true
+	drawFn()
+	assert(m:IsShown(), "reopening reuses the center marker")
 
 	-- Turning revealAreas off hides markers
 	wm.db.revealAreas = false

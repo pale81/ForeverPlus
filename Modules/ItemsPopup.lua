@@ -4,6 +4,7 @@ local L = ns.L
 local Items = ns:GetModule("Items")
 local P = ns.ItemsPrivate
 local CanUse, CompareScores, EquippedScore = P.CanUse, P.CompareScores, P.EquippedScore
+local ScoreDirection = P.ScoreDirection
 
 ---------------------------------------------------------------------------
 -- Upgrade popup: a new item in the bags (loot, quest reward, purchase) that
@@ -453,7 +454,7 @@ local function ScanNewItems()
 						offered[key] = true
 					elseif score ~= nil then
 						offered[key] = true
-						if score > equippedScore + 0.01 and CanUse(bag, slot) then
+						if ScoreDirection(score, equippedScore) == true and CanUse(bag, slot) then
 							upgradeQueue[#upgradeQueue + 1] = {
 								link = link, score = score, equippedScore = equippedScore, invSlot = TargetSlot(link),
 							}

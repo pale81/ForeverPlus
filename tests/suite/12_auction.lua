@@ -153,6 +153,26 @@ end)()
 	local text = I.ExportText(ns.db.innkeepers)
 	assert(text:find('{ 8931, 1436, 52.9, 53.7, "N", "Gastwirtin Heather" },', 1, true), "export line")
 	ns.db.innkeepers = {}
+	-- binding: the confirmation dialog is accepted and hidden when the option is on
+	local calls, hidden = {}, nil
+	Enum = Enum or {}
+	Enum.PlayerInteractionType = { Binder = 20 }
+	C_PlayerInteractionManager = {
+		ConfirmationInteraction = function(kind) calls[#calls + 1] = "confirm" .. kind end,
+		ClearInteraction = function(kind) calls[#calls + 1] = "clear" .. kind end,
+	}
+	StaticPopup_Hide = function(which) hidden = which end
+	I.db.autoBind, I.db.record = true, true
+	I.OnConfirmBinder()
+	assert(calls[1] == "confirm20" and calls[2] == "clear20", "binding confirmed like the dialog's OnAccept")
+	assert(hidden == "CONFIRM_BINDER", "dialog hidden")
+	assert(ns.db.innkeepers[8931], "binding still records the innkeeper")
+	calls, hidden = {}, nil
+	I.db.autoBind = false
+	I.OnConfirmBinder()
+	assert(#calls == 0 and hidden == nil, "option off: the dialog stays")
+	I.db.autoBind = true
+	ns.db.innkeepers = {}
 	print("innkeepers OK")
 end)()
 -- Companion

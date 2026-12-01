@@ -8,6 +8,9 @@
 	assert(movie.CompassX(pi, 200) == nil and movie.CompassX(3 * pi / 4, 200) == nil, "behind is not on the compass")
 	assert(math.abs(movie.CompassX(2 * pi - 0.1, 200) - 0.1 / (pi / 2) * 200) < 1e-9, "angles wrap around")
 
+	assert(movie.TextWidth(120, 200, 360) == 200 and movie.TextWidth(500, 20, 360) == 360,
+		"the quest line's shadow is as wide as its wider line, at most the limit")
+	assert(movie.TextWidth(nil, 80, 360) == 360, "an unreadable width counts as the limit")
 	local title, line = movie.ObjectiveLine("Die Jagd", {
 		{ text = "Wölfe getötet: 5/5", finished = true }, { text = "Bärenfell: 1/3", finished = false } })
 	assert(title == "Die Jagd" and line == "Bärenfell: 1/3", "the line is the first objective not done")
@@ -27,14 +30,21 @@
 	local player = PlayerFrame or CreateFrame("Frame", "PlayerFrame")
 	player:SetAlpha(1)
 	Minimap:Show()
+	BuffFrame = BuffFrame or CreateFrame("Frame", "BuffFrame")
+	GameTooltip = GameTooltip or CreateFrame("Frame", "GameTooltip")
+	BuffFrame:SetAlpha(1)
+	GameTooltip.NineSlice:SetAlpha(1)
 	movie.db.enabled = true
 	movie:Apply()
 	assert(player:GetAlpha() == 0 and not Minimap:IsShown(), "the game's frames and the minimap step back")
 	assert(ForeverPlusMovieMode:IsShown(), "the movie's pieces stand on the world frame")
 	movie.Notice("[Leinenstoff]")
+	assert(BuffFrame:GetAlpha() == 0, "calm: the buffs fade")
+	assert(GameTooltip.NineSlice:GetAlpha() == 0, "the tooltip loses its box")
 	movie.db.enabled = false
 	movie:Apply()
 	assert(player:GetAlpha() == 1 and Minimap:IsShown() and not ForeverPlusMovieMode:IsShown(), "off: all as before")
+	assert(BuffFrame:GetAlpha() == 1 and GameTooltip.NineSlice:GetAlpha() == 1, "buffs and tooltip box come back")
 	for key, value in pairs(saved) do movie.db[key] = value end
 	movie:Apply()
 	print("movie mode OK")

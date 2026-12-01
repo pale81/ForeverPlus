@@ -20,6 +20,8 @@ local MovieMode = ns:NewModule("MovieMode", {
 		compass = true,
 		objective = true,
 		notices = true,
+		buffs = true,   -- the buffs only in combat
+		tooltip = true, -- the tooltip without its box, on a soft shadow
 	},
 })
 
@@ -67,6 +69,12 @@ function MovieMode.ObjectiveLine(title, objectives)
 		end
 	end
 	return title, nil
+end
+
+-- The width of a block of two lines: the wider one, at most `limit` (unreadable widths: the limit).
+function MovieMode.TextWidth(first, second, limit)
+	first, second = ns.Number(first, limit), ns.Number(second, limit)
+	return math.min(limit, math.max(first, second, 1))
 end
 
 -- The loot of the player in a loot message (the part the game's own pattern puts in), nil for others' loot.
@@ -454,6 +462,8 @@ local function UpdateObjective()
 	local key = title .. "\0" .. line
 	frame.Title:SetText(title)
 	frame.Line:SetText(line)
+	-- The shadow as wide as the words, not the whole line (it showed as a smudge beside a short title).
+	frame:SetWidth(MovieMode.TextWidth(frame.Title:GetStringWidth(), frame.Line:GetStringWidth(), 360))
 	frame:Show()
 	if frame.key ~= key then
 		frame.key = key
@@ -517,6 +527,66 @@ end
 ---------------------------------------------------------------------------
 -- The game's frames that the pieces stand in for fade (only their alpha, as Wanderlust does).
 ---------------------------------------------------------------------------
+---------------------------------------------------------------------------
+-- Buffs only in combat: calm, they fade (their alpha only; the debuffs stay).
+---------------------------------------------------------------------------
+local buffsFaded
+
+local function CalmBuffs(on)
+	local frame = BuffFrame
+	if not frame or frame:IsForbidden() then
+		return
+	end
+	if on then
+		buffsFaded = buffsFaded or frame:GetAlpha()
+		frame:SetAlpha(0)
+	elseif buffsFaded then
+		frame:SetAlpha(buffsFaded)
+		buffsFaded = nil
+	end
+end
+
+---------------------------------------------------------------------------
+-- The tooltip without its box: the frame art goes, a soft shadow stays behind the words.
+---------------------------------------------------------------------------
+local tooltipHooked, tooltipShade
+
+local function StyleTooltip(tooltip)
+	local on = MovieMode.db.enabled and MovieMode.db.tooltip
+	local art = tooltip.NineSlice
+	if art then
+		art:SetAlpha(on and 0 or 1)
+	end
+	if on and not tooltipShade then
+		tooltipShade = CreateFrame("Frame", nil, tooltip)
+		tooltipShade:SetPoint("TOPLEFT", tooltip, "TOPLEFT", -36, 16)
+		tooltipShade:SetPoint("BOTTOMRIGHT", tooltip, "BOTTOMRIGHT", 36, -16)
+		local texture = tooltipShade:CreateTexture(nil, "BACKGROUND")
+		texture:SetTexture(MEDIA .. "soft-shadow")
+		texture:SetAllPoints()
+		texture:SetAlpha(0.8)
+	end
+	if tooltipShade then
+		-- Below the tooltip's own words.
+		tooltipShade:SetFrameLevel(math.max(0, tooltip:GetFrameLevel() - 1))
+		tooltipShade:SetShown(on and true or false)
+	end
+end
+
+local function SetTooltipStyle(on)
+	local tooltip = GameTooltip
+	if not tooltip or tooltip:IsForbidden() then
+		return
+	end
+	if on and not tooltipHooked then
+		tooltipHooked = true
+		tooltip:HookScript("OnShow", ns.Measured("MovieMode: tooltip", StyleTooltip))
+	end
+	if tooltipHooked then
+		StyleTooltip(tooltip)
+	end
+end
+
 local function FadeReplaced(on)
 	if on and InCombatLockdown() then
 		return -- after the fight (PLAYER_REGEN_ENABLED)
@@ -580,6 +650,11 @@ function MovieMode:Apply()
 	local objective = Piece("objective", CreateObjective)
 	local notices = Piece("notices", CreateNotices)
 	FadeReplaced(on and db.hideFrames)
+	CalmBuffs(on and db.buffs and not InCombatLockdown())
+	SetTooltipStyle(on and db.tooltip)
+	self:ToggleEvent("PLAYER_REGEN_DISABLED", on and db.buffs, function()
+		CalmBuffs(false)
+	end)
 	self:ToggleEvent("UNIT_HEALTH", on and (health or group or target), function(_, _, unit)
 		if unit == "player" then
 			UpdateHealth()
@@ -608,8 +683,9 @@ function MovieMode:Apply()
 	end)
 	self:ToggleEvent("UI_SCALE_CHANGED", on, Scale)
 	self:ToggleEvent("DISPLAY_SIZE_CHANGED", on, Scale)
-	self:ToggleEvent("PLAYER_REGEN_ENABLED", on and db.hideFrames, function()
-		FadeReplaced(true)
+	self:ToggleEvent("PLAYER_REGEN_ENABLED", on and (db.hideFrames or db.buffs), function()
+		if db.hideFrames then FadeReplaced(true) end
+		if db.buffs then CalmBuffs(true) end
 	end)
 	for _, event in ipairs({ "QUEST_LOG_UPDATE", "QUEST_WATCH_LIST_CHANGED", "SUPER_TRACKING_CHANGED" }) do
 		self:ToggleEvent(event, on and objective, UpdateObjective)
@@ -663,4 +739,6 @@ MovieMode.options = {
 	{ key = "objective", type = "toggle", name = L.MOVIE_OBJECTIVE, desc = L.MOVIE_OBJECTIVE_DESC, parent = "enabled",
 		new = true },
 	{ key = "notices", type = "toggle", name = L.MOVIE_NOTICES, desc = L.MOVIE_NOTICES_DESC, parent = "enabled", new = true },
+	{ key = "buffs", type = "toggle", name = L.MOVIE_BUFFS, desc = L.MOVIE_BUFFS_DESC, parent = "enabled", new = true },
+	{ key = "tooltip", type = "toggle", name = L.MOVIE_TOOLTIP, desc = L.MOVIE_TOOLTIP_DESC, parent = "enabled", new = true },
 }

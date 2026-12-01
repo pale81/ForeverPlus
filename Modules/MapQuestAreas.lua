@@ -3,8 +3,8 @@
 -- World map: Blizzard's single QuestBlobPinTemplate pin draws the area in Refresh; a hook
 -- clears it again. Minimap: the client draws the area itself. Measured in Forever 1.60: the
 -- Set*BlobAlpha methods change nothing, the Set*BlobTexture methods do, so it gets a
--- transparent texture. It must be a BLP (Media/Empty.blp): a TGA showed the green
--- missing-texture fill there, even after a client restart.
+-- transparent texture. It must come from the client's own files: addon textures (TGA and
+-- BLP) show the green missing-texture fill there. Blizzard's invisible tooltip spacer works.
 local _, ns = ...
 local L = ns.L
 
@@ -14,7 +14,7 @@ ns.MapQuestAreas = QuestAreas
 local BLOB_TEMPLATE = "QuestBlobPinTemplate"
 -- The client has no getters for the minimap's own textures. Before the first switch-off they
 -- stay untouched; switching back on cannot restore them, a /reload does (hint in the chat).
-local EMPTY_TEXTURE = "Interface\\AddOns\\ForeverPlus\\Media\\Empty"
+local EMPTY_TEXTURE = "Interface\\Common\\Spacer" -- TooltipDataRules.lua uses it as an invisible spacer
 local MINIMAP_SETTERS = {
 	"SetQuestBlobInsideTexture", "SetQuestBlobOutsideTexture", "SetQuestBlobRingTexture",
 	"SetTaskBlobInsideTexture", "SetTaskBlobOutsideTexture", "SetTaskBlobRingTexture",

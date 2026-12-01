@@ -778,7 +778,10 @@ end)()
 	local function Step(seconds)
 		local blender = uv(uv(camera.Apply, "BlendTo"), "blender")
 		now = now + seconds
-		blender.scripts.OnUpdate(blender, 0)
+		-- The end of a blend writes one setting per frame: a few frames at the same time finish it.
+		for _ = 1, 4 do
+			if blender.scripts.OnUpdate then blender.scripts.OnUpdate(blender, 0) end
+		end
 	end
 
 	Go({})

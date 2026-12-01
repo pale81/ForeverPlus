@@ -2125,7 +2125,7 @@ L.SOLO_PARTY_TITLE = "Solo Party"
 L.SOLO_PARTY_ENABLED = "Solo Party mode"
 L.SOLO_PARTY_DESC = "Shows new skill ranks, experience, looted money and spending as comic-style pop-ups. Money changes must reach at least 10% of the amount in your purse before the change, experience gains at least 10% of the experience the level needed before the gain."
 L.SOLO_PARTY_SOUNDS = "Sounds for comic pop-ups"
-L.SOLO_PARTY_SOUNDS_DESC = "Shuffles three cheers and fanfares for skill ranks, experience and looted money, and three separate sounds for large expenses. Critical hits play randomly selected short impact sounds."
+L.SOLO_PARTY_SOUNDS_DESC = "Plays short, themed sounds when a skill increases. Experience and looted money get shuffled cheers and fanfares, large expenses get their own sounds, and critical hits play short impacts."
 L.SOLO_PARTY_CRIT_SOUND = "Critical hit sound"
 L.SOLO_PARTY_CRIT_SOUND_DESC = "Plays a short, quiet impact on critical hits."
 L.SOLO_PARTY_EFFECTS = "Animated effects in comic pop-ups"
@@ -2138,6 +2138,13 @@ L.SOLO_PARTY_XP_VALUE = "+%d XP"
 L.SOLO_PARTY_PREVIEW = "Try the comic pop-ups"
 L.SOLO_PARTY_PREVIEW_BUTTON = "Preview"
 L.SOLO_PARTY_PREVIEW_SKILL = "Fishing"
+L.SOLO_PARTY_SKILL_PREVIEW = "Try the skill signs"
+L.SOLO_PARTY_SKILL_PREVIEW_BUTTON = "Next sign"
+L.SOLO_PARTY_SKILL_PREVIEW_DESC = "Each click shows a different skill sign and plays its matching sound when sounds are enabled."
+L.SOLO_PARTY_PREVIEW_SKILL_NAMES = {
+	[43] = "Swords", [44] = "Axes", [45] = "Bows", [95] = "Defense", [162] = "Unarmed",
+	[228] = "Wands", [633] = "Lockpicking", [3012] = "Comprehension",
+}
 L.SOLO_PARTY_CRIT = "Critical hit!"
 L.SOLO_PARTY_BLOODY = "Bloody"
 L.SOLO_PARTY_BLOODY_PREVIEW = "Test a Bloody critical hit"

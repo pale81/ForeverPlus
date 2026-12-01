@@ -2238,7 +2238,7 @@ L.SOLO_PARTY_TITLE = "Solo-Party"
 L.SOLO_PARTY_ENABLED = "Solo-Party-Modus"
 L.SOLO_PARTY_DESC = "Zeigt neue Fertigkeitsränge, Erfahrung, Geldbeute und Ausgaben als Comic-Einblendungen. Bei Geld gilt eine Schwelle von mindestens 10 % des Geldbeutels vor der Änderung, bei Erfahrung von mindestens 10 % der Erfahrung, die die Stufe vor dem Gewinn benötigte."
 L.SOLO_PARTY_SOUNDS = "Klänge zu Comic-Einblendungen"
-L.SOLO_PARTY_SOUNDS_DESC = "Mischt die Jubel- und Siegesklänge für Fertigkeitsränge, Erfahrung und Geldbeute sowie drei eigene Klänge für größere Ausgaben. Kritische Treffer bekommen zufällig gewählte kurze Aufprallgeräusche."
+L.SOLO_PARTY_SOUNDS_DESC = "Spielt kurze, zur Fertigkeit passende Geräusche bei Rangaufstiegen. Erfahrung und Geldbeute bekommen gemischte Jubel- und Siegesklänge, größere Ausgaben eigene Klänge und kritische Treffer kurze Aufprallgeräusche."
 L.SOLO_PARTY_CRIT_SOUND = "Krit-Sound"
 L.SOLO_PARTY_CRIT_SOUND_DESC = "Spielt bei kritischen Treffern einen kurzen, leisen Aufprallton."
 L.SOLO_PARTY_EFFECTS = "Animierte Effekte in den Comic-Rahmen"
@@ -2251,6 +2251,13 @@ L.SOLO_PARTY_XP_VALUE = "+%d EP"
 L.SOLO_PARTY_PREVIEW = "Comic-Einblendungen testen"
 L.SOLO_PARTY_PREVIEW_BUTTON = "Vorschau"
 L.SOLO_PARTY_PREVIEW_SKILL = "Angeln"
+L.SOLO_PARTY_SKILL_PREVIEW = "Fertigkeitsschilder testen"
+L.SOLO_PARTY_SKILL_PREVIEW_BUTTON = "Nächstes Schild"
+L.SOLO_PARTY_SKILL_PREVIEW_DESC = "Zeigt bei jedem Klick ein anderes Fertigkeitsschild mit dem dazugehörigen Klang, wenn Klänge eingeschaltet sind."
+L.SOLO_PARTY_PREVIEW_SKILL_NAMES = {
+	[43] = "Schwerter", [44] = "Äxte", [45] = "Bögen", [95] = "Verteidigung", [162] = "Unbewaffnet",
+	[228] = "Zauberstäbe", [633] = "Schlossknacken", [3012] = "Sprachverständnis",
+}
 L.SOLO_PARTY_CRIT = "Kritischer Treffer!"
 L.SOLO_PARTY_BLOODY = "Bloody"
 L.SOLO_PARTY_BLOODY_PREVIEW = "Bloody-Krit testen"

@@ -31,8 +31,6 @@ local STAR = [[Interface\Cooldown\star4]]
 local WATER = MEDIA .. "SoloPartyWater"
 local MOTIF_ART = MEDIA .. "SoloPartyMotifs"
 local SOFT_MASK = MEDIA .. "SoloPartyEffectMask"
-local ROUND_MASK = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
-local SEAL_SIZE, SEAL_GAP = 46, 12
 local SMOKE = { atlas = "BonusChest-OrangeSmoke-Wide", file = STAR }
 local MIST = { atlas = "UF-DruidCP-Smoke", file = STAR }
 local ARCANE = { atlas = "Cast_Channel_Sparkles_01", file = STAR }
@@ -45,23 +43,23 @@ local FIBERS = { file = MOTIF_ART, coords = { 0.5, 1, 0, 0.5 } }
 local STEAM = { file = MOTIF_ART, coords = { 0, 0.5, 0.5, 1 } }
 local HEAL = { file = MOTIF_ART, coords = { 0.5, 1, 0.5, 1 } }
 local THEMES = {
-	skill = { paper = { 0.90, 0.87, 0.80 }, text = { 1, 0.94, 0.78 }, light = { 0.90, 0.78, 0.53 },
+	skill = { text = { 1, 0.94, 0.78 }, light = { 0.90, 0.78, 0.53 },
 		particle = MOTES, lift = 0.33 },
-	fishing = { paper = { 0.78, 0.91, 0.96 }, text = { 0.85, 0.98, 1 }, light = { 0.55, 0.83, 0.94 },
+	fishing = { text = { 0.85, 0.98, 1 }, light = { 0.55, 0.83, 0.94 },
 		aura = RIPPLE, particle = BUBBLE, lift = 0.65 },
-	forge = { paper = { 0.95, 0.78, 0.61 }, text = { 1, 0.85, 0.64 }, light = { 1, 0.49, 0.20 },
+	forge = { text = { 1, 0.85, 0.64 }, light = { 1, 0.49, 0.20 },
 		aura = SMOKE, particle = MOTES, lift = 0.62 },
-	nature = { paper = { 0.87, 0.90, 0.70 }, text = { 0.91, 0.98, 0.75 }, light = { 0.60, 0.78, 0.34 },
+	nature = { text = { 0.91, 0.98, 0.75 }, light = { 0.60, 0.78, 0.34 },
 		aura = MIST, particle = LEAF, accent = MOTES, lift = 0.26 },
-	alchemy = { paper = { 0.88, 0.91, 0.74 }, text = { 0.94, 1, 0.78 }, light = { 0.65, 0.87, 0.49 },
+	alchemy = { text = { 0.94, 1, 0.78 }, light = { 0.65, 0.87, 0.49 },
 		aura = MIST, particle = BUBBLE, lift = 0.55 },
-	fibers = { paper = { 0.80, 0.90, 0.87 }, text = { 0.84, 0.96, 0.91 }, light = { 0.52, 0.86, 0.80 },
+	fibers = { text = { 0.84, 0.96, 0.91 }, light = { 0.52, 0.86, 0.80 },
 		particle = FIBERS, accent = MOTES, lift = 0.18 },
-	cooking = { paper = { 0.95, 0.83, 0.69 }, text = { 1, 0.89, 0.72 }, light = { 0.87, 0.84, 0.78 },
+	cooking = { text = { 1, 0.89, 0.72 }, light = { 0.87, 0.84, 0.78 },
 		particle = STEAM, lift = 0.65 },
-	firstAid = { paper = { 0.83, 0.91, 0.73 }, text = { 0.89, 1, 0.79 }, light = { 0.59, 0.89, 0.43 },
+	firstAid = { text = { 0.89, 1, 0.79 }, light = { 0.59, 0.89, 0.43 },
 		particle = HEAL, accent = MOTES, lift = 0.35 },
-	arcane = { paper = { 0.89, 0.82, 0.95 }, text = { 0.95, 0.88, 1 }, light = { 0.63, 0.49, 0.92 },
+	arcane = { text = { 0.95, 0.88, 1 }, light = { 0.63, 0.49, 0.92 },
 		aura = ARCANE, particle = MOTES, lift = 0.44 },
 	loot = { paper = { 1, 0.93, 0.77 }, text = { 1, 0.89, 0.57 }, light = { 1, 0.79, 0.34 },
 		particle = COIN, accent = MOTES, lift = 0.40 },
@@ -72,53 +70,59 @@ local THEMES = {
 	spent = { paper = { 0.89, 0.72, 0.62 }, text = { 1, 0.82, 0.68 }, light = { 0.80, 0.38, 0.23 },
 		aura = SMOKE, particle = MOTES, lift = 0.12 },
 }
-local function SkillStyle(icon, theme, r, g, b)
-	return { icon = icon, theme = theme, color = r and { r, g, b } or THEMES[theme].light }
+local SKILL_MEDIA = MEDIA .. "SoloPartySkills\\"
+local function SkillStyle(art, theme, r, g, b, sound)
+	return { art = SKILL_MEDIA .. art, sound = SKILL_MEDIA .. (sound or art) .. ".mp3",
+		theme = theme, color = r and { r, g, b } or THEMES[theme].light }
 end
 
--- FileDataIDs of built-in icons. Chat supplies localized names rather than skill IDs.
+-- Chat supplies localized names rather than skill IDs.
 local PROFESSION_STYLES = {
-	[40] = SkillStyle(136242, "skill", 0.64, 0.90, 0.40), -- Poisons
-	[129] = SkillStyle(133671, "firstAid", 0.82, 0.95, 0.66), -- First Aid
-	[164] = SkillStyle(136241, "forge", 1, 0.59, 0.36), -- Blacksmithing
-	[165] = SkillStyle(136247, "fibers", 0.90, 0.63, 0.38), -- Leatherworking
-	[171] = SkillStyle(136240, "alchemy"),
-	[182] = SkillStyle(136246, "nature"), -- Herbalism
-	[185] = SkillStyle(133971, "cooking", 1, 0.77, 0.42),
-	[186] = SkillStyle(136248, "forge", 0.66, 0.82, 0.98), -- Mining
-	[197] = SkillStyle(136249, "fibers", 0.68, 0.83, 0.96), -- Tailoring
-	[202] = SkillStyle(136243, "forge", 0.53, 0.87, 0.80), -- Engineering
-	[333] = SkillStyle(136244, "arcane"), -- Enchanting
-	[356] = SkillStyle(136245, "fishing"),
-	[393] = SkillStyle(134366, "fibers", 0.92, 0.74, 0.57), -- Skinning
-	[755] = SkillStyle(134097, "arcane", 0.50, 0.88, 1), -- Jewelcrafting
-	[773] = SkillStyle(237171, "arcane", 1, 0.76, 0.51), -- Inscription
+	[40] = SkillStyle("Poisons", "skill", 0.64, 0.90, 0.40),
+	[129] = SkillStyle("FirstAid", "firstAid", 0.95, 0.81, 0.70),
+	[164] = SkillStyle("Smithing", "forge", 1, 0.59, 0.36),
+	[165] = SkillStyle("Leatherworking", "fibers", 0.90, 0.63, 0.38),
+	[171] = SkillStyle("Alchemy", "alchemy"),
+	[182] = SkillStyle("Herbalism", "nature"),
+	[185] = SkillStyle("Cooking", "cooking", 1, 0.77, 0.42),
+	[186] = SkillStyle("Mining", "forge", 0.66, 0.82, 0.98),
+	[197] = SkillStyle("Tailoring", "fibers", 0.68, 0.83, 0.96),
+	[202] = SkillStyle("Engineering", "forge", 0.83, 0.72, 0.56),
+	[333] = SkillStyle("Enchanting", "arcane"),
+	[356] = SkillStyle("Fishing", "fishing"),
+	[393] = SkillStyle("Skinning", "fibers", 0.92, 0.74, 0.57),
+	[755] = SkillStyle("Crystal", "arcane", 0.50, 0.88, 1), -- Jewelcrafting
+	[773] = SkillStyle("Book", "arcane", 1, 0.76, 0.51), -- Inscription
 }
-local FIST_STYLE = SkillStyle(132938, "skill", 0.94, 0.64, 0.47)
+local BLADES = SkillStyle("Blades", "skill", 0.74, 0.85, 1)
+local HEAVY = SkillStyle("Heavy", "skill", 1, 0.67, 0.44)
+local RANGED = SkillStyle("Ranged", "skill", 0.93, 0.78, 0.51)
+local BRAWLING = SkillStyle("Brawling", "skill", 0.94, 0.64, 0.47)
+local BOOK = SkillStyle("Book", "skill")
 local SKILL_STYLES = {
-	[43] = SkillStyle(135274, "skill", 0.74, 0.85, 1), -- Swords
-	[44] = SkillStyle(132392, "skill", 1, 0.67, 0.44), -- Axes
-	[45] = SkillStyle(135495, "skill", 0.76, 0.89, 0.47), -- Bows
-	[46] = SkillStyle(135610, "skill", 0.83, 0.72, 0.56), -- Guns
-	[54] = SkillStyle(133476, "skill", 0.91, 0.77, 0.57), -- Maces
-	[55] = SkillStyle(135317, "skill", 0.76, 0.78, 1), -- Two-Handed Swords
-	[95] = SkillStyle(134950, "skill", 0.54, 0.76, 1), -- Defense
-	[136] = SkillStyle(135145, "skill", 0.78, 0.68, 0.92), -- Staves
-	[160] = SkillStyle(133040, "skill", 0.94, 0.64, 0.60), -- Two-Handed Maces
-	[162] = FIST_STYLE, -- Unarmed and fist weapons in Forever's character pane
-	[172] = SkillStyle(132400, "skill", 0.97, 0.61, 0.42), -- Two-Handed Axes
-	[173] = SkillStyle(135641, "skill", 0.64, 0.88, 0.78), -- Daggers
-	[176] = SkillStyle(135426, "skill", 0.72, 0.80, 0.88), -- Thrown
-	[226] = SkillStyle(135530, "skill", 0.83, 0.85, 0.53), -- Crossbows
-	[228] = SkillStyle(135464, "skill", 0.78, 0.59, 1), -- Wands
-	[229] = SkillStyle(135129, "skill", 0.67, 0.83, 0.96), -- Polearms
-	[473] = FIST_STYLE,
-	[633] = SkillStyle(134237, "skill", 0.94, 0.79, 0.50), -- Lockpicking
-	[762] = SkillStyle(132261, "skill", 0.85, 0.72, 0.48), -- Riding
-	[3012] = SkillStyle(133742, "skill", 0.76, 0.78, 0.97), -- Comprehension
-	[3014] = SkillStyle(132140, "skill", 0.89, 0.64, 0.49), -- Feral Combat
+	[43] = BLADES, -- Swords
+	[44] = HEAVY, -- Axes
+	[45] = RANGED, -- Bows
+	[46] = SkillStyle("Engineering", "skill", 0.83, 0.72, 0.56, "Guns"),
+	[54] = HEAVY, -- Maces
+	[55] = BLADES, -- Two-Handed Swords
+	[95] = SkillStyle("Defense", "skill", 0.64, 0.78, 1),
+	[136] = SkillStyle("Ranged", "skill", 0.87, 0.72, 0.52, "Staves"),
+	[160] = HEAVY, -- Two-Handed Maces
+	[162] = BRAWLING, -- Unarmed and fist weapons in Forever's character pane
+	[172] = HEAVY, -- Two-Handed Axes
+	[173] = BLADES, -- Daggers
+	[176] = SkillStyle("Blades", "skill", 0.72, 0.80, 0.88, "Thrown"),
+	[226] = RANGED, -- Crossbows
+	[228] = SkillStyle("Crystal", "arcane", 0.69, 0.79, 1), -- Wands
+	[229] = BLADES, -- Polearms
+	[473] = BRAWLING,
+	[633] = SkillStyle("Lockpicking", "skill", 0.94, 0.79, 0.50),
+	[762] = SkillStyle("Leatherworking", "skill", 0.85, 0.72, 0.48, "Riding"),
+	[3012] = BOOK, -- Comprehension
+	[3014] = BRAWLING, -- Feral Combat
 }
-local DEFAULT_SKILL_STYLE = SkillStyle(133743, "skill")
+local DEFAULT_SKILL_STYLE = BOOK
 local skillStylesByName = { [L.SOLO_PARTY_PREVIEW_SKILL] = PROFESSION_STYLES[356] }
 
 local function ReadSkillName(info, field)
@@ -167,9 +171,16 @@ local PARTICLE_PATHS = {
 local root, cards, nextSlot = nil, {}, 0
 local bloodFrame, bloodSplats
 local burstVariants, soundVariants = {}, { reward = {}, spent = {}, crit = {} }
-local balance, lootTimer, previewTimer
+local balance, lootTimer, previewTimer, skillSoundHandle
 local lastXP
 local lootAmounts, lootTotal = {}, 0
+
+local function CancelPreview()
+	if previewTimer then
+		previewTimer:Cancel()
+		previewTimer = nil
+	end
+end
 
 local function DrawVariant(variants, count)
 	local remaining = variants.remaining
@@ -190,9 +201,24 @@ local function DrawVariant(variants, count)
 	return variant
 end
 
-local function PlayBurstSound(kind)
+local function StopSkillSound()
+	if skillSoundHandle then
+		StopSound(skillSoundHandle)
+		skillSoundHandle = nil
+	end
+end
+
+local function PlayBurstSound(kind, skillStyle)
 	if not SoloParty.db.sounds or (kind == "crit" and not SoloParty.db.critSound) then
 		return
+	end
+	if skillStyle then
+		StopSkillSound()
+		local played, handle = PlaySoundFile(skillStyle.sound, "SFX")
+		if played then
+			skillSoundHandle = ns.Number(handle)
+			return
+		end
 	end
 	local group = (kind == "crit" or kind == "spent") and kind or "reward"
 	local pool = SOUNDS[group]
@@ -435,36 +461,6 @@ local function CreateCard()
 		label = label, value = value, secretValue = secretValue }
 end
 
-local function SetSkillSeal(card, style, textWidth)
-	if not style then
-		if card.seal then
-			card.seal:Hide()
-			card.sealRim:Hide()
-		end
-		return 0
-	end
-	if not card.seal then
-		local rim = card.art:CreateTexture(nil, "ARTWORK", nil, 2)
-		rim:SetTexture(ROUND_MASK)
-		rim:SetSize(SEAL_SIZE, SEAL_SIZE)
-		local icon = card.art:CreateTexture(nil, "ARTWORK", nil, 3)
-		icon:SetSize(SEAL_SIZE - 6, SEAL_SIZE - 6)
-		icon:SetPoint("CENTER", rim)
-		icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-		local mask = card.art:CreateMaskTexture()
-		mask:SetTexture(ROUND_MASK, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
-		mask:SetAllPoints(icon)
-		icon:AddMaskTexture(mask)
-		card.seal, card.sealRim = icon, rim
-	end
-	card.sealRim:SetPoint("CENTER", card.art, "CENTER", -(textWidth + SEAL_GAP) / 2, 1)
-	card.sealRim:SetVertexColor(unpack(style.color))
-	card.sealRim:Show()
-	card.seal:SetTexture(style.icon)
-	card.seal:Show()
-	return (SEAL_SIZE + SEAL_GAP) / 2
-end
-
 local function ShowBurst(kind, label, value, skillStyle, bloodyPreview)
 	if not root then
 		root = CreateFrame("Frame", nil, UIParent)
@@ -481,7 +477,8 @@ local function ShowBurst(kind, label, value, skillStyle, bloodyPreview)
 	local baseSize = TEXT_SIZES[kind]
 	local size = baseSize + math.random(-3, 3)
 	card.bloody = kind == "crit" and (bloodyPreview or SoloParty.db.bloody)
-	card.burst:SetTexture(card.bloody and BLOODY_BURST or BURSTS[DrawVariant(burstVariants, #BURSTS)])
+	card.burst:SetTexture(skillStyle and skillStyle.art or card.bloody and BLOODY_BURST
+		or BURSTS[DrawVariant(burstVariants, #BURSTS)])
 	local secret = kind == "crit" or ns.Secret(value)
 	local valueText = secret and card.secretValue or card.value
 	card.value:SetShown(not secret)
@@ -492,10 +489,9 @@ local function ShowBurst(kind, label, value, skillStyle, bloodyPreview)
 	valueText:SetText(value)
 	valueText:SetTextColor(unpack(theme.text))
 	valueText:SetShadowColor(0.05, 0.03, 0.02, 0.90)
-	card.burst:SetDesaturated(skillStyle ~= nil)
 	if skillStyle then
 		local r, g, b = unpack(skillStyle.color)
-		card.burst:SetVertexColor(0.46 + 0.54 * r, 0.46 + 0.54 * g, 0.46 + 0.54 * b)
+		card.burst:SetVertexColor(1, 1, 1)
 		card.label:SetTextColor(0.55 + 0.45 * r, 0.55 + 0.45 * g, 0.55 + 0.45 * b)
 	else
 		card.label:SetTextColor(0.94, 0.87, 0.72)
@@ -508,13 +504,11 @@ local function ShowBurst(kind, label, value, skillStyle, bloodyPreview)
 	-- Critical damage is secret. Its text and text width must stay out of layout calculations.
 	local textWidth = secret and 220
 		or math.max(ns.Number(card.label:GetStringWidth(), 220), ns.Number(card.value:GetStringWidth(), 220))
-	local textX = SetSkillSeal(card, skillStyle, textWidth)
-	card.label:SetPoint("CENTER", card.art, "CENTER", textX, size * 0.43)
-	valueText:SetPoint("CENTER", card.art, "CENTER", textX, -size * 0.24)
+	card.label:SetPoint("CENTER", card.art, "CENTER", 0, size * 0.43)
+	valueText:SetPoint("CENTER", card.art, "CENTER", 0, -size * 0.24)
 	local width, height = math.max(225, textWidth * 1.50 + 30), 55 + size * 1.45
 	if skillStyle then
-		-- Reserve the seal and its gap as part of the lettering area, clear of the jagged frame.
-		width = math.max(width, (textWidth + SEAL_SIZE + SEAL_GAP) * 1.40 + 31)
+		width = math.max(235, width)
 	end
 	card.width, card.height = width, height
 	card.art:SetSize(width, height)
@@ -537,7 +531,7 @@ local function ShowBurst(kind, label, value, skillStyle, bloodyPreview)
 	if card.bloody then
 		SplashBlood(w, h)
 	end
-	PlayBurstSound(kind)
+	PlayBurstSound(kind, skillStyle)
 end
 
 local function ShowMoney(kind, amount)
@@ -636,7 +630,13 @@ function SoloParty:UNIT_COMBAT(_, unit, event, flagText, amount)
 end
 
 function SoloParty:OnOptionChanged(key)
-	if key == "sounds" or key == "critSound" then
+	if key == "sounds" then
+		if not self.db.sounds then
+			StopSkillSound()
+		end
+		return
+	end
+	if key == "critSound" then
 		return
 	end
 	if key == "bloody" then
@@ -673,11 +673,9 @@ function SoloParty:OnOptionChanged(key)
 	self:ToggleEvent("CHAT_MSG_SKILL", enabled, self.CHAT_MSG_SKILL)
 	self:ToggleEvent("UNIT_COMBAT", enabled and self.db.criticals, self.UNIT_COMBAT)
 	if not enabled then
+		StopSkillSound()
 		HideBlood()
-		if previewTimer then
-			previewTimer:Cancel()
-			previewTimer = nil
-		end
+		CancelPreview()
 		if root then
 			for _, card in pairs(cards) do
 				card.art:Hide()
@@ -700,9 +698,7 @@ local PREVIEW_STEPS = {
 }
 
 local function Preview()
-	if previewTimer then
-		previewTimer:Cancel()
-	end
+	CancelPreview()
 	local step = 1
 	local function Advance()
 		PREVIEW_STEPS[step]()
@@ -713,14 +709,21 @@ local function Preview()
 end
 
 local function PreviewBloody()
-	if previewTimer then
-		previewTimer:Cancel()
-		previewTimer = nil
-	end
+	CancelPreview()
 	ShowBurst("crit", L.SOLO_PARTY_CRIT, "1234", nil, true)
 end
 -- Also the test button of the Bloody entry in the portrait mode window.
 SoloParty.PreviewBloody = ns.Measured("SoloParty: test Bloody critical", PreviewBloody)
+
+local PREVIEW_SKILL_IDS = { 356, 164, 186, 182, 185, 202, 197, 393, 165, 171, 129, 333, 40, 95, 43, 44, 45, 162, 228, 633, 3012 }
+local previewSkillIndex = 0
+local function PreviewSkill()
+	CancelPreview()
+	previewSkillIndex = previewSkillIndex % #PREVIEW_SKILL_IDS + 1
+	local id = PREVIEW_SKILL_IDS[previewSkillIndex]
+	local name = L.TOOLTIP_RECIPE_PROFESSIONS[id] or L.SOLO_PARTY_PREVIEW_SKILL_NAMES[id]
+	ShowBurst("skill", name, L.SOLO_PARTY_RANK:format(75), PROFESSION_STYLES[id] or SKILL_STYLES[id])
+end
 
 SoloParty.options = {
 	{ key = "enabled", type = "toggle", name = L.SOLO_PARTY_ENABLED, desc = L.SOLO_PARTY_DESC, new = true },
@@ -731,5 +734,7 @@ SoloParty.options = {
 	{ key = "bloody", type = "toggle", name = L.SOLO_PARTY_BLOODY, desc = L.SOLO_PARTY_BLOODY_DESC, parent = "criticals", new = true },
 	{ type = "button", id = "bloodyPreview", name = L.SOLO_PARTY_BLOODY_PREVIEW, text = L.SOLO_PARTY_BLOODY_PREVIEW_BUTTON,
 		desc = L.SOLO_PARTY_BLOODY_PREVIEW_DESC, func = SoloParty.PreviewBloody },
+	{ type = "button", id = "skillPreview", name = L.SOLO_PARTY_SKILL_PREVIEW, text = L.SOLO_PARTY_SKILL_PREVIEW_BUTTON,
+		desc = L.SOLO_PARTY_SKILL_PREVIEW_DESC, func = PreviewSkill },
 	{ type = "button", name = L.SOLO_PARTY_PREVIEW, text = L.SOLO_PARTY_PREVIEW_BUTTON, func = Preview },
 }

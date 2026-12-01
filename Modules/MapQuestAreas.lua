@@ -3,7 +3,8 @@
 -- World map: Blizzard's single QuestBlobPinTemplate pin draws the area in Refresh; a hook
 -- clears it again. Minimap: the client draws the area itself. Measured in Forever 1.60: the
 -- Set*BlobAlpha methods change nothing, the Set*BlobTexture methods do, so it gets a
--- transparent texture.
+-- transparent texture. It must be a BLP (Media/Empty.blp): a TGA showed the green
+-- missing-texture fill there, even after a client restart.
 local _, ns = ...
 local L = ns.L
 

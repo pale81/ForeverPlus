@@ -816,6 +816,8 @@ end)()
 		CameraKeepCharacterCentered = "1", CameraReduceUnexpectedMovement = "1", test_cameraDynamicPitch = "0",
 		test_cameraOverShoulder = "0", test_cameraDynamicPitchBaseFovPad = "0.4",
 		test_cameraDynamicPitchSmartPivotCutoffDist = "10",
+		test_cameraTargetFocusInteractEnable = "0",
+		test_cameraTargetFocusInteractStrengthYaw = "0.8", test_cameraTargetFocusInteractStrengthPitch = "0.45",
 		cameraDistanceMaxZoomFactor = "2", cameraYawMoveSpeed = "180",
 	}
 	local now, zoom, activeKind, inCombat = 200, 5.5, nil, false
@@ -846,17 +848,30 @@ end)()
 	assert(cvars.CameraKeepCharacterCentered == "0" and cvars.test_cameraDynamicPitch == "1"
 		and cvars.test_cameraDynamicPitchSmartPivotCutoffDist == "0",
 		"merchant bubble enables action camera pitch and clears smart-pivot cutoff immediately")
+	assert(cvars.test_cameraTargetFocusInteractEnable == "1" and cvars.test_cameraTargetFocusInteractStrengthPitch == "1"
+		and cvars.test_cameraTargetFocusInteractStrengthYaw == "0", "merchant bubble focuses the NPC vertically")
 	local blender = uv(uv(camera.Apply, "BlendTo"), "blender")
 	now = now + 1.0
 	blender.scripts.OnUpdate(blender, 1.0)
 	assert(cvars.test_cameraDynamicPitchBaseFovPad == "0.08" and cvars.test_cameraOverShoulder == "1"
 		and math.abs(zoom - 9.5) < 1e-4,
 		"merchant bubble settles at zoomed-out, upward-tilted framing")
+	local listeners = uv(ns.RegisterEvent, "listeners")
+	listeners.PLAYER_LEAVING_WORLD[camera]()
+	assert(cvars.test_cameraTargetFocusInteractEnable == "0", "leaving the world releases standalone NPC focus")
+	camera.OnDialogChanged()
+	assert(cvars.test_cameraTargetFocusInteractEnable == "0", "a late dialog update does not apply focus during loading")
+	listeners.PLAYER_ENTERING_WORLD[camera]()
+	camera.OnDialogChanged()
+	assert(cvars.test_cameraTargetFocusInteractEnable == "1", "a dialog once again gets NPC focus after a world transition")
 
 	-- Closing the bubble glides back to original zoom/CVars and fully restores CameraKeepCharacterCentered and DynamicPitch.
 	activeKind = nil
 	camera.OnDialogChanged()
+	camera.OnDialogChanged() -- another close notification while the camera is returning
 	assert(cvars.test_cameraDynamicPitchSmartPivotCutoffDist == "10", "cutoff restores immediately when leaving bubble")
+	assert(cvars.test_cameraTargetFocusInteractEnable == "0" and cvars.test_cameraTargetFocusInteractStrengthPitch == "0.45"
+		and cvars.test_cameraTargetFocusInteractStrengthYaw == "0.8", "closing restores the NPC focus settings")
 	now = now + 1.2
 	blender.scripts.OnUpdate(blender, 1.2)
 	assert(cvars.CameraKeepCharacterCentered == "1" and cvars.test_cameraDynamicPitch == "0"
@@ -864,12 +879,29 @@ end)()
 		and math.abs(zoom - 5.5) < 1e-4 and next(camera.db.saved) == nil,
 		"closing bubble restores all CVars and player zoom cleanly")
 
+	activeKind = "TRAINER_SHOW"
+	camera.OnDialogChanged()
+	now = now + 1
+	blender.scripts.OnUpdate(blender, 1)
+	activeKind = nil
+	camera.OnDialogChanged()
+	now = now + 0.5
+	blender.scripts.OnUpdate(blender, 0.5)
+	activeKind = "TRAINER_SHOW"
+	camera.OnDialogChanged()
+	activeKind = nil
+	camera.OnDialogChanged()
+	now = now + 1
+	blender.scripts.OnUpdate(blender, 1)
+	assert(math.abs(zoom - 5.5) < 1e-4, "reopening during the return keeps the player's original zoom")
+
 	-- Combat blocks starting a standalone bubble camera session.
 	inCombat = true
 	activeKind = "MERCHANT_SHOW"
 	camera.OnDialogChanged()
 	assert(cvars.test_cameraDynamicPitch == "0" and next(camera.db.saved) == nil,
 		"no standalone camera shift during combat lockdown")
+	assert(cvars.test_cameraTargetFocusInteractEnable == "0", "no standalone NPC focus during combat lockdown")
 	inCombat, activeKind = false, nil
 
 	-- 3) Full Cinematic Camera mode: merchant bubble engages immediately without the 0.6 s HOLD wait.
@@ -883,6 +915,7 @@ end)()
 	camera.OnDialogChanged() -- no 0.6 s hold elapsed
 	assert(cvars.test_cameraDynamicPitchSmartPivotCutoffDist == "0",
 		"full Cinematic Camera frames merchant bubble without waiting for HOLD")
+	assert(cvars.test_cameraTargetFocusInteractEnable == "1", "full Cinematic Camera also focuses the NPC")
 	now = now + 1.0
 	blender.scripts.OnUpdate(blender, 1.0)
 	assert(cvars.test_cameraDynamicPitchBaseFovPad == "0.08" and math.abs(zoom - 9.5) < 1e-4,
@@ -896,16 +929,36 @@ end)()
 	P.current = { view = merchant }
 	dialog.UpdateTools(merchant)
 	assert(button:IsShown() and button.enabledLook == true, "camera tool shows the enabled cinematic framing")
+	cvars.test_cameraTargetFocusInteractStrengthPitch = "0.6" -- changed outside the addon
 	button:GetScript("OnClick")(button)
 	assert(camera.db.bubble == false and dialog.IsCameraFitOn() == false, "toolbar toggle disables Camera.db.bubble when Cinematic Camera is on")
 	assert(button:IsShown() and button.enabledLook == false, "turning off camera framing keeps the button visible")
+	assert(cvars.test_cameraTargetFocusInteractEnable == "0" and cvars.test_cameraTargetFocusInteractStrengthPitch == "0.6",
+		"turning off bubble framing preserves a pitch strength changed by the player")
 	button:GetScript("OnClick")(button)
 	assert(camera.db.bubble == true and button:IsShown() and button.enabledLook == true,
 		"the dimmed button turns cinematic framing back on")
+	activeKind = nil
+	camera.OnDialogChanged()
+	now = now + 0.7
+	camera.Update()
+	now = now + 1
+	blender.scripts.OnUpdate(blender, 1)
+	activeKind = "MERCHANT_SHOW"
+	camera.OnDialogChanged()
+	activeKind = nil
+	camera.OnDialogChanged()
+	now = now + 0.7
+	camera.Update()
+	now = now + 3
+	blender.scripts.OnUpdate(blender, 3)
+	assert(math.abs(zoom - 5.5) < 1e-4, "Cinematic Camera also retains the original zoom when the merchant reopens")
 	P.current = current
 	camera.db.enabled, camera.db.bubble = false, true
-	camera:OnOptionChanged("enabled", false)
 	dialog.db.camera = false
+	camera:OnOptionChanged("enabled", false)
+	assert(cvars.test_cameraTargetFocusInteractEnable == "0" and cvars.test_cameraTargetFocusInteractStrengthPitch == "0.6",
+		"stopping Cinematic Camera restores temporary NPC focus")
 	for _, view in ipairs({ merchant, { kind = "MERCHANT_SHOW" }, { kind = "TRAINER_SHOW", tools = { locked = false } } }) do
 		dialog.UpdateTools(view)
 		assert(button:IsShown() and button.enabledLook == false, "camera tool is visible when framing is off in " .. view.kind)

@@ -33,6 +33,7 @@
 			frame.SetUnit = function(self, unit) self.unit = unit end
 			frame.GetModelFileID = function() return loaded and 12345 or nil end
 			frame.SetFacing = function(self, facing) self.facing = facing end
+			frame.SetModelAlpha = function(self, alpha) self.modelAlpha = alpha end
 			frame.SetPortraitZoom = function(self, zoom) self.zoom = zoom end
 			frame.SetAnimation = function(self, animation) self.animation = animation end
 			frame.ClearModel = function(self) self.unit = nil end
@@ -67,8 +68,9 @@
 	local tick = holder:GetScript("OnUpdate")
 	loaded = true
 	tick(holder, 0.1)
-	assert(model:GetAlpha() > 0 and model:GetAlpha() < 1, "the loaded head is half transparent")
-	assert(model.facing and math.abs(model.facing) > 1.5 and model.zoom == 1, "the head is turned sideways and framed")
+	assert(model:GetAlpha() == 1 and model.modelAlpha > 0 and model.modelAlpha < 1, "the loaded head is lightly transparent")
+	assert(model.facing and model.facing < 0 and model.facing > -1.5 and model.zoom == 1,
+		"the head is framed and half turned to the left, still facing the player")
 	tick(holder, 0.1)
 	assert(model.animation == 0, "without a line the head stands still")
 

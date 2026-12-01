@@ -1,16 +1,19 @@
--- Dialog: the speaker in profile (option "profile"). Instead of the bubble the NPC's head stands large, turned
--- sideways and half transparent above the choices at the bottom of the screen; the reader speaks the words
--- (voice only, as with the free-standing choices). The head talks while its line plays and stands still otherwise.
+-- Dialog: the speaker in profile (option "profile"). Instead of the bubble the NPC's head speaks from the upper
+-- right, half turned towards the player and lightly transparent; only the choices stay at the bottom of the screen.
+-- The reader speaks the words (voice only, as with the free-standing choices). The head talks while its line plays
+-- and stands still otherwise.
 local _, ns = ...
 local Dialog = ns:GetModule("Dialog")
 local P = ns.DialogPrivate
 local Profile = {}
 P.Profile = Profile
 
-local SIZE = 300        -- width and height of the head
-local ALPHA = 0.65      -- half transparent: the world stays visible through the face
-local FACING = math.pi / 2 -- turned a quarter: profile
-local LIFT = 6          -- room between the head and the choices below it
+local SIZE = 200        -- width and height of the head
+local ALPHA = 0.5       -- lightly transparent: the world stays visible through the face
+-- Half turned to the left, towards the middle of the screen and the player (pi / 2 showed the back of the head,
+-- looking right).
+local FACING = -0.6
+local RIGHT, TOP = -230, -130 -- upper right, left of the minimap and below the buffs
 local TALK, STAND = 60, 0 -- animations: talk (as the reader's portraits use it) and stand
 local TALK_REPEAT = 2   -- the talk animation plays once: start it again after this many seconds
 local LOAD_WAIT = 2     -- a model that has not loaded by then is given up (no head for this speaker)
@@ -45,25 +48,12 @@ local function Create(parent)
 	local holder = CreateFrame("Frame", nil, parent)
 	holder:SetSize(SIZE, SIZE)
 	holder:EnableMouse(false)
-	-- Behind the choices and the subtitles (these cover the neck when a line has no recording); set before the
-	-- model and its shade are made, so they take it on.
+	-- Behind the rest of the interface; set before the model is made, so it takes it on.
 	holder:SetFrameStrata("LOW")
 	local model = CreateFrame("PlayerModel", nil, holder)
 	model:SetAllPoints()
 	model:EnableMouse(false)
 	holder.Model = model
-	-- The model ends hard at its lower edge (a model takes no mask): a soft shade over the neck.
-	local cover = CreateFrame("Frame", nil, holder)
-	cover:SetAllPoints()
-	cover:EnableMouse(false)
-	cover:SetFrameLevel(model:GetFrameLevel() + 1)
-	local shade = cover:CreateTexture(nil, "ARTWORK")
-	shade:SetPoint("BOTTOMLEFT")
-	shade:SetPoint("BOTTOMRIGHT")
-	shade:SetHeight(SIZE * 0.3)
-	shade:SetTexture([[Interface\Buttons\WHITE8x8]])
-	shade:SetGradient("VERTICAL", CreateColor(0, 0, 0, 0.55), CreateColor(0, 0, 0, 0))
-	holder.Shade = shade
 	holder:Hide()
 	return holder
 end
@@ -98,8 +88,9 @@ local function Tick(holder, elapsed)
 			holder.loaded = true
 			pcall(model.SetPortraitZoom, model, 1)
 			pcall(model.SetFacing, model, FACING)
-			model:SetAlpha(ALPHA)
-			holder.Shade:Show()
+			-- The frame's alpha did not reach the drawn model (it stayed opaque): the model's own alpha.
+			pcall(model.SetModelAlpha, model, ALPHA)
+			model:SetAlpha(1)
 		elseif holder.age >= LOAD_WAIT then
 			Profile.Stop(holder:GetParent())
 		end
@@ -122,7 +113,7 @@ function Profile.Update(frame, view, unit)
 	local holder = frame.Profile or Create(frame)
 	frame.Profile = holder
 	holder:ClearAllPoints()
-	holder:SetPoint("BOTTOM", frame, "TOP", 0, LIFT)
+	holder:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", RIGHT, TOP)
 	local key = UnitKey(unit)
 	if holder.key == key and holder:IsShown() then
 		return -- the same speaker: the head stays and keeps talking
@@ -131,7 +122,6 @@ function Profile.Update(frame, view, unit)
 	local model = holder.Model
 	-- Hidden until loaded: an unloaded model shows nothing or a grey box.
 	model:SetAlpha(0)
-	holder.Shade:Hide()
 	if not pcall(model.SetUnit, model, unit) then
 		return
 	end

@@ -4,6 +4,7 @@
 -- player's position are remembered; the world map shows them with the inns.
 -- /fp gasthäuser export shows the list as text to pass on so it can ship
 -- with a later update (Data/Inns.lua).
+-- Optionally the "Make this inn your home?" dialog is confirmed at once.
 local _, ns = ...
 local L = ns.L
 
@@ -12,6 +13,7 @@ local Innkeepers = ns:NewModule("Innkeepers", {
 	order = 11.7,
 	defaults = {
 		record = true,
+		autoBind = true,
 	},
 })
 
@@ -65,8 +67,24 @@ local function OnGossipShow()
 	end
 end
 
+-- Same calls as the dialog's OnAccept (Blizzard_StaticPopup_Game, CONFIRM_BINDER);
+-- the dialog may be shown after this handler, so it is hidden a frame later.
+local function OnConfirmBinder()
+	if Innkeepers.db.record then
+		Record()
+	end
+	if Innkeepers.db.autoBind then
+		C_PlayerInteractionManager.ConfirmationInteraction(Enum.PlayerInteractionType.Binder)
+		C_PlayerInteractionManager.ClearInteraction(Enum.PlayerInteractionType.Binder)
+		ns.After("Innkeepers: HidePopup (timer)", 0, function()
+			StaticPopup_Hide("CONFIRM_BINDER")
+		end)
+	end
+end
+
 Innkeepers.Record = Record
 Innkeepers.OnGossipShow = OnGossipShow
+Innkeepers.OnConfirmBinder = OnConfirmBinder
 
 function Innkeepers.ExportText(list)
 	local lines = { ns.ExportTag("inns"), L.INNS_EXPORT_HEADER }
@@ -107,7 +125,7 @@ end
 
 function Innkeepers:Apply()
 	self:ToggleEvent("GOSSIP_SHOW", self.db.record, OnGossipShow)
-	self:ToggleEvent("CONFIRM_BINDER", self.db.record, Record)
+	self:ToggleEvent("CONFIRM_BINDER", self.db.record or self.db.autoBind, OnConfirmBinder)
 end
 
 function Innkeepers:OnInitialize()
@@ -124,4 +142,5 @@ end
 
 Innkeepers.options = {
 	{ key = "record", type = "toggle", name = L.INNS_RECORD, desc = L.INNS_RECORD_DESC },
+	{ key = "autoBind", type = "toggle", name = L.INNS_AUTO_BIND, desc = L.INNS_AUTO_BIND_DESC },
 }

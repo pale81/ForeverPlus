@@ -438,6 +438,11 @@ local function PlaceCurrent()
 		P.bubble:SetClampedToScreen(true)
 		P.bubble:SetClampRectInsets(0, 0, 0, 0)
 		local film = P.Film.Active(P.current.view)
+		-- In the film the NPC's plate (name, health) does not hang over the scene.
+		local plate = film and Dialog.db.hidePlate and NpcNameplate()
+		if plate then
+			HidePlate(plate)
+		end
 		P.bubble:SetPoint("BOTTOM", UIParent, "BOTTOM", 0, film and P.Film.ListBottom(UIParent:GetHeight()) or 150)
 		P.bubble:SetAlpha(1)
 		P.bubble:Show()

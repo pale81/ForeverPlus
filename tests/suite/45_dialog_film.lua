@@ -24,6 +24,10 @@
 	local savedGUID, savedExists, savedGossip, savedGoodbye = UnitGUID, UnitExists, C_GossipInfo, rawget(_G, "GOODBYE")
 	GOODBYE = "Lebt wohl" -- a made-up value in the test frames, a text in the game
 	local saved = { dialog.db.enabled, dialog.db.cinematic, dialog.db.profile }
+	local wanderlust = ns:GetModule("Wanderlust")
+	local wanderlustOn = wanderlust.db.enabled
+	wanderlust.db.enabled = false
+	UIParent:SetAlpha(1)
 	local guid = "Creature-0-1-1-1-1-1"
 	local style = "subtitle"
 	local modelCreated
@@ -59,6 +63,9 @@
 	local frame = ForeverPlusDialogBubble
 	local bars = frame.FilmBars
 	assert(style == "none", "the film switches the reader to voice only")
+	assert(UIParent:GetAlpha() == 0, "the interface fades out for the film")
+	ns.DialogPrivate.Film.ShowUI()
+	assert(UIParent:GetAlpha() == 1, "and comes back at once (combat)")
 	assert(dialog.FilmKind() == "GOSSIP_SHOW" and camera.State().dialogFilm, "the camera is told about the film")
 	assert(bars and bars:IsShown() and not bars.Top:IsShown(), "the bars start closed")
 	bars:GetScript("OnUpdate")(bars, 0.6)
@@ -83,6 +90,22 @@
 	dialog:Apply()
 	assert(not frame.FilmShade:IsShown(), "switched off: no shadow under the list")
 	assert(not bars:IsShown() and dialog.FilmKind() == nil and style == "subtitle", "switched off: no bars, the reader as before")
+	assert(UIParent:GetAlpha() == 1, "the interface is back")
+
+	-- Wanderlust hiding the interface itself (or without the bubble): the film leaves the interface to it.
+	wanderlust.db.enabled = true
+	local savedHiding, savedBubbles = wanderlust.IsHidingUI, wanderlust.db.showBubbles
+	wanderlust.IsHidingUI = function() return true end
+	film.HideUI(frame)
+	assert(UIParent:GetAlpha() == 1, "Wanderlust's hidden interface is not touched")
+	wanderlust.IsHidingUI, wanderlust.db.showBubbles = function() return false end, false
+	film.HideUI(frame)
+	assert(UIParent:GetAlpha() == 1, "Wanderlust that would hide the bubble keeps the interface")
+	wanderlust.db.showBubbles = true
+	film.HideUI(frame)
+	assert(UIParent:GetAlpha() == 0, "Wanderlust waiting with the interface shown: the film hides it")
+	film.ShowUI()
+	wanderlust.IsHidingUI, wanderlust.db.showBubbles, wanderlust.db.enabled = savedHiding, savedBubbles, wanderlustOn
 
 	dialog.db.enabled, dialog.db.cinematic, dialog.db.profile = unpack(saved)
 	dialog:Apply()

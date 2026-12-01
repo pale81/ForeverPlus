@@ -235,7 +235,13 @@ local function RenderView(view)
 	if view.name and view.name ~= "" and not wordsHidden and not screen then
 		AddText(view.name, palette.name)
 	elseif film and view.name and view.name ~= "" then
-		AddText(view.name, palette.name, _G.GameFontNormalLarge and "GameFontNormalLarge" or nil, "CENTER")
+		-- The name in the fantasy font of the quest titles, a thin golden line below it.
+		local name = AddText(view.name, palette.name, _G.Fancy24Font and "Fancy24Font" or "GameFontNormalLarge", "CENTER")
+		P.Film.PlaceDivider(frame, name)
+		y = y + 6
+	end
+	if film and not (view.name and view.name ~= "") then
+		P.Film.PlaceDivider(frame, nil)
 	end
 	-- Buttons side by side at the bottom: main step, "back" (when there is a step before), close.
 	local buttons = {}

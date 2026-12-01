@@ -268,6 +268,7 @@ local combatBuffWatch, combatBuffClass, combatBuffPending
 local combatBuffChoice, combatBuffNames
 local combatBuffExpiration, combatBuffAuraID, combatBuffTimer -- nil = unknown, false = active, 0 = absent
 local refreshCombatAuras, refreshCombatButtons
+local combatStatsChanged = false -- stats changed out of combat: choose anew at the pull
 local combatBuffButtons = {}
 
 local function ReadCombatBuff()
@@ -406,7 +407,14 @@ local function UpdateCombatBuffWatch()
 		if not combatBuffWatch then
 			combatBuffWatch = CreateFrame("Frame")
 			combatBuffWatch:SetScript("OnEvent", ns.Measured("Visuals: combat buff event", function(_, event, _, updateInfo, spellID)
-				if PALADIN_SPELL_EVENTS[event] then
+				if event == "UNIT_STATS" or event == "UNIT_ATTACK_POWER" then
+					-- They fire all through a fight. Only the shaman's shield choice reads stats, and the advisor keeps
+					-- that unchanged in combat: a change before the pull is picked up at the pull.
+					if not InCombatLockdown() then
+						combatStatsChanged = true
+					end
+					return
+				elseif PALADIN_SPELL_EVENTS[event] then
 					P.refreshCombatChoice = true
 				elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
 					local id = ns.Number(spellID)
@@ -430,6 +438,10 @@ local function UpdateCombatBuffWatch()
 					end
 					refreshCombatAuras = true
 					refreshCombatButtons = refreshCombatButtons or event == "PLAYER_REGEN_DISABLED"
+					if event == "PLAYER_REGEN_DISABLED" and combatStatsChanged then
+						combatStatsChanged = false
+						P.refreshCombatChoice = true
+					end
 				elseif event ~= "ACTION_USABLE_CHANGED" and event ~= "ACTIONBAR_UPDATE_USABLE" then
 					refreshCombatButtons = true
 				elseif not (P.refreshCombatChoice or refreshCombatAuras or refreshCombatButtons or next(combatBuffButtons)) then

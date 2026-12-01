@@ -11,12 +11,9 @@ ns.MapQuestAreas = QuestAreas
 local BLOB_TEMPLATE = "QuestBlobPinTemplate"
 -- The client has no getters for these. Before the first switch-off they stay untouched;
 -- switching back on sets full alpha (assumed default, a /reload restores the client's own).
--- Measured in game (Forever 1.60): the Quest and Task alphas alone left the minimap area
--- visible, it only went away once the Arch alphas were 0 as well.
 local MINIMAP_SETTERS = {
 	"SetQuestBlobInsideAlpha", "SetQuestBlobOutsideAlpha", "SetQuestBlobRingAlpha",
 	"SetTaskBlobInsideAlpha", "SetTaskBlobOutsideAlpha", "SetTaskBlobRingAlpha",
-	"SetArchBlobInsideAlpha", "SetArchBlobOutsideAlpha", "SetArchBlobRingAlpha",
 }
 
 local hooked = {}

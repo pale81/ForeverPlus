@@ -41,9 +41,16 @@ local DIALOG_BUBBLE = {
 	instant = true,
 }
 
+-- A talk as in a film (Dialog, option "profile"): close over the shoulder, the NPC large beside the player.
+local DIALOG_FILM = {
+	key = "dialogFilm", option = "bubble", zoom = 4.5, shoulder = 1.1, pad = 0.2, cutoff = 0, duration = 1,
+	instant = true,
+}
+
 local SITUATIONS = {
 	{ key = "taxi", zoom = 12, shoulder = 0, pad = 0.35 },
 	{ key = "teleport", shoulder = 0, pad = 0.3, rotate = 45 },
+	DIALOG_FILM,
 	MERCHANT_BUBBLE,
 	DIALOG_BUBBLE,
 	{ key = "talk", zoom = 7, shoulder = 1.6, pad = 0.3 },
@@ -417,6 +424,11 @@ local function DialogSituationForKind(kind)
 	return nil
 end
 
+local function FilmKind()
+	local dialog = ns:GetModule("Dialog")
+	return dialog and dialog.FilmKind and dialog.FilmKind() or nil
+end
+
 local stateCache = { close = true }
 
 function Camera.State()
@@ -425,6 +437,7 @@ function Camera.State()
 	stateCache.teleport = CastingTeleport()
 	stateCache.merchantBubble = bubbleKind == "MERCHANT_SHOW" or bubbleKind == "TRAINER_SHOW"
 	stateCache.dialogBubble = bubbleKind ~= nil and not stateCache.merchantBubble
+	stateCache.dialogFilm = FilmKind() ~= nil
 	stateCache.talk = Flag(UnitExists("npc"))
 	stateCache.combat = Flag(InCombatLockdown())
 	stateCache.mounted = Flag(IsMounted())
@@ -456,8 +469,9 @@ function Camera.OnDialogChanged()
 		return
 	end
 	local dialog = ns:GetModule("Dialog")
-	local kind = dialog and dialog.db and dialog.db.camera and not InCombatLockdown() and ActiveBubbleKind() or nil
-	local situation = DialogSituationForKind(kind)
+	local framing = dialog and dialog.db and dialog.db.camera and not InCombatLockdown()
+	local kind = framing and ActiveBubbleKind() or nil
+	local situation = framing and FilmKind() and DIALOG_FILM or DialogSituationForKind(kind)
 	if situation then
 		if not dialogSession then
 			dialogSession = true

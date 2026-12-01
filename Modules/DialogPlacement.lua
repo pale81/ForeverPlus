@@ -352,7 +352,7 @@ local function Hide()
 	RestorePlate()
 	if P.bubble then
 		Portrait.Stop(P.bubble.Portrait)
-		P.Profile.Stop(P.bubble)
+		P.Film.Stop(P.bubble)
 		P.bubble:Hide()
 		P.bubble:ClearAllPoints()
 	end
@@ -437,7 +437,8 @@ local function PlaceCurrent()
 		if plateWatch then plateWatch:Hide() end
 		P.bubble:SetClampedToScreen(true)
 		P.bubble:SetClampRectInsets(0, 0, 0, 0)
-		P.bubble:SetPoint("BOTTOM", UIParent, "BOTTOM", 0, 150)
+		local film = P.Film.Active(P.current.view)
+		P.bubble:SetPoint("BOTTOM", UIParent, "BOTTOM", 0, film and P.Film.ListBottom(UIParent:GetHeight()) or 150)
 		P.bubble:SetAlpha(1)
 		P.bubble:Show()
 		P.bubble.Fade:Stop()

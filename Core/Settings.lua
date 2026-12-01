@@ -279,7 +279,7 @@ local PAGES = {
 			"repairMessage", "junkButton", "markMessage", "junkPerCharacter", "markWorseReward", "markUnusableBound", "junkList") },
 		{ "Items", header = L.ITEMS_BAGS, keys = Keys("autoSort", "sortSkip", "bagMenu", "moneyPickup", "fullSound", "fullSoundChoice", "fullSoundTest") },
 		{ "BankView" },
-		{ "Items", header = L.ITEMS_DISPLAY, keys = Keys("questReward", "upgradeArrow", "rewardUpgrade", "scoreSpec", "upgradeScore",
+		{ "Items", header = L.ITEMS_DISPLAY, keys = Keys("questReward", "upgradeArrow", "upgradePercent", "rewardUpgrade", "scoreSpec", "upgradeScore",
 			"upgradePopup", "upgradeCelebrate", "upgradeMarkOld", "upgradeStyle") },
 		{ "StatRank", header = L.STATRANK_TITLE },
 		{ "Upgrades", header = L.UPGRADES_TITLE },

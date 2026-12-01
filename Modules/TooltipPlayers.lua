@@ -453,10 +453,12 @@ end
 -- so the arrow stays inside instead of overlapping the item name (falling back to the top edge
 -- only if padding cannot be read or changed).
 local compareArrows = {}
+-- Gain in percent left of the hovered item's arrow (option "upgradePercent").
+local compareLabels = {}
 local comparePadding = {}
 -- Blizzard can clear the side-by-side comparison while the bag item stays open.
 local bagDowngradeTooltip
-local ARROW_SIZE, ARROW_INSET, ARROW_GAP, TITLE_LEFT_INSET = 22, 6, 6, 10
+local ARROW_SIZE, ARROW_INSET, ARROW_GAP, TITLE_LEFT_INSET, LABEL_GAP = 22, 6, 6, 10, 2
 
 local function ReadPadding(tooltip)
 	if type(tooltip.GetPadding) ~= "function" then
@@ -506,6 +508,9 @@ local function HideCompareArrows(keep1, keep2)
 	for tooltip, arrow in pairs(compareArrows) do
 		if tooltip ~= keep1 and tooltip ~= keep2 and tooltip ~= bagDowngradeTooltip then
 			arrow:Hide()
+			if compareLabels[tooltip] then
+				compareLabels[tooltip]:Hide()
+			end
 			ResetComparePadding(tooltip)
 		end
 	end
@@ -534,13 +539,20 @@ local function LayoutCompareArrow(tooltip)
 	local okWidth, width = pcall(tooltip.GetWidth, tooltip)
 	titleWidth = okTitle and ns.Number(titleWidth)
 	width = okWidth and ns.Number(width)
+	local label = compareLabels[tooltip]
+	local labelWidth = 0
+	if label and label:IsShown() then
+		local okLabel, value = pcall(label.GetStringWidth, label)
+		value = okLabel and ns.Number(value)
+		labelWidth = value and value + LABEL_GAP or 0
+	end
 	local collides = false
 	if titleWidth and width then
 		local right, bottom, left, top = ReadPadding(tooltip)
 		local added = comparePadding[tooltip] or 0
 		local baseRight = right and math.max(0, right - added) or 0
 		local baseWidth = right and (width - (right - baseRight)) or width
-		local neededWidth = (left or 0) + TITLE_LEFT_INSET + titleWidth + ARROW_GAP + ARROW_SIZE + ARROW_INSET
+		local neededWidth = (left or 0) + TITLE_LEFT_INSET + titleWidth + ARROW_GAP + labelWidth + ARROW_SIZE + ARROW_INSET
 		local extra = math.ceil(neededWidth - baseWidth)
 		if extra > 0 then
 			if right and (baseRight + extra == right or ApplyPadding(tooltip, baseRight + extra, bottom, left, top)) then
@@ -561,15 +573,36 @@ local function LayoutCompareArrow(tooltip)
 	else
 		arrow:SetPoint("TOPRIGHT", tooltip, "TOPRIGHT", -ARROW_INSET, -ARROW_INSET)
 	end
+	if label and label:IsShown() then
+		label:ClearAllPoints()
+		label:SetPoint("RIGHT", arrow, "LEFT", -LABEL_GAP, 0)
+	end
 end
 
-local function ShowCompareArrow(tooltip, state)
+local function ShowCompareArrow(tooltip, state, percent)
 	local arrow = compareArrows[tooltip]
 	if not arrow then
 		arrow = tooltip:CreateTexture(nil, "OVERLAY", nil, 7)
 		arrow:SetAtlas("bags-greenarrow")
 		arrow:SetSize(ARROW_SIZE, ARROW_SIZE)
 		compareArrows[tooltip] = arrow
+	end
+	local label = compareLabels[tooltip]
+	if percent and tooltip ~= bagDowngradeTooltip then
+		if not label then
+			label = tooltip:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+			compareLabels[tooltip] = label
+		end
+		label:SetText(L.ITEMS_UPGRADE_PERCENT:format(percent))
+		-- Same colours as the arrow: green, grey when only the level is missing.
+		if state == "later" then
+			label:SetTextColor(0.6, 0.6, 0.6)
+		else
+			label:SetTextColor(0.1, 1, 0.1)
+		end
+		label:Show()
+	elseif label then
+		label:Hide()
 	end
 	LayoutCompareArrow(tooltip)
 	ns.SetItemComparisonArrow(arrow, tooltip == bagDowngradeTooltip and "worse" or state)
@@ -698,11 +731,11 @@ local function UpdateCompareArrows(manager)
 		compareTrace.result = L.TOOLTIP_COMPARE_NONE_SHOWN
 		return
 	end
-	local winner, value = ns.CompareWinner(link, worn)
+	local winner, value, percent = ns.CompareWinner(link, worn)
 	compareTrace.result = tostring(winner) .. " " .. tostring(value)
 	if winner == "hovered" then
 		HideCompareArrows(tooltip)
-		ShowCompareArrow(tooltip, value)
+		ShowCompareArrow(tooltip, value, percent)
 	elseif winner == "worn" then
 		local wornTip = wornTips[value]
 		local showWorse = tooltip ~= bagDowngradeTooltip and ns.ItemLinkUpgradeState(link) == "worse"

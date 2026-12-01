@@ -736,9 +736,19 @@ function ns.ItemLinkRating(link)
 	return gain, Items.UseBlock(data.lines, LevelPattern())
 end
 
+-- Gain over the worn item in percent, rounded; nil without a positive worn rating or below 1 %.
+function ns.UpgradePercent(score, equippedScore)
+	if type(score) ~= "number" or type(equippedScore) ~= "number" or equippedScore <= 0 then
+		return nil
+	end
+	local percent = math.floor((score - equippedScore) / equippedScore * 100 + 0.5)
+	return percent >= 1 and percent or nil
+end
+
 -- Comparison tooltips: the hovered item (a link) against the worn items shown beside it (`worn`, links).
--- Returns "hovered" and its upgrade state (true or "later"), or "worn" and the position of the best worn
--- item in `worn`; nil if neither is clearly better or the data is missing. Same rule as the bag arrows.
+-- Returns "hovered", its upgrade state (true or "later") and the gain in percent (option "upgradePercent"),
+-- or "worn" and the position of the best worn item in `worn`; nil if neither is clearly better or the data
+-- is missing. Same rule as the bag arrows.
 function ns.CompareWinner(link, worn)
 	if not Items.db or not Items.db.upgradeArrow or type(link) ~= "string" or ns.Secret(link)
 		or not C_Item.IsEquippableItem(link) then
@@ -752,7 +762,7 @@ function ns.CompareWinner(link, worn)
 	if direction == true then
 		local state = LinkUpgradeState(link)
 		if state then
-			return "hovered", state
+			return "hovered", state, Items.db.upgradePercent and ns.UpgradePercent(score, equippedScore) or nil
 		end
 		return nil
 	end

@@ -415,8 +415,19 @@ end)()
 	assert(ns.RewardComparisonState(defender) == "worse", "a worse quest reward uses the same rating")
 	equipped = defender
 	clear()
-	winner, which = ns.CompareWinner(cloak, { defender })
+	itemsMod.db.upgradePercent = true
+	local percent
+	winner, which, percent = ns.CompareWinner(cloak, { defender })
 	assert(winner == "hovered" and which == true, "the better hovered cloak gets the arrow")
+	assert(percent == 18, "gain over the worn cloak in percent: (5.55 - 4.7) / 4.7")
+	itemsMod.db.upgradePercent = false
+	clear()
+	winner, which, percent = ns.CompareWinner(cloak, { defender })
+	assert(winner == "hovered" and percent == nil, "percent option off: arrow without number")
+	itemsMod.db.upgradePercent = true
+	assert(ns.UpgradePercent(1.4, 0.3) == 367 and ns.UpgradePercent(2, 0) == nil and ns.UpgradePercent(1, -1) == nil
+		and ns.UpgradePercent(1.004, 1) == nil and ns.UpgradePercent(1, 1.2) == nil and ns.UpgradePercent(nil, 1) == nil,
+		"percent: rounded gain, nothing without a positive worn rating or below 1 %")
 	equipped = cloak
 	clear()
 	assert(ns.CompareWinner(cloak, { cloak }) == nil, "equal items: no arrow")

@@ -21,6 +21,7 @@ local Items = ns:NewModule("Items", {
 		repairGuild = true,
 		questReward = true,
 		upgradeArrow = true,
+		upgradePercent = true,
 		rewardUpgrade = true,
 		moneyPickup = true,
 		upgradeScore = false,

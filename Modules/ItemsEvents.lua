@@ -239,6 +239,8 @@ Items.options = {
 	{ type = "header", name = L.ITEMS_DISPLAY },
 	{ key = "questReward", type = "toggle", name = L.ITEMS_QUEST_REWARD, desc = L.ITEMS_QUEST_REWARD_DESC },
 	{ key = "upgradeArrow", type = "toggle", name = L.ITEMS_UPGRADE, desc = L.ITEMS_UPGRADE_DESC },
+	{ key = "upgradePercent", type = "toggle", name = L.ITEMS_UPGRADE_PERCENT_OPTION, desc = L.ITEMS_UPGRADE_PERCENT_OPTION_DESC,
+		parent = "upgradeArrow", new = true },
 	{ key = "rewardUpgrade", type = "toggle", name = L.ITEMS_REWARD_UPGRADE, desc = L.ITEMS_REWARD_UPGRADE_DESC, new = true },
 	{ key = "scoreSpec", type = "dropdown", name = L.ITEMS_SCORE_SPEC, desc = L.ITEMS_SCORE_SPEC_DESC, default = 0,
 		values = ScoreSpecValues, new = true },

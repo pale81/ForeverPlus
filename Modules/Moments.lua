@@ -21,6 +21,7 @@ local Moments = ns:NewModule("Moments", {
 		shotBoss = false,
 		shotLevel = false,
 		shotHideUI = true,
+		shotCaption = true,
 		levelSound = true,
 		levelSoundKit = "UI_RAID_BOSS_DEFEATED",
 	},
@@ -52,21 +53,38 @@ end
 -- The interface is only see-through for the picture (alpha, allowed in combat; hiding UIParent is not), the
 -- messages of the game stay: the level-up toast and the boss banner.
 local RESTORE_AFTER = 3 -- seconds: the interface comes back even when the game reports no picture
-local hidden -- while the interface is hidden: { alpha = previous alpha, kept = { [frame] = previous ignore } }
+local hidden -- while the interface is hidden: { alpha = previous alpha, kept = { [frame] = previous ignore }, minimap }
+
+-- The blips of the minimap (player arrow, quests, nodes) ignore alpha: the Minimap widget itself is hidden.
+local function MinimapHideable()
+	if not Minimap or Minimap:IsForbidden() or (Minimap:IsProtected() and InCombatLockdown()) then
+		return false
+	end
+	local shown = Minimap:IsShown()
+	return not ns.Secret(shown) and shown == true
+end
 
 function Moments.HideUI()
 	if hidden then
 		return
 	end
-	hidden = { alpha = UIParent:GetAlpha(), kept = {} }
+	hidden = { alpha = UIParent:GetAlpha(), kept = {}, minimap = MinimapHideable() }
 	for _, frame in pairs({ EventToastManagerFrame, BossBanner }) do -- pairs: a frame the client lacks is nil
 		hidden.kept[frame] = frame:IsIgnoringParentAlpha()
 		frame:SetIgnoreParentAlpha(true)
 	end
 	UIParent:SetAlpha(0)
+	if hidden.minimap then
+		Minimap:Hide()
+	end
 end
 
+local caption -- the level-up caption frame, built on first use
+
 function Moments.ShowUI()
+	if caption then
+		caption:Hide()
+	end
 	if not hidden then
 		return
 	end
@@ -74,22 +92,151 @@ function Moments.ShowUI()
 	for frame, ignore in pairs(hidden.kept) do
 		frame:SetIgnoreParentAlpha(ignore)
 	end
+	if hidden.minimap and Minimap then
+		if Minimap:IsProtected() and InCombatLockdown() then
+			ns.RunOutOfCombat(function() Minimap:Show() end)
+		else
+			Minimap:Show()
+		end
+	end
 	hidden = nil
 end
 
-local function Shoot()
-	if Moments.ShotDue(GetTime()) then
-		ns.After("Moments: screenshot", SHOT_DELAY, function()
-			if not Moments.db.shotHideUI then
-				Screenshot()
-				return
-			end
-			Moments.HideUI()
-			-- one frame later: the picture shows the frame drawn without the interface
-			ns.After("Moments: screenshot without interface", 0, Screenshot)
-			ns.After("Moments: show interface", RESTORE_AFTER, Moments.ShowUI)
-		end)
+-- The texts of the level-up caption. seconds: played time on the level before, nil when unknown.
+function Moments.CaptionTexts(level, seconds)
+	local time = type(seconds) == "number" and seconds > 0
+		and L.MOMENTS_CAPTION_TIME:format(SecondsToTime(seconds, true, false, 3), level - 1) or nil
+	return L.MOMENTS_CAPTION_CONGRATS, L.MOMENTS_CAPTION_LEVEL:format(level), time
+end
+
+local GOLD = { 1, 0.82, 0.25 }
+
+-- A strip that fades out to both sides (two halves with opposite gradients).
+local function FadedStrip(frame, layer, height, r, g, b, a)
+	local halves = {}
+	for i, side in ipairs({ "LEFT", "RIGHT" }) do
+		local half = frame:CreateTexture(nil, layer)
+		half:SetColorTexture(1, 1, 1, 1)
+		half:SetHeight(height)
+		half:SetPoint(side)
+		half:SetPoint(i == 1 and "RIGHT" or "LEFT", frame, "CENTER")
+		local clear, full = CreateColor(r, g, b, 0), CreateColor(r, g, b, a)
+		half:SetGradient("HORIZONTAL", i == 1 and clear or full, i == 1 and full or clear)
+		halves[i] = half
 	end
+	return halves
+end
+
+local function CaptionText(frame, font, size, r, g, b)
+	local text = frame:CreateFontString(nil, "OVERLAY")
+	text:SetFont(font, size, "OUTLINE")
+	text:SetTextColor(r, g, b)
+	text:SetShadowColor(0, 0, 0, 0.9)
+	text:SetShadowOffset(2, -2)
+	return text
+end
+
+local function BuildCaption()
+	local frame = CreateFrame("Frame", nil, UIParent)
+	frame:SetFrameStrata("FULLSCREEN_DIALOG")
+	frame:SetIgnoreParentAlpha(true) -- stays on the picture while the interface is see-through
+	frame:SetSize(1000, 196)
+	FadedStrip(frame, "BACKGROUND", 196, 0, 0, 0, 0.72)
+	for _, edge in ipairs({ "TOP", "BOTTOM" }) do
+		for _, half in ipairs(FadedStrip(frame, "BORDER", 2, GOLD[1], GOLD[2], GOLD[3], 0.95)) do
+			half:SetPoint(edge, 0, edge == "TOP" and -14 or 14)
+		end
+	end
+	frame.congrats = CaptionText(frame, "Fonts\\FRIZQT__.TTF", 17, GOLD[1], GOLD[2], GOLD[3])
+	frame.congrats:SetPoint("TOP", 0, -28)
+	frame.level = CaptionText(frame, "Fonts\\MORPHEUS.TTF", 54, 1, 0.9, 0.55)
+	frame.level:SetPoint("TOP", frame.congrats, "BOTTOM", 0, -4)
+	frame.who = CaptionText(frame, "Fonts\\FRIZQT__.TTF", 21, 1, 1, 1)
+	frame.who:SetPoint("TOP", frame.level, "BOTTOM", 0, -6)
+	frame.time = CaptionText(frame, "Fonts\\FRIZQT__.TTF", 15, 0.86, 0.86, 0.86)
+	frame.time:SetPoint("TOP", frame.who, "BOTTOM", 0, -8)
+	frame:Hide()
+	return frame
+end
+
+-- Congratulation, the new level, name and class, the time on the level before: in the lower third of the picture.
+function Moments.ShowCaption(shot)
+	caption = caption or BuildCaption()
+	local congrats, level, time = Moments.CaptionTexts(shot.level, shot.seconds)
+	local className, classFile = UnitClass("player")
+	local color = classFile and C_ClassColor.GetClassColor(classFile)
+	local name = UnitName("player") or ""
+	caption.congrats:SetText(congrats)
+	caption.level:SetText(level)
+	caption.who:SetText((color and color:WrapTextInColorCode(name) or name) .. "  ·  " .. (className or ""))
+	caption.time:SetText(time or "")
+	caption:ClearAllPoints()
+	caption:SetPoint("CENTER", UIParent, "CENTER", 0, -UIParent:GetHeight() * 0.27)
+	caption:Show()
+end
+
+-- shot: the level-up caption ({ level, seconds }), nil for a picture without one.
+local function TakeShot(shot)
+	if not Moments.db.shotHideUI and not shot then
+		Screenshot()
+		return
+	end
+	if Moments.db.shotHideUI then
+		Moments.HideUI()
+	end
+	if shot then
+		Moments.ShowCaption(shot)
+	end
+	-- one frame later: the picture shows the frame drawn without the interface and with the caption
+	ns.After("Moments: screenshot without interface", 0, Screenshot)
+	ns.After("Moments: show interface", RESTORE_AFTER, Moments.ShowUI)
+end
+
+-- Info asks the server for the played time one second after a level-up; the picture waits for it this long at most.
+local LEVEL_TIME_WAIT = 4
+local pending -- the level-up picture waiting for the time on the level before: { level, seconds, waited }
+
+local function TakePending()
+	local shot = pending
+	pending = nil
+	if shot then
+		TakeShot(shot)
+	end
+end
+
+-- Called by Info when the time on the finished level is known (level: the level reached).
+function Moments.LevelTimeKnown(level, seconds)
+	if pending and pending.level == level then
+		pending.seconds = seconds
+		if pending.waited then
+			TakePending()
+		end
+	end
+end
+
+local function Shoot(shot)
+	if not Moments.ShotDue(GetTime()) then
+		return
+	end
+	if not shot then
+		ns.After("Moments: screenshot", SHOT_DELAY, TakeShot)
+		return
+	end
+	pending = shot
+	ns.After("Moments: screenshot", SHOT_DELAY, function()
+		if pending == shot then
+			if shot.seconds then
+				TakePending()
+			else
+				shot.waited = true
+			end
+		end
+	end)
+	ns.After("Moments: level time timeout", LEVEL_TIME_WAIT, function()
+		if pending == shot then
+			TakePending()
+		end
+	end)
 end
 
 function Moments.PlayLevelSound()
@@ -102,12 +249,14 @@ end
 
 function Moments:Apply()
 	local db = self.db
-	self:ToggleEvent("PLAYER_LEVEL_UP", db.shotLevel or db.levelSound, function()
+	local withCaption = db.shotLevel and db.shotCaption
+	ns.levelTimeListener = withCaption and Moments.LevelTimeKnown or nil
+	self:ToggleEvent("PLAYER_LEVEL_UP", db.shotLevel or db.levelSound, function(_, _, level)
 		if db.levelSound then
 			Moments.PlayLevelSound()
 		end
 		if db.shotLevel then
-			Shoot()
+			Shoot(withCaption and type(level) == "number" and not ns.Secret(level) and { level = level } or nil)
 		end
 	end)
 	-- success: 1 when the boss died (0 after a wipe).
@@ -117,7 +266,7 @@ function Moments:Apply()
 		end
 	end)
 	self:ToggleEvent("BOSS_KILL", db.shotBoss, Shoot)
-	local restore = db.shotHideUI and (db.shotBoss or db.shotLevel)
+	local restore = db.shotHideUI and (db.shotBoss or db.shotLevel) or withCaption
 	self:ToggleEvent("SCREENSHOT_SUCCEEDED", restore, Moments.ShowUI)
 	self:ToggleEvent("SCREENSHOT_FAILED", restore, Moments.ShowUI)
 end
@@ -136,6 +285,7 @@ end
 Moments.options = {
 	{ key = "shotBoss", type = "toggle", name = L.MOMENTS_SHOT_BOSS, desc = L.MOMENTS_SHOT_BOSS_DESC, new = true },
 	{ key = "shotLevel", type = "toggle", name = L.MOMENTS_SHOT_LEVEL, desc = L.MOMENTS_SHOT_LEVEL_DESC, new = true },
+	{ key = "shotCaption", type = "toggle", name = L.MOMENTS_SHOT_CAPTION, desc = L.MOMENTS_SHOT_CAPTION_DESC, parent = "shotLevel", new = true },
 	{ key = "shotHideUI", type = "toggle", name = L.MOMENTS_SHOT_HIDE_UI, desc = L.MOMENTS_SHOT_HIDE_UI_DESC, new = true },
 	{ key = "levelSound", type = "toggle", name = L.MOMENTS_SOUND, desc = L.MOMENTS_SOUND_DESC, new = true },
 	{ key = "levelSoundKit", type = "dropdown", name = L.MOMENTS_SOUND_KIT, parent = "levelSound", values = function()

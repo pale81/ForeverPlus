@@ -11,6 +11,8 @@
 	local dialog = ns:GetModule("Dialog")
 	local savedSpoken, savedCommand, savedCreate = _G.Spoken, SlashCmdList.SPOKEN, CreateFrame
 	local savedGUID, savedExists, savedGossip, savedTime = UnitGUID, UnitExists, C_GossipInfo, GetTime
+	local savedAtlasExists = C_Texture.GetAtlasExists
+	local atlases = {}
 	local saved = { dialog.db.enabled, dialog.db.cinematic, dialog.db.profile }
 	local guid = "Creature-0-1-1-1-1-1"
 	local clip, now, loaded
@@ -33,7 +35,6 @@
 			frame.SetUnit = function(self, unit) self.unit = unit end
 			frame.GetModelFileID = function() return loaded and 12345 or nil end
 			frame.SetFacing = function(self, facing) self.facing = facing end
-			frame.SetModelAlpha = function(self, alpha) self.modelAlpha = alpha end
 			frame.SetPortraitZoom = function(self, zoom) self.zoom = zoom end
 			frame.SetAnimation = function(self, animation) self.animation = animation end
 			frame.ClearModel = function(self) self.unit = nil end
@@ -44,6 +45,7 @@
 	GetTime = function() return now end
 	UnitExists = function(unit) return unit == "npc" or unit == "target" end
 	UnitGUID = function(unit) return UnitExists(unit) and guid or nil end
+	C_Texture.GetAtlasExists = function(name) atlases[#atlases + 1] = name return true end
 	C_GossipInfo = {
 		GetText = function() return "Ein Text mit Aufnahme." end,
 		GetOptions = function() return { { name = "Weiter.", gossipOptionID = 17 } } end,
@@ -63,13 +65,14 @@
 	assert(frame.pools.row[1]:IsShown() and frame.pools.row[1].ButtonBack:IsShown(), "only the choices stand below the head")
 	assert(holder and holder:IsShown() and #models == 1 and models[1].unit == "npc", "the head of the NPC is drawn")
 	local model = models[1]
-	assert(model:GetAlpha() == 0, "the head stays invisible until its model has loaded")
+	assert(holder:GetAlpha() == 0, "the portrait stays invisible until its model has loaded")
+	assert(atlases[1] == "TalkingHeads-Alliance-PortraitFrame", "the head sits in Blizzard's talking head frame")
 
 	local tick = holder:GetScript("OnUpdate")
 	loaded = true
 	tick(holder, 0.1)
-	assert(model:GetAlpha() == 1 and model.modelAlpha > 0 and model.modelAlpha < 1, "the loaded head is lightly transparent")
-	assert(model.facing and model.facing < 0 and model.facing > -1.5 and model.zoom == 1,
+	assert(holder:GetAlpha() == 1, "the loaded portrait shows")
+	assert(model.facing and model.facing < 0 and model.facing > -1 and model.zoom == 1,
 		"the head is framed and half turned to the left, still facing the player")
 	tick(holder, 0.1)
 	assert(model.animation == 0, "without a line the head stands still")
@@ -91,6 +94,13 @@
 	assert(not holder:IsShown() and style == "subtitle", "switched off: no head, the reader's own style is back")
 
 	-- Without the option the free-standing choices stay without a head.
+	-- A client without the talking head's art shows no head (an unframed model looked cheap).
+	dialog.db.profile = true
+	C_Texture.GetAtlasExists = function() return false end
+	dialog:Apply()
+	dialog:OnConversation("GOSSIP_SHOW")
+	assert(not holder:IsShown(), "no frame art, no head")
+	dialog.db.profile = false
 	dialog.db.cinematic = true
 	dialog:Apply()
 	dialog:OnConversation("GOSSIP_SHOW")
@@ -100,5 +110,6 @@
 	dialog:Apply()
 	_G.Spoken, SlashCmdList.SPOKEN, CreateFrame = savedSpoken, savedCommand, savedCreate
 	UnitGUID, UnitExists, C_GossipInfo, GetTime = savedGUID, savedExists, savedGossip, savedTime
+	C_Texture.GetAtlasExists = savedAtlasExists
 	print("dialog profile OK")
 end)()

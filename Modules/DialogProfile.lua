@@ -1,19 +1,22 @@
 -- Dialog: the speaker in profile (option "profile"). Instead of the bubble the NPC's head speaks from the upper
--- right, half turned towards the player and lightly transparent; only the choices stay at the bottom of the screen.
--- The reader speaks the words (voice only, as with the free-standing choices). The head talks while its line plays
--- and stands still otherwise.
+-- right in Blizzard's own talking head portrait (its background and frame cover the edges of the model), half
+-- turned towards the player; only the choices stay at the bottom of the screen. The reader speaks the words (voice
+-- only, as with the free-standing choices). The head talks while its line plays and stands still otherwise.
 local _, ns = ...
 local Dialog = ns:GetModule("Dialog")
 local P = ns.DialogPrivate
 local Profile = {}
 P.Profile = Profile
 
-local SIZE = 200        -- width and height of the head
-local ALPHA = 0.5       -- lightly transparent: the world stays visible through the face
+-- The talking head's portrait (Blizzard_FrameXML/TalkingHeadUI.xml): frame art over a 115 point model with its
+-- background, the model 16 / 15 points in from the frame's corner.
+local FRAME_ATLAS, BACK_ATLAS = "TalkingHeads-Alliance-PortraitFrame", "TalkingHeads-PortraitBg"
+local MODEL_SIZE, MODEL_X, MODEL_Y = 115, 16, -15
+local SCALE = 1.3
 -- Half turned to the left, towards the middle of the screen and the player (pi / 2 showed the back of the head,
--- looking right).
-local FACING = -0.6
-local RIGHT, TOP = -230, -130 -- upper right, left of the minimap and below the buffs
+-- -0.6 the shoulder: the head framing follows the front view only).
+local FACING = -0.35
+local RIGHT, TOP = -230, -130 -- upper right, left of the minimap and below the buffs (before the scale)
 local TALK, STAND = 60, 0 -- animations: talk (as the reader's portraits use it) and stand
 local TALK_REPEAT = 2   -- the talk animation plays once: start it again after this many seconds
 local LOAD_WAIT = 2     -- a model that has not loaded by then is given up (no head for this speaker)
@@ -46,14 +49,27 @@ end
 
 local function Create(parent)
 	local holder = CreateFrame("Frame", nil, parent)
-	holder:SetSize(SIZE, SIZE)
 	holder:EnableMouse(false)
-	-- Behind the rest of the interface; set before the model is made, so it takes it on.
+	-- Behind the rest of the interface; set before the parts are made, so they take it on.
 	holder:SetFrameStrata("LOW")
+	holder:SetScale(SCALE)
 	local model = CreateFrame("PlayerModel", nil, holder)
-	model:SetAllPoints()
+	model:SetSize(MODEL_SIZE, MODEL_SIZE)
+	model:SetPoint("TOPLEFT", holder, "TOPLEFT", MODEL_X, MODEL_Y)
 	model:EnableMouse(false)
+	-- A texture of a model frame lies behind the model.
+	local back = model:CreateTexture(nil, "BACKGROUND")
+	back:SetAtlas(BACK_ATLAS, true)
+	back:SetPoint("TOPLEFT")
 	holder.Model = model
+	local cover = CreateFrame("Frame", nil, holder)
+	cover:SetAllPoints()
+	cover:EnableMouse(false)
+	cover:SetFrameLevel(model:GetFrameLevel() + 2)
+	local border = cover:CreateTexture(nil, "OVERLAY")
+	border:SetAtlas(FRAME_ATLAS, true)
+	border:SetPoint("TOPLEFT")
+	holder:SetSize(border:GetWidth(), border:GetHeight())
 	holder:Hide()
 	return holder
 end
@@ -88,9 +104,7 @@ local function Tick(holder, elapsed)
 			holder.loaded = true
 			pcall(model.SetPortraitZoom, model, 1)
 			pcall(model.SetFacing, model, FACING)
-			-- The frame's alpha did not reach the drawn model (it stayed opaque): the model's own alpha.
-			pcall(model.SetModelAlpha, model, ALPHA)
-			model:SetAlpha(1)
+			holder:SetAlpha(1)
 		elseif holder.age >= LOAD_WAIT then
 			Profile.Stop(holder:GetParent())
 		end
@@ -104,9 +118,9 @@ local function Tick(holder, elapsed)
 	end
 end
 
--- Draws the head of `unit` above `frame` (the choices), or takes it away (unit nil).
+-- Draws the head of `unit` at the upper right for the step on `frame` (the choices), or takes it away (unit nil).
 function Profile.Update(frame, view, unit)
-	if not Profile.Wanted(view, unit) then
+	if not Profile.Wanted(view, unit) or not (C_Texture.GetAtlasExists and C_Texture.GetAtlasExists(FRAME_ATLAS)) then
 		Profile.Stop(frame)
 		return
 	end
@@ -120,8 +134,8 @@ function Profile.Update(frame, view, unit)
 	end
 	Profile.Stop(frame)
 	local model = holder.Model
-	-- Hidden until loaded: an unloaded model shows nothing or a grey box.
-	model:SetAlpha(0)
+	-- Hidden until loaded: an empty frame or a grey box would show.
+	holder:SetAlpha(0)
 	if not pcall(model.SetUnit, model, unit) then
 		return
 	end

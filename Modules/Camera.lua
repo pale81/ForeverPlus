@@ -21,6 +21,7 @@ local Camera = ns:NewModule("Camera", {
 		close = false,
 		move = false,
 		warnOnce = true,
+		filmZoom = false, -- the distance the player last zoomed to during a talk as a film (false: the film's own)
 		-- style (no default, so older saved settings are recognised): 2 since the camera keeps the own distance
 		saved = {}, -- cvar -> { original =, applied = } while the module controls it
 	},
@@ -147,10 +148,25 @@ end
 -- The distance of a situation (nil: the player's own); with the option a little closer standing still and a
 -- little further while moving.
 function Camera.ZoomFor(situation, moving, moveOn)
+	if situation == DIALOG_FILM then
+		return Camera.FilmZoom(Camera.db)
+	end
 	if not Moves(situation, moveOn) then
 		return situation.zoom
 	end
 	return situation.zoom + (moving and MOVE_OUT or STILL_IN)
+end
+
+-- The film's distance: the one the player last zoomed to during a film, else the film's own.
+function Camera.FilmZoom(db)
+	return ns.Number(db and db.filmZoom, nil) or DIALOG_FILM.zoom
+end
+
+-- The player zoomed during a film: that distance is the film's from now on.
+function Camera.RememberFilmZoom(db, situation, distance)
+	if situation == DIALOG_FILM and ns.Number(distance, nil) then
+		db.filmZoom = distance
+	end
 end
 
 -- What the camera shows: the situation, and whether moving matters in it.
@@ -292,6 +308,7 @@ local function OnPlayerZoom(delta)
 	end
 	zoomTarget = Camera.StepZoom(zoomTarget, delta, MaxZoom())
 	playerZoom = playerZoom + delta
+	Camera.RememberFilmZoom(Camera.db, current, zoomTarget)
 	if blend then
 		blend.to[3] = nil
 	end

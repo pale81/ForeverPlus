@@ -27,6 +27,15 @@
 	assert(camera.Pick({ dialogFilm = true, dialogBubble = true }, { bubble = true }).key == "dialogFilm",
 		"the film's camera outranks the bubble's")
 	assert(camera.Pick({ dialogFilm = true }, { bubble = false }).key ~= "dialogFilm", "the bubble camera option governs it")
+	local filmShot = camera.Pick({ dialogFilm = true }, { bubble = true })
+	local savedFilmZoom = camera.db.filmZoom
+	camera.db.filmZoom = false
+	assert(camera.ZoomFor(filmShot) == 4.5, "the film's own distance until the player zooms in a film")
+	camera.RememberFilmZoom(camera.db, camera.Pick({ dialogBubble = true }, { bubble = true }), 12)
+	assert(camera.db.filmZoom == false, "zooming in another shot is not remembered")
+	camera.RememberFilmZoom(camera.db, filmShot, 9)
+	assert(camera.db.filmZoom == 9 and camera.ZoomFor(filmShot) == 9, "the distance zoomed to in a film is the film's")
+	camera.db.filmZoom = savedFilmZoom
 
 	local dialog = ns:GetModule("Dialog")
 	local savedSpoken, savedCommand, savedCreate = _G.Spoken, SlashCmdList.SPOKEN, CreateFrame

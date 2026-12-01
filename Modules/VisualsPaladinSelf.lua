@@ -342,17 +342,23 @@ local function UpdateCombatBuffHighlights()
 		P.refreshCombatChoice = false
 		refreshCombatAuras, refreshCombatButtons = true, true
 	end
+	local inCombat = InCombatLockdown()
 	if refreshCombatAuras then
 		local expiration, auraID = ReadCombatBuff()
+		if expiration == 0 and inCombat and combatBuffClass == "WARRIOR"
+			and (combatBuffAuraID or (type(combatBuffExpiration) == "number" and combatBuffExpiration > GetTime())) then
+			-- A combat lookup can miss a known shout. Keep it until removal or expiry is confirmed.
+			expiration = nil
+		end
 		if expiration == nil then
 			expiration = ReadCombatBuffInstance()
 		end
-		if expiration ~= nil or not InCombatLockdown() then
+		if expiration ~= nil or not inCombat then
 			SetCombatBuffState(expiration, auraID)
 		end
 		refreshCombatAuras = false
 	end
-	if not InCombatLockdown() then
+	if not inCombat then
 		if combatBuffTimer then
 			combatBuffTimer:Cancel()
 			combatBuffTimer = nil

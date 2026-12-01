@@ -31,6 +31,7 @@ for _, part in ipairs({
 	"17_visuals.lua",
 	"18_camera.lua",
 	"19_info.lua",
+	"guiding_wind_crane.lua",
 	"20_auction.lua",
 	"21_world_reactions.lua",
 	"22_auction.lua",

@@ -1,7 +1,9 @@
 -- Blizzard's blue quest areas around the round quest symbols, on the world map and the
 -- minimap: one switch (WorldMap option "questAreas") shows or hides them. The symbols stay.
 -- World map: Blizzard's single QuestBlobPinTemplate pin draws the area in Refresh; a hook
--- clears it again. Minimap: the client draws the area itself, only its alpha can be set.
+-- clears it again. Minimap: the client draws the area itself. Measured in Forever 1.60: the
+-- Set*BlobAlpha methods change nothing, the Set*BlobTexture methods do, so it gets a
+-- transparent texture.
 local _, ns = ...
 local L = ns.L
 
@@ -9,11 +11,12 @@ local QuestAreas = {}
 ns.MapQuestAreas = QuestAreas
 
 local BLOB_TEMPLATE = "QuestBlobPinTemplate"
--- The client has no getters for these. Before the first switch-off they stay untouched;
--- switching back on sets full alpha (assumed default, a /reload restores the client's own).
+-- The client has no getters for the minimap's own textures. Before the first switch-off they
+-- stay untouched; switching back on cannot restore them, a /reload does (hint in the chat).
+local EMPTY_TEXTURE = "Interface\\AddOns\\ForeverPlus\\Media\\Empty"
 local MINIMAP_SETTERS = {
-	"SetQuestBlobInsideAlpha", "SetQuestBlobOutsideAlpha", "SetQuestBlobRingAlpha",
-	"SetTaskBlobInsideAlpha", "SetTaskBlobOutsideAlpha", "SetTaskBlobRingAlpha",
+	"SetQuestBlobInsideTexture", "SetQuestBlobOutsideTexture", "SetQuestBlobRingTexture",
+	"SetTaskBlobInsideTexture", "SetTaskBlobOutsideTexture", "SetTaskBlobRingTexture",
 }
 
 local hooked = {}
@@ -49,16 +52,19 @@ end
 
 local function ApplyMinimap()
 	local shown = Shown()
-	if not Minimap or (shown and not minimapHidden) then
+	if not Minimap or shown == not minimapHidden then
 		return
 	end
-	local alpha = shown and 1 or 0
+	minimapHidden = not shown
+	if shown then
+		ns.PrintAlways(L.WORLDMAP_QUEST_AREAS_RELOAD)
+		return
+	end
 	for _, setter in ipairs(MINIMAP_SETTERS) do
 		if Minimap[setter] then
-			Minimap[setter](Minimap, alpha)
+			Minimap[setter](Minimap, EMPTY_TEXTURE)
 		end
 	end
-	minimapHidden = not shown
 end
 
 function QuestAreas.Apply()

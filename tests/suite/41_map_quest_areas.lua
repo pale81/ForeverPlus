@@ -15,12 +15,15 @@
 			if not done then done = true return pin end
 		end
 	end }
-	local alphas = {}
+	-- Measured in game: only the texture setters change the minimap area, the alpha setters do nothing.
+	local textures, calls, printed = {}, 0, {}
 	Minimap = {}
-	for _, name in ipairs({ "SetQuestBlobInsideAlpha", "SetQuestBlobOutsideAlpha", "SetQuestBlobRingAlpha",
-		"SetTaskBlobInsideAlpha", "SetTaskBlobOutsideAlpha", "SetTaskBlobRingAlpha" }) do
-		Minimap[name] = function(self, alpha) assert(self == Minimap) alphas[name] = alpha end
+	for _, name in ipairs({ "SetQuestBlobInsideTexture", "SetQuestBlobOutsideTexture", "SetQuestBlobRingTexture",
+		"SetTaskBlobInsideTexture", "SetTaskBlobOutsideTexture", "SetTaskBlobRingTexture" }) do
+		Minimap[name] = function(self, asset) assert(self == Minimap) textures[name] = asset calls = calls + 1 end
 	end
+	local savedPrint = ns.PrintAlways
+	ns.PrintAlways = function(msg) printed[#printed + 1] = msg end
 	hooksecurefunc = function(target, method, fn)
 		assert(target == pin and method == "Refresh", "hooks only the blob pin's Refresh")
 		hooks[#hooks + 1] = fn
@@ -29,9 +32,9 @@
 	-- Shown: Blizzard's pin and the minimap stay untouched.
 	wm.db.questAreas = true
 	areas.Apply()
-	assert(#hooks == 0 and refreshes == 0 and next(alphas) == nil, "default leaves Blizzard alone")
+	assert(#hooks == 0 and refreshes == 0 and calls == 0 and #printed == 0, "default leaves Blizzard alone")
 
-	-- Off: hook once, redraw empty, minimap alphas 0.
+	-- Off: hook once, redraw empty, minimap textures transparent.
 	wm.db.questAreas = false
 	areas.Apply()
 	areas.Apply()
@@ -39,23 +42,29 @@
 	assert(refreshes == 2, "pin redrawn on apply")
 	hooks[1](pin)
 	assert(cleared == 1, "the hook clears the drawn area")
-	assert(alphas.SetQuestBlobInsideAlpha == 0 and alphas.SetQuestBlobRingAlpha == 0 and alphas.SetTaskBlobOutsideAlpha == 0,
-		"minimap areas hidden")
+	local empty = "Interface\\AddOns\\ForeverPlus\\Media\\Empty"
+	assert(textures.SetQuestBlobInsideTexture == empty and textures.SetQuestBlobOutsideTexture == empty
+		and textures.SetQuestBlobRingTexture == empty and textures.SetTaskBlobInsideTexture == empty, "minimap areas hidden")
+	assert(calls == 6, "minimap set once while off")
 
-	-- On again: Blizzard draws again, the hook leaves it, minimap alphas back to 1.
+	-- On again: Blizzard draws again, the hook leaves it; the minimap defaults are unknown, a hint names /reload.
 	wm.db.questAreas = true
 	areas.Apply()
 	hooks[1](pin)
 	assert(cleared == 1, "hook keeps the area when shown")
 	assert(refreshes == 3, "pin redrawn once more")
-	assert(alphas.SetQuestBlobOutsideAlpha == 1 and alphas.SetTaskBlobRingAlpha == 1, "minimap areas back")
+	assert(calls == 6 and #printed == 1 and printed[1] == ns.L.WORLDMAP_QUEST_AREAS_RELOAD, "reload hint once")
 	areas.Apply()
-	assert(refreshes == 3, "nothing to do while shown")
+	assert(refreshes == 3 and #printed == 1, "nothing to do while shown")
+	-- Off again in the same session: transparent again.
+	wm.db.questAreas = false
+	areas.Apply()
+	assert(calls == 12, "minimap hidden again")
 
 	-- Missing SavedVariables field counts as shown.
 	wm.db.questAreas = nil
 	assert(areas.Shown(), "missing field is shown")
 
-	wm.db.questAreas, WorldMapFrame, Minimap, hooksecurefunc = savedOption, savedMap, savedMinimap, savedHook
+	wm.db.questAreas, WorldMapFrame, Minimap, hooksecurefunc, ns.PrintAlways = savedOption, savedMap, savedMinimap, savedHook, savedPrint
 	print("MapQuestAreas OK")
 end)()

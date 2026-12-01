@@ -149,6 +149,7 @@ Modules\Dialog.lua
 Modules\DialogBubble.lua
 Modules\DialogRows.lua
 Modules\DialogBlocks.lua
+Modules\DialogProfile.lua
 Modules\DialogPlacement.lua
 Modules\DialogViews.lua
 Modules\DialogMerchant.lua

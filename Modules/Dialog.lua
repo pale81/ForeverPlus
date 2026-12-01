@@ -35,6 +35,7 @@ local Dialog = ns:NewModule("Dialog", {
 		portraitAnimation = true,
 		portraitText = false,  -- also show the NPC's words below the portrait
 		cinematic = false,     -- separate subtitles and choices with voice only in the reader
+	profile = false,       -- instead of the bubble the speaker in profile above the choices, voice only
 	},
 })
 

@@ -352,6 +352,7 @@ local function Hide()
 	RestorePlate()
 	if P.bubble then
 		Portrait.Stop(P.bubble.Portrait)
+		P.Profile.Stop(P.bubble)
 		P.bubble:Hide()
 		P.bubble:ClearAllPoints()
 	end

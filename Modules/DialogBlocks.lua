@@ -432,6 +432,7 @@ local function RenderView(view)
 		end
 	end
 	RefreshSubtitle(view, screen and PlayingClip(_G.Spoken))
+	P.Profile.Update(frame, view, screen and Dialog.SpeakerUnit(view.kind) or nil)
 	if frame.selectedRow > #frame.rowActions and not frame.reclamped then
 		-- The arrow row no longer exists: once more with the last one chosen, so the fonts match.
 		frame.selectedRow = math.max(1, #frame.rowActions)

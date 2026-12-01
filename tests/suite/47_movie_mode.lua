@@ -1,0 +1,41 @@
+-- Movie Mode: compass, quest line, loot lines, and the pieces switching with the options.
+(function()
+	local movie = ns:GetModule("MovieMode")
+	local pi = math.pi
+	assert(movie.CompassX(0, 200) == 0, "straight ahead is the middle of the compass")
+	assert(movie.CompassX(pi / 4, 200) == -100, "a quarter to the left (the game counts counter-clockwise) is left")
+	assert(movie.CompassX(-pi / 2, 200) == 200, "a right angle to the right is the right end")
+	assert(movie.CompassX(pi, 200) == nil and movie.CompassX(3 * pi / 4, 200) == nil, "behind is not on the compass")
+	assert(math.abs(movie.CompassX(2 * pi - 0.1, 200) - 0.1 / (pi / 2) * 200) < 1e-9, "angles wrap around")
+
+	local title, line = movie.ObjectiveLine("Die Jagd", {
+		{ text = "Wölfe getötet: 5/5", finished = true }, { text = "Bärenfell: 1/3", finished = false } })
+	assert(title == "Die Jagd" and line == "Bärenfell: 1/3", "the line is the first objective not done")
+	title, line = movie.ObjectiveLine("Die Jagd", { { text = "Wölfe getötet: 5/5", finished = true } })
+	assert(line == nil, "all done: no objective")
+
+	local savedSelf, savedMultiple = LOOT_ITEM_SELF, LOOT_ITEM_SELF_MULTIPLE
+	LOOT_ITEM_SELF, LOOT_ITEM_SELF_MULTIPLE = "Ihr erhaltet Beute: %s.", "Ihr erhaltet Beute: %sx%d."
+	assert(movie.OwnLoot("Ihr erhaltet Beute: [Leinenstoff].") == "[Leinenstoff]", "own loot: the item")
+	assert(movie.OwnLoot("Ihr erhaltet Beute: [Leinenstoff]x3.") == "[Leinenstoff] \195\1513", "own loot with a count")
+	assert(movie.OwnLoot("Thrall erhält Beute: [Leinenstoff].") == nil, "others' loot is no notice")
+	LOOT_ITEM_SELF, LOOT_ITEM_SELF_MULTIPLE = savedSelf, savedMultiple
+
+	-- Switched on: the pieces are made and shown, the game's frames fade; off: all back.
+	local saved = {}
+	for key, value in pairs(movie.db) do saved[key] = value end
+	local player = PlayerFrame or CreateFrame("Frame", "PlayerFrame")
+	player:SetAlpha(1)
+	Minimap:Show()
+	movie.db.enabled = true
+	movie:Apply()
+	assert(player:GetAlpha() == 0 and not Minimap:IsShown(), "the game's frames and the minimap step back")
+	assert(ForeverPlusMovieMode:IsShown(), "the movie's pieces stand on the world frame")
+	movie.Notice("[Leinenstoff]")
+	movie.db.enabled = false
+	movie:Apply()
+	assert(player:GetAlpha() == 1 and Minimap:IsShown() and not ForeverPlusMovieMode:IsShown(), "off: all as before")
+	for key, value in pairs(saved) do movie.db[key] = value end
+	movie:Apply()
+	print("movie mode OK")
+end)()

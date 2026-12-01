@@ -200,6 +200,7 @@ read_globals = {
 	"C_ActionBar",
 	"C_AddOns",
 	"C_ClassColor",
+	"C_CurveUtil",
 	"C_Container",
 	"C_Item",
 	"C_Map", "C_MapExplorationInfo", "C_DeathInfo",

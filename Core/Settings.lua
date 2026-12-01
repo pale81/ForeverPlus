@@ -348,6 +348,7 @@ local PAGES = {
 		{ "Visuals", header = L.VISUALS_BARS_HEADER, keys = Keys("unitBars") },
 		{ "Companion", header = L.COMPANION_TITLE },
 		{ "Wanderlust" },
+		{ "MovieMode", header = L.MOVIE_TITLE },
 	},
 	{ group = 1, title = L.FONTS_TITLE, { "Fonts" } },
 	{ group = 2, title = L.WIND_TITLE, { "GuidingWind" } },

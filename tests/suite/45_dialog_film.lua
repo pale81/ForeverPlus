@@ -6,6 +6,10 @@
 		"the bars close in from nothing to their height")
 	local half = film.BarStep(80, 0.25)
 	assert(half > 30 and half < 50, "halfway in time the bars are about halfway in")
+	local starts, perLine = film.ItemLineStarts(3, 34, 6, 340)
+	assert(perLine == 8 and #starts == 1 and starts[1] == 113, "a short line of items stands in the middle")
+	starts = film.ItemLineStarts(10, 34, 6, 340)
+	assert(#starts == 2 and starts[1] == 13 and starts[2] == 133, "each line of items is centred on its own")
 	local rows = film.ButtonRows({ { text = "Annehmen", action = print, enabled = false }, { text = "Lebt wohl", action = print } })
 	assert(rows[1].dim and rows[1].action == nil and rows[2].action == print and not rows[2].dim,
 		"a button that cannot be used is a dim row without action")
@@ -65,12 +69,19 @@
 	local buttons = ns.DialogPrivate.current.view.buttons
 	assert(goodbye and goodbye:IsShown() and goodbye.action == buttons[#buttons].action and #frame.rowActions == 2,
 		"goodbye is the last row of the list, with its own number")
+	local subtitles = frame.Subtitles
+	assert(subtitles:IsShown() and not subtitles.Back:IsShown() and frame.SubtitleShade:IsShown(),
+		"words without a recording stand on a soft shadow, not in a box")
+	local name = ns.DialogPrivate.current.view.name
+	assert(not name or name == "" or not subtitles.text:find(name, 1, true), "the name stands only above the list")
+	assert(frame.FilmShade:IsShown(), "the list stands on a soft shadow too")
 	for _, button in pairs(frame.pools.button or {}) do
 		assert(not button:IsShown(), "no buttons below the list")
 	end
 
 	dialog.db.profile = false
 	dialog:Apply()
+	assert(not frame.FilmShade:IsShown(), "switched off: no shadow under the list")
 	assert(not bars:IsShown() and dialog.FilmKind() == nil and style == "subtitle", "switched off: no bars, the reader as before")
 
 	dialog.db.enabled, dialog.db.cinematic, dialog.db.profile = unpack(saved)

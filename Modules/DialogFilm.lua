@@ -41,6 +41,19 @@ function Film.BarStep(full, elapsed)
 	return full * t * t * (3 - 2 * t)
 end
 
+-- The left edge of the first item of each line when `count` items of `size` points (`gap` between them) stand
+-- centred in `width`; also how many fit into a line.
+function Film.ItemLineStarts(count, size, gap, width)
+	local perLine = math.max(1, math.floor((width + gap) / (size + gap)))
+	local starts, left = {}, count
+	while left > 0 do
+		local inLine = math.min(perLine, left)
+		starts[#starts + 1] = math.floor((width - (inLine * (size + gap) - gap)) / 2)
+		left = left - inLine
+	end
+	return starts, perLine
+end
+
 -- The buttons of a step (accept, goodbye, back) as rows of the list; a button that cannot be used stays dim.
 function Film.ButtonRows(buttons)
 	local rows = {}
@@ -80,6 +93,9 @@ local function SetBars(bars, height)
 end
 
 function Film.Stop(frame)
+	if frame and frame.FilmShade then
+		frame.FilmShade:Hide()
+	end
 	local bars = frame and frame.FilmBars
 	if not bars then
 		return
@@ -95,6 +111,9 @@ function Film.Update(frame, view)
 		Film.Stop(frame)
 		return
 	end
+	-- The list stands on a soft shadow that fades out around it: readable over a bright world, no box.
+	frame.FilmShade = frame.FilmShade or P.Cinematic.CreateShade(frame, frame, 110, 36)
+	frame.FilmShade:Show()
 	local bars = frame.FilmBars or Create(frame)
 	frame.FilmBars = bars
 	local full = Film.BarHeight(UIParent:GetHeight())

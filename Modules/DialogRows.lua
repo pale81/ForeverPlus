@@ -293,7 +293,8 @@ local function RefreshSubtitle(view, clip)
 			text[#text + 1] = block.title and ("|cffffd100%s|r"):format(line) or line
 		end
 	end
-	if #text > 0 and view.name and view.name ~= "" then
+	-- The film shows the name above its list already.
+	if #text > 0 and view.name and view.name ~= "" and not P.Film.Active(view) then
 		table.insert(text, 1, ("|cffffd100%s|r"):format(view.name))
 	end
 	Cinematic.ShowSubtitle(P.bubble, table.concat(text, "\n\n"))

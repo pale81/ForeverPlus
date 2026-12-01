@@ -21,6 +21,7 @@ local function RenderView(view)
 	local screen = ScreenDialog(view)
 	-- A talk as in a film (DialogFilm.lua): the name and a plain, centred list of words; the buttons are rows of it.
 	local film = P.Film.Active(view)
+	frame.filmLook = film -- the subtitles take the film's look too (Cinematic.ShowSubtitle)
 	local usePlayer = not screen and Dialog.db.style == "PLAYER" and frame.hasArt
 	local useDark = not screen and not usePlayer
 	frame.Dark:SetShown(useDark)
@@ -349,6 +350,7 @@ local function RenderView(view)
 						if fontFile and fontSize then
 							glow:SetFont(fontFile, fontSize * 1.2, "")
 						end
+						glow:SetJustifyH(film and "CENTER" or "LEFT")
 						glow:SetText(glowText)
 						glow:Show()
 					end
@@ -380,9 +382,14 @@ local function RenderView(view)
 			y = y + BLOCK_GAP - ROW_GAP
 		elseif block.items then
 			if block.header then
-				AddText(block.header, palette.name)
+				AddText(block.header, palette.name, nil, film and "CENTER" or nil)
 			end
-			local x = 0
+			-- In the film every line of items is centred.
+			local starts, perLine = nil, nil
+			if film then
+				starts, perLine = P.Film.ItemLineStarts(#block.items, ITEM_SIZE, 6, WIDTH)
+			end
+			local x, inLine, line = starts and starts[1] or 0, 0, 1
 			for _, info in ipairs(block.items) do
 				used.item = used.item + 1
 				local item = Pooled(frame, "item", used.item, CreateItem)
@@ -431,13 +438,14 @@ local function RenderView(view)
 					end
 				end or nil
 				item:Show()
-				x = x + ITEM_SIZE + 6
-				if x + ITEM_SIZE > WIDTH then
-					x = 0
+				x, inLine = x + ITEM_SIZE + 6, inLine + 1
+				if (starts and inLine >= perLine) or (not starts and x + ITEM_SIZE > WIDTH) then
+					line, inLine = line + 1, 0
+					x = starts and starts[line] or 0
 					y = y + ITEM_SIZE + 6
 				end
 			end
-			if x > 0 then
+			if inLine > 0 then
 				y = y + ITEM_SIZE + 6
 			end
 			y = y + BLOCK_GAP - 6

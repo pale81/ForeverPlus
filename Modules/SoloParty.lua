@@ -71,54 +71,54 @@ local THEMES = {
 		aura = SMOKE, particle = MOTES, lift = 0.12 },
 }
 local SKILL_MEDIA = MEDIA .. "SoloPartySkills\\"
-local function SkillStyle(art, theme, r, g, b, sound)
-	return { art = SKILL_MEDIA .. art, sound = SKILL_MEDIA .. (sound or art) .. ".mp3",
+local function SkillStyle(art, theme, soundFileID, r, g, b)
+	return { art = SKILL_MEDIA .. art, soundFileID = soundFileID,
 		theme = theme, color = r and { r, g, b } or THEMES[theme].light }
 end
 
--- Chat supplies localized names rather than skill IDs.
+-- The sounds are one-shot files in the client archive. Chat supplies localized skill names.
 local PROFESSION_STYLES = {
-	[40] = SkillStyle("Poisons", "skill", 0.64, 0.90, 0.40),
-	[129] = SkillStyle("FirstAid", "firstAid", 0.95, 0.81, 0.70),
-	[164] = SkillStyle("Smithing", "forge", 1, 0.59, 0.36),
-	[165] = SkillStyle("Leatherworking", "fibers", 0.90, 0.63, 0.38),
-	[171] = SkillStyle("Alchemy", "alchemy"),
-	[182] = SkillStyle("Herbalism", "nature"),
-	[185] = SkillStyle("Cooking", "cooking", 1, 0.77, 0.42),
-	[186] = SkillStyle("Mining", "forge", 0.66, 0.82, 0.98),
-	[197] = SkillStyle("Tailoring", "fibers", 0.68, 0.83, 0.96),
-	[202] = SkillStyle("Engineering", "forge", 0.83, 0.72, 0.56),
-	[333] = SkillStyle("Enchanting", "arcane"),
-	[356] = SkillStyle("Fishing", "fishing"),
-	[393] = SkillStyle("Skinning", "fibers", 0.92, 0.74, 0.57),
-	[755] = SkillStyle("Crystal", "arcane", 0.50, 0.88, 1), -- Jewelcrafting
-	[773] = SkillStyle("Book", "arcane", 1, 0.76, 0.51), -- Inscription
+	[40] = SkillStyle("Poisons", "skill", 568323, 0.64, 0.90, 0.40),
+	[129] = SkillStyle("FirstAid", "firstAid", 4612173, 0.95, 0.81, 0.70),
+	[164] = SkillStyle("Smithing", "forge", 569820, 1, 0.59, 0.36),
+	[165] = SkillStyle("Leatherworking", "fibers", 567454, 0.90, 0.63, 0.38),
+	[171] = SkillStyle("Alchemy", "alchemy", 569802),
+	[182] = SkillStyle("Herbalism", "nature", 1038864),
+	[185] = SkillStyle("Cooking", "cooking", 569810, 1, 0.77, 0.42),
+	[186] = SkillStyle("Mining", "forge", 4643771, 0.66, 0.82, 0.98),
+	[197] = SkillStyle("Tailoring", "fibers", 4612169, 0.68, 0.83, 0.96),
+	[202] = SkillStyle("Engineering", "forge", 551384, 0.83, 0.72, 0.56),
+	[333] = SkillStyle("Enchanting", "arcane", 2428610),
+	[356] = SkillStyle("Fishing", "fishing", 5744408),
+	[393] = SkillStyle("Skinning", "fibers", 567417, 0.92, 0.74, 0.57),
+	[755] = SkillStyle("Crystal", "arcane", 567493, 0.50, 0.88, 1), -- Jewelcrafting
+	[773] = SkillStyle("Book", "arcane", 566127, 1, 0.76, 0.51), -- Inscription
 }
-local BLADES = SkillStyle("Blades", "skill", 0.74, 0.85, 1)
-local HEAVY = SkillStyle("Heavy", "skill", 1, 0.67, 0.44)
-local RANGED = SkillStyle("Ranged", "skill", 0.93, 0.78, 0.51)
-local BRAWLING = SkillStyle("Brawling", "skill", 0.94, 0.64, 0.47)
-local BOOK = SkillStyle("Book", "skill")
+local BLADES = SkillStyle("Blades", "skill", 567473, 0.74, 0.85, 1)
+local HEAVY = SkillStyle("Heavy", "skill", 567781, 1, 0.67, 0.44)
+local RANGED = SkillStyle("Ranged", "skill", 567674, 0.93, 0.78, 0.51)
+local BRAWLING = SkillStyle("Brawling", "skill", 567836, 0.94, 0.64, 0.47)
+local BOOK = SkillStyle("Book", "skill", 566127)
 local SKILL_STYLES = {
 	[43] = BLADES, -- Swords
 	[44] = HEAVY, -- Axes
 	[45] = RANGED, -- Bows
-	[46] = SkillStyle("Engineering", "skill", 0.83, 0.72, 0.56, "Guns"),
+	[46] = SkillStyle("Engineering", "skill", 567719, 0.83, 0.72, 0.56),
 	[54] = HEAVY, -- Maces
 	[55] = BLADES, -- Two-Handed Swords
-	[95] = SkillStyle("Defense", "skill", 0.64, 0.78, 1),
-	[136] = SkillStyle("Ranged", "skill", 0.87, 0.72, 0.52, "Staves"),
+	[95] = SkillStyle("Defense", "skill", 567395, 0.64, 0.78, 1),
+	[136] = SkillStyle("Ranged", "skill", 567506, 0.87, 0.72, 0.52),
 	[160] = HEAVY, -- Two-Handed Maces
 	[162] = BRAWLING, -- Unarmed and fist weapons in Forever's character pane
 	[172] = HEAVY, -- Two-Handed Axes
 	[173] = BLADES, -- Daggers
-	[176] = SkillStyle("Blades", "skill", 0.72, 0.80, 0.88, "Thrown"),
+	[176] = SkillStyle("Blades", "skill", 1302923, 0.72, 0.80, 0.88),
 	[226] = RANGED, -- Crossbows
-	[228] = SkillStyle("Crystal", "arcane", 0.69, 0.79, 1), -- Wands
+	[228] = SkillStyle("Crystal", "arcane", 567493, 0.69, 0.79, 1), -- Wands
 	[229] = BLADES, -- Polearms
 	[473] = BRAWLING,
-	[633] = SkillStyle("Lockpicking", "skill", 0.94, 0.79, 0.50),
-	[762] = SkillStyle("Leatherworking", "skill", 0.85, 0.72, 0.48, "Riding"),
+	[633] = SkillStyle("Lockpicking", "skill", 3500728, 0.94, 0.79, 0.50),
+	[762] = SkillStyle("Leatherworking", "skill", 552083, 0.85, 0.72, 0.48),
 	[3012] = BOOK, -- Comprehension
 	[3014] = BRAWLING, -- Feral Combat
 }
@@ -214,11 +214,12 @@ local function PlayBurstSound(kind, skillStyle)
 	end
 	if skillStyle then
 		StopSkillSound()
-		local played, handle = PlaySoundFile(skillStyle.sound, "SFX")
-		if played then
-			skillSoundHandle = ns.Number(handle)
-			return
+		local played, handle = PlaySoundFile(skillStyle.soundFileID, "SFX")
+		if not played and skillStyle.soundFileID ~= BOOK.soundFileID then
+			played, handle = PlaySoundFile(BOOK.soundFileID, "SFX")
 		end
+		skillSoundHandle = played and ns.Number(handle) or nil
+		return
 	end
 	local group = (kind == "crit" or kind == "spent") and kind or "reward"
 	local pool = SOUNDS[group]

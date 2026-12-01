@@ -40,9 +40,9 @@
 	local rejectImpact, fallbackID
 	PlaySoundFile = function(file, channel)
 		assert(channel == "SFX", "party sounds respect the effects channel")
-		if type(file) == "string" and file:find("SoloPartySkills", 1, true) then
+		if type(file) == "number" and not rejectImpact then
 			assert(not currentSkillHandle, "skill sounds cannot overlap")
-			if rejectSkill then return false end
+			if rejectSkill == true or rejectSkill == file then return false end
 			played[#played + 1] = file
 			currentSkillHandle = #played + 900
 			return true, currentSkillHandle
@@ -179,12 +179,7 @@
 			"the skill card uses the complete themed texture for " .. art)
 		local graphics = assert(io.open(root .. "/Media/" .. skillMedia .. "/" .. art .. ".tga", "rb"))
 		graphics:close()
-		if sound then
-			local filename = skillMedia .. "/" .. sound .. ".mp3"
-			assert(played[#played]:gsub("\\", "/"):sub(-#filename) == filename, "the skill cue matches " .. sound)
-			local audio = assert(io.open(root .. "/Media/" .. filename, "rb"))
-			audio:close()
-		end
+		assert(not sound or played[#played] == sound, "the skill cue uses the expected native FileDataID")
 	end
 	local random = math.random
 	math.random = function(...)
@@ -205,7 +200,7 @@
 	assert(not layer, "only readable skill increases qualify")
 	Fire("CHAT_MSG_SKILL", skill)
 	assert(printed[1] == "Kürschnerei" and printed[2] == ns.L.SOLO_PARTY_RANK:format(51), "the new skill rank pops: " .. table.concat(printed, ", "))
-	CheckDesign("Skinning", "Skinning")
+	CheckDesign("Skinning", 567417)
 
 	money = 1099
 	Fire("PLAYER_MONEY")
@@ -261,7 +256,7 @@
 	local preview = solo.options[#solo.options].func
 	preview()
 	assert(#printed == 12 and #played == 6, "preview starts with one effect and one sound")
-	CheckDesign("Fishing", "Fishing")
+	CheckDesign("Fishing", 5744408)
 	local bubble = assert(Effect(6, "SoloPartyWater", 0.5), "fishing has bubble particles")
 	local ripple = assert(Effect(6, "SoloPartyWater", 0), "fishing keeps its ripples")
 	assert(ripple.mask.path:find("SoloPartyEffectMask", 1, true), "ripples taper softly")
@@ -414,7 +409,7 @@
 	local beforeReward = #played
 	Fire("CHAT_MSG_SKILL", skill)
 	assert(#played == beforeReward + 1, "the critical sound switch preserves skill cues")
-	CheckDesign("Skinning", "Skinning")
+	CheckDesign("Skinning", 567417)
 	solo.db.critSound = true
 	solo.db.sounds = false
 	solo:OnOptionChanged("sounds")
@@ -540,18 +535,17 @@
 	pendingPreview = timers[#timers]
 	skillPreview()
 	local firstSkillHandle = currentSkillHandle
-	CheckDesign("Fishing", "Fishing")
+	CheckDesign("Fishing", 5744408)
 	assert(pendingPreview.cancelled, "the skill preview cancels a running general preview")
 	skillPreview()
-	CheckDesign("Smithing", "Smithing")
+	CheckDesign("Smithing", 569820)
 	assert(stoppedSkills[#stoppedSkills] == firstSkillHandle, "a second skill cue replaces the active cue")
-	rejectSkill = true
+	rejectSkill = 4643771
 	skillPreview()
-	CheckDesign("Mining")
-	assert(reward[played[#played]], "a missing local skill cue falls back to a reward sound")
+	CheckDesign("Mining", 566127)
 	rejectSkill = false
 	skillPreview()
-	CheckDesign("Herbalism", "Herbalism")
+	CheckDesign("Herbalism", 1038864)
 	firstSkillHandle = currentSkillHandle
 	solo.db.sounds = false
 	solo:OnOptionChanged("sounds")
@@ -570,6 +564,11 @@
 	end
 	skillPreview()
 	CheckDesign("Fishing")
+	solo.db.sounds = true
+	rejectSkill = true
+	skillPreview()
+	CheckDesign("Smithing")
+	assert(#played == sounds, "if both native cues are unavailable the sign still appears without a fanfare")
 	SetEnabled(false)
 	UnitCanAttack, UnitIsUnit, UnitThreatSituation, combat.db.enabled = unpack(savedCombat, 1, 4)
 	solo.db.sounds, solo.db.effects = true, true

@@ -439,6 +439,9 @@ end
 
 function Quests:OnLogin()
 	Quests.HookWowheadMenus()
+	if P.InitDungeonLog then
+		P.InitDungeonLog()
+	end
 	Quests.ApplySparkle()
 	if QuestLogQuests_Update then
 		hooksecurefunc("QuestLogQuests_Update", ns.Measured("Quests: Forever marks (log)", MarkQuestLog))
@@ -520,6 +523,10 @@ function Quests:OnOptionChanged(key, value)
 		ns.SetOption("Quests", "sounds", true)
 	elseif key == "trackerPreview" and not value then
 		ns.QuestPreview.Hide()
+	elseif key == "dungeonLogQuests" then
+		if P.UpdateDungeonLogQuests then
+			P.UpdateDungeonLogQuests()
+		end
 	elseif key == "nameplateIcons" or key == "dropObjectives" then
 		self:RefreshNameplates()
 	elseif key == "itemButton" then
@@ -588,6 +595,7 @@ Quests.options = {
 	{ key = "readyOnly", type = "toggle", name = L.QUESTS_READY_ONLY, desc = L.QUESTS_READY_ONLY_DESC },
 	{ key = "readyButton", type = "toggle", name = L.QUESTS_READY_BUTTON, desc = L.QUESTS_READY_BUTTON_DESC },
 	{ key = "trackerPreview", type = "toggle", name = L.QUESTS_TRACKER_PREVIEW, desc = L.QUESTS_TRACKER_PREVIEW_DESC },
+	{ key = "dungeonLogQuests", type = "toggle", name = L.QUESTS_DUNGEON_LOG, desc = L.QUESTS_DUNGEON_LOG_DESC, new = true },
 	{ key = "wowheadLink", type = "toggle", name = L.QUESTS_WOWHEAD_OPTION, desc = L.QUESTS_WOWHEAD_OPTION_DESC },
 	{ type = "header", name = L.QUESTS_SHARE_HEADER },
 	{ key = "shareDone", type = "toggle", name = L.QUESTS_SHARE_DONE, desc = L.QUESTS_SHARE_DONE_DESC, new = true },

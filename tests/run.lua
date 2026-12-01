@@ -49,6 +49,7 @@ for _, part in ipairs({
 	"34_instance_entrances.lua",
 	"35_world_reactions_wet.lua",
 	"36_tooltip_recipe_usage.lua",
+	"37_quests_dungeon_log.lua",
 	"39_auction_suffix.lua",
 	"40_player_notes_social.lua",
 	"41_map_quest_areas.lua",

@@ -102,6 +102,7 @@ Modules\Info.lua
 Modules\Quests.lua
 Modules\QuestsTracker.lua
 Modules\QuestsTabs.lua
+Modules\QuestsDungeonLog.lua
 Modules\QuestPreview.lua
 Modules\DataCapture.lua
 Modules\Transports.lua

@@ -23,6 +23,7 @@ local Quests = ns:NewModule("Quests", {
 		readyOnly = false,
 		readyButton = true,
 		trackerPreview = true,
+		dungeonLogQuests = true,
 		wowheadLink = true,
 		foreverMark = true,
 		foreverMarkStyle = "BAR",

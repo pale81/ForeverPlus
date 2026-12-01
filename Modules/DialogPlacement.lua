@@ -6,7 +6,7 @@ local P = ns.DialogPrivate
 local Cinematic, CreateBubble, ExpectVoice, FinishReveal = P.Cinematic, P.CreateBubble, P.ExpectVoice, P.FinishReveal
 local INSET, MatchesVoice, OPEN_DELAY, OPEN_MAX, OPEN_QUIET = P.INSET, P.MatchesVoice, P.OPEN_DELAY, P.OPEN_MAX, P.OPEN_QUIET
 local OPEN_STEP, PlayingClip, Portrait, RefreshSubtitle = P.OPEN_STEP, P.PlayingClip, P.Portrait, P.RefreshSubtitle
-local SCROLL_KINDS, SHADOW_ROOM, SameSpeech, ScreenDialog = P.SCROLL_KINDS, P.SHADOW_ROOM, P.SameSpeech, P.ScreenDialog
+local SCROLL_KINDS, SHADOW_ROOM, SameSpeech, ScreenDialog, WIDTH = P.SCROLL_KINDS, P.SHADOW_ROOM, P.SameSpeech, P.ScreenDialog, P.WIDTH
 local Trace, WindowState, collapsed, history, reveal = P.Trace, P.WindowState, P.collapsed, P.history, P.reveal
 
 ---------------------------------------------------------------------------
@@ -505,6 +505,7 @@ function Dialog.ToolLook(tool, key)
 end
 
 -- Repair, sell junk, restock and camera symbols beside the book: only those relevant to this list, packed to the left.
+-- The next slot also marks the right edge available for action buttons with a gap before the tools.
 function Dialog.UpdateTools(view)
 	local frame = P.bubble
 	if not frame then
@@ -530,6 +531,7 @@ function Dialog.UpdateTools(view)
 			x = x - 18
 		end
 	end
+	return x < 2 and WIDTH + x or nil
 end
 
 -- Builds the step on show again (the option lit with Tab changes the look of its row).

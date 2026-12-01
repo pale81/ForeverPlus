@@ -483,7 +483,7 @@ local function RenderView(view)
 	end
 	-- Abandon the quest of this step (progress): a small cross at the top right, two clicks.
 	frame.Filter:SetShown(view.filter and true or false)
-	Dialog.UpdateTools(view)
+	local actionLimit = Dialog.UpdateTools(view)
 	Dialog.UpdateFilter()
 	frame.Abandon:SetShown(view.abandonQuestID ~= nil)
 	frame.Abandon.questID = view.abandonQuestID
@@ -510,6 +510,10 @@ local function RenderView(view)
 			x = x + button:GetWidth() + 6
 		end
 		y = y + 22 + 2
+		if actionLimit and x - 6 > actionLimit then
+			-- The tools are anchored to the bottom. Give them a separate row when they would overlap the last button.
+			y = y + 14
+		end
 	else
 		y = y - BLOCK_GAP
 	end

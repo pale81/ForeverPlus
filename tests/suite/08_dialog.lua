@@ -691,6 +691,46 @@ end)()
 	print("dialog bubble sizing OK")
 end)()
 ;(function()
+	-- The merchant's actions must leave the toolbar clickable as buyback and junk actions come and go.
+	local P = ns.DialogPrivate
+	local savedBubble, savedCurrent, savedGlobal = P.bubble, P.current, ForeverPlusDialogBubble
+	local bubble = P.CreateBubble()
+	local view = {
+		kind = "MERCHANT_SHOW", blocks = {}, filter = true, tools = {},
+		buttons = { { text = GOODBYE or CLOSE }, { text = ns.L.DIALOG_BUY }, { text = ns.L.DIALOG_BUYBACK } },
+	}
+	P.bubble, P.current = bubble, { view = view }
+	bubble.SetHeight = function(self, height) self.h = height end
+	local function RecordPoint(self, _, _, _, x, y)
+		self.x, self.y = x, y
+	end
+	local camera = bubble.Tools.camera
+	camera.SetPoint = RecordPoint
+	for index = 1, 4 do
+		local button = P.CreateButton(bubble)
+		button.SetPoint = RecordPoint
+		button.GetTextWidth = function() return 56 end
+		button.SetWidth = function(self, width) self.w = width end
+		bubble.pools.button[index] = button
+	end
+	P.Render(view)
+	local compactHeight = bubble:GetHeight()
+	local buyback = bubble.pools.button[3]
+	assert(camera:IsShown() and buyback.x + buyback:GetWidth() <= P.WIDTH + camera.x - 14,
+		"short action row leaves room for the camera beside it")
+	view.buttons[4] = { text = ns.L.DIALOG_SELL_JUNK:format(1) }
+	view.tools.sell = true
+	P.Render(view)
+	local sell = bubble.pools.button[4]
+	assert(camera:IsShown() and sell.y - 22 > -bubble:GetHeight() + camera.y + 14,
+		"the last action stays above the camera toolbar when it fills the row")
+	view.buttons[4], view.tools.sell = nil, nil
+	P.Render(view)
+	assert(camera:IsShown() and bubble:GetHeight() == compactHeight, "the footer returns to one row when the extra action goes away")
+	P.bubble, P.current, ForeverPlusDialogBubble = savedBubble, savedCurrent, savedGlobal
+	print("merchant action and toolbar layout OK")
+end)()
+;(function()
 	-- Merchant: stock updates and loaded ware data redraw the list once per frame, in the next one.
 	local dialog = ns:GetModule("Dialog")
 	local P = ns.DialogPrivate

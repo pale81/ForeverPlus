@@ -10,6 +10,7 @@ addon. Requires ffmpeg for MP3 output and external Praat for optional prosody.
 
 import argparse
 import csv
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -19,6 +20,36 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = ROOT / "tools" / "emote_voice_deDE.json"
+
+
+def pending_clips(manifest, destination, only=None, overwrite=False, reference=None):
+    """Preserve an approved reference clip, including explicit overwrite runs."""
+    pinned = manifest.get("reference_token")
+    if pinned:
+        if pinned not in manifest["lines"] or not re.fullmatch(r"[A-Z0-9_]+", pinned):
+            raise ValueError("Invalid approved reference token")
+        clip = destination / f"{pinned}.mp3"
+        expected = manifest.get("reference_sha256")
+        if not clip.is_file() or hashlib.sha256(clip.read_bytes()).hexdigest() != expected:
+            raise ValueError(f"Approved {pinned} reference clip is missing or changed")
+        if reference is not None and hashlib.sha256(Path(reference).read_bytes()).hexdigest() != expected:
+            raise ValueError(f"Use the approved {pinned}.mp3 itself as --reference")
+    return [
+        token for token in manifest["lines"]
+        if token != pinned and (not only or token in only)
+        and (overwrite or not (destination / f"{token}.mp3").exists())
+    ]
+
+
+def prepare_pcm(audio):
+    """Keep waveform ratios intact while leaving headroom before PCM export."""
+    import numpy as np
+
+    samples = np.asarray(audio, dtype=np.float32)
+    peak = float(np.max(np.abs(samples)))
+    if peak > 0.98:
+        samples = samples * (0.98 / peak)
+    return samples
 
 
 def shape_prosody(audio, sample_rate, settings, praat="praat"):
@@ -101,18 +132,20 @@ def build_data(manifest, tables, constants):
 
 
 def render(manifest, args):
+    destination = ROOT / "Media" / "EmoteVoice" / "deDE" / "DwarfMale"
+    destination.mkdir(parents=True, exist_ok=True)
+    pending = pending_clips(manifest, destination, args.only, args.overwrite, args.reference)
+    if not pending:
+        note = "; approved reference retained" if manifest.get("reference_token") else ""
+        print("No speech clips require rendering" + note, flush=True)
+        return
     import mlx.core as mx
     import numpy as np
     from mlx_audio.audio_io import write
     from mlx_audio.tts.utils import load_model
 
     model = load_model(str(args.model))
-    destination = ROOT / "Media" / "EmoteVoice" / "deDE" / "DwarfMale"
-    destination.mkdir(parents=True, exist_ok=True)
     voice_filter = manifest.get("voice_filter", "anull")
-    selected = [token for token in manifest["lines"]
-                if not args.only or token in args.only]
-    pending = [token for token in selected if args.overwrite or not (destination / f"{token}.mp3").exists()]
     with tempfile.TemporaryDirectory(prefix=".render-", dir=destination) as folder:
         source = Path(folder) / "speech.wav"
         encoded = Path(folder) / "speech.mp3"
@@ -135,6 +168,7 @@ def render(manifest, args):
                 if not np.isfinite(audio).all() or not 0.25 < len(audio) / result.sample_rate < 10:
                     raise ValueError(f"Invalid speech audio: {token}")
                 audio = shape_prosody(audio, result.sample_rate, manifest.get("prosody"), args.praat)
+                audio = prepare_pcm(audio)
                 write(str(source), audio, result.sample_rate)
                 target = destination / f"{token}.mp3"
                 # Trim only leading/trailing silence. Interior speech pauses remain.

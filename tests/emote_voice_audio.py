@@ -1,7 +1,9 @@
 """Offline audio checks; run with the renderer's NumPy/SciPy/Praat environment."""
 
 import importlib.util
+import hashlib
 from pathlib import Path
+import tempfile
 import unittest
 import os
 
@@ -49,6 +51,15 @@ class ProsodyTests(unittest.TestCase):
             with self.subTest(spread=spread, limit=limit), self.assertRaises(ValueError):
                 builder.shape_prosody(audio, self.rate, {"pitch_spread": spread, "max_shift_semitones": limit}, os.environ.get("PRAAT", "praat"))
 
+    def test_pcm_headroom_preserves_the_waveform_instead_of_clipping(self):
+        time = np.arange(self.rate) / self.rate
+        loud = (2 * np.sin(2 * np.pi * 180 * time)).astype(np.float32)
+        result = builder.prepare_pcm(loud)
+        self.assertLessEqual(abs(result).max(), 0.980001)
+        self.assertGreater(np.corrcoef(loud, result)[0, 1], 0.999999)
+        quiet = loud * 0.1
+        np.testing.assert_array_equal(builder.prepare_pcm(quiet), quiet)
+
     def test_resynthesis_cannot_clip_the_intermediate_pcm(self):
         time = np.arange(self.rate) / self.rate
         audio = (2 * np.sin(2 * np.pi * 180 * time)).astype(np.float32)
@@ -56,6 +67,42 @@ class ProsodyTests(unittest.TestCase):
         self.assertLessEqual(abs(result).max(), 0.981)
         self.assertGreater(abs(result).max(), 0.95)
         self.assertLess(np.mean(abs(result) > 0.97), 0.2)
+
+
+class ReferenceClipTests(unittest.TestCase):
+    def fixture(self, folder):
+        clip = Path(folder) / "BOW.mp3"
+        clip.write_bytes(b"approved reference")
+        manifest = {
+            "lines": {"BOW": "Zu euren Diensten!", "ANGRY": "Jetzt reicht es mir aber!"},
+            "reference_token": "BOW",
+            "reference_sha256": hashlib.sha256(clip.read_bytes()).hexdigest(),
+        }
+        return clip, manifest
+
+    def test_approved_clip_is_preserved_even_when_overwriting(self):
+        with tempfile.TemporaryDirectory() as folder:
+            clip, manifest = self.fixture(folder)
+            self.assertEqual(builder.pending_clips(manifest, Path(folder), overwrite=True, reference=clip), ["ANGRY"])
+            self.assertEqual(builder.pending_clips(manifest, Path(folder), only=["BOW"], overwrite=True, reference=clip), [])
+            self.assertEqual(clip.read_bytes(), b"approved reference")
+
+    def test_changed_reference_and_conditioning_audio_are_rejected(self):
+        with tempfile.TemporaryDirectory() as folder:
+            clip, manifest = self.fixture(folder)
+            other = Path(folder) / "other.mp3"
+            other.write_bytes(b"different voice")
+            with self.assertRaises(ValueError):
+                builder.pending_clips(manifest, Path(folder), overwrite=True, reference=other)
+            clip.write_bytes(b"changed approved clip")
+            with self.assertRaises(ValueError):
+                builder.pending_clips(manifest, Path(folder), overwrite=True, reference=clip)
+
+    def test_legacy_profiles_can_still_regenerate_bow(self):
+        with tempfile.TemporaryDirectory() as folder:
+            _, manifest = self.fixture(folder)
+            manifest.pop("reference_token")
+            self.assertEqual(builder.pending_clips(manifest, Path(folder), overwrite=True), ["BOW", "ANGRY"])
 
 
 if __name__ == "__main__":

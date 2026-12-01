@@ -7,13 +7,7 @@
   "model_revision": "e7dd0585652209fa0d7783659aad4e8a324de11c",
   "renderer": "mlx-audio 0.6.7",
   "seed": 1981,
-  "reference_file_ids": [
-    540050,
-    540025,
-    540052,
-    540071
-  ],
-  "reference_text": "Ich trinke nicht mehr, aber natürlich auch nicht weniger. Woher kommt ihr? Ist ja eigentlich egal. Genug geplaudert, dann also los! Auf dann!",
+  "reference_text": "Zu euren Diensten!",
   "lines": {
     "AGREE": "Da habt ihr recht!",
     "AMAZE": "Bei meinem Bart, ist das erstaunlich!",
@@ -234,6 +228,13 @@
     "BOOP": "Ein Stups auf die Nase!"
   },
   "temperature": 0.65,
-  "voice_filter": "asetrate=23040,aresample=24000,atempo=1.0,bass=g=1:f=140:w=0.7,equalizer=f=3000:t=q:w=0.7:g=-0.6,asoftclip=type=tanh:threshold=0.9:oversample=2",
-  "prosody": null
+  "voice_filter": "anull",
+  "prosody": null,
+  "reference_token": "BOW",
+  "reference_sha256": "615ceb9020c18ac4e5aafd457c909597109efa6410531778bbdd5f80e62ef646",
+  "reference_origin": "User-selected BOW.mp3, matching voice revision 8f22ba5d4568a64bfed366614c106488a7d6da53",
+  "lineage_reference_file_ids": [
+    540030,
+    540050
+  ]
 }

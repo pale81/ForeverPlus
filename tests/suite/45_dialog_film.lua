@@ -14,7 +14,8 @@
 		{ link = "|cff|Hitem:2|h[Gürtel]|h|r", icon = 2, count = 3, choice = 2 },
 	}, true, 2, function(choice) chosen = choice end, function(link) return link == "[Stiefel]" end)
 	assert(items[1].text:find("|cff1eff00Stiefel|r", 1, true) and items[1].text:find("greenarrow", 1, true)
-		and items[1].icon == 1, "an item is a line: icon, name in its quality colour, an arrow for an upgrade")
+		and items[1].text:find("|T1:16:16:0:0:64:64:5:59:5:59|t", 1, true),
+		"an item is a line: icon without its painted border, name in its quality colour, an arrow for an upgrade")
 	assert(items[2].text:find("Gürtel", 1, true) and items[2].text:find("3", 1, true) and items[2].picked
 		and not items[1].picked, "the name from the link, the count, the chosen reward ticked")
 	items[1].action()

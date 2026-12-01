@@ -79,8 +79,8 @@ function Film.BarStep(full, elapsed)
 	return full * t * t * (3 - 2 * t)
 end
 
--- The items of a block as rows of words, no frames: the icon in the line, the name in its quality colour, the
--- count after it, a green arrow for an upgrade (`upgrade(link)`: true for one). A reward to choose is a row that
+-- The items of a block as rows of words, no frames: the icon in the line (its painted border cut off: 5 to 59 of
+-- 64 texels, as the action buttons crop it), the name in its quality colour, the count after it, a green arrow for an upgrade (`upgrade(link)`: true for one). A reward to choose is a row that
 -- chooses it (`choose(choice)`), the chosen one ticked.
 function Film.ItemRows(items, choosing, selected, choose, upgrade)
 	local rows = {}
@@ -95,9 +95,12 @@ function Film.ItemRows(items, choosing, selected, choose, upgrade)
 		if upgrade and upgrade(info.link) == true then
 			text = text .. " |A:bags-greenarrow:14:14|a"
 		end
+		if info.icon then
+			text = ("|T%s:16:16:0:0:64:64:5:59:5:59|t %s"):format(tostring(info.icon), text)
+		end
 		local choice = info.choice
 		rows[#rows + 1] = {
-			text = text, icon = info.icon, tooltip = info.tooltip, link = info.link,
+			text = text, tooltip = info.tooltip, link = info.link,
 			picked = choosing and choice ~= nil and selected == choice or nil,
 			action = choosing and choice and function() choose(choice) end or nil,
 		}

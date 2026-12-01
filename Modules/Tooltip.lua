@@ -208,6 +208,11 @@ local function ColorBorder(tooltip, data)
 	if not Tooltip.db.qualityBorder or not nineSlice or not data or not data.id or tooltip.IsEmbedded then
 		return
 	end
+	-- Movie Mode's tooltip has no box: the name in its quality colour is enough.
+	local movie = ns:GetModule("MovieMode")
+	if movie and movie.TooltipBare and movie.TooltipBare() then
+		return
+	end
 	if not defaultBorder[tooltip] then
 		defaultBorder[tooltip] = { nineSlice:GetBorderColor() }
 		tooltip:HookScript("OnTooltipCleared", ResetBorder)

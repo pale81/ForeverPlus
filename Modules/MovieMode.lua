@@ -551,6 +551,12 @@ end
 ---------------------------------------------------------------------------
 local tooltipHooked, tooltipShade
 
+-- Whether the tooltip stands without its box: then no coloured quality frame either (the item's name already
+-- carries the quality colour).
+function MovieMode.TooltipBare()
+	return MovieMode.db and MovieMode.db.enabled and MovieMode.db.tooltip and true or false
+end
+
 local function StyleTooltip(tooltip)
 	local on = MovieMode.db.enabled and MovieMode.db.tooltip
 	local art = tooltip.NineSlice

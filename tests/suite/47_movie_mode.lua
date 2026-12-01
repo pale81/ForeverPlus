@@ -40,11 +40,12 @@
 	assert(ForeverPlusMovieMode:IsShown(), "the movie's pieces stand on the world frame")
 	movie.Notice("[Leinenstoff]")
 	assert(BuffFrame:GetAlpha() == 0, "calm: the buffs fade")
-	assert(GameTooltip.NineSlice:GetAlpha() == 0, "the tooltip loses its box")
+	assert(GameTooltip.NineSlice:GetAlpha() == 0 and movie.TooltipBare(), "the tooltip loses its box, no quality frame")
 	movie.db.enabled = false
 	movie:Apply()
 	assert(player:GetAlpha() == 1 and Minimap:IsShown() and not ForeverPlusMovieMode:IsShown(), "off: all as before")
-	assert(BuffFrame:GetAlpha() == 1 and GameTooltip.NineSlice:GetAlpha() == 1, "buffs and tooltip box come back")
+	assert(BuffFrame:GetAlpha() == 1 and GameTooltip.NineSlice:GetAlpha() == 1 and not movie.TooltipBare(),
+		"buffs, tooltip box and quality frame come back")
 	for key, value in pairs(saved) do movie.db[key] = value end
 	movie:Apply()
 	print("movie mode OK")

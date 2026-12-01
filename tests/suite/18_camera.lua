@@ -776,7 +776,7 @@ end)()
 
 	-- RecipeRadar OnItemInfo keeps cached entries for other recipes and ignores unrelated items.
 	local radar = ns:GetModule("RecipeRadar")
-	local refresh = uv(radar.RequestRefresh, "Refresh")
+	local refresh = uv(uv(radar.RequestRefresh, "RefreshWhenCalm"), "Refresh")
 	local onItemInfo = uv(refresh, "OnItemInfo")
 	local statusCache = uv(onItemInfo, "statusCache")
 	local recipes = uv(onItemInfo, "recipes")

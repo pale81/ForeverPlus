@@ -229,7 +229,7 @@ local function AcquireAreaMarker()
 		marker:RegisterForClicks("LeftButtonUp")
 		marker.owningMap = WorldMapFrame
 		local icon = marker:CreateTexture(nil, "ARTWORK")
-		icon:SetAllPoints()
+		icon:SetAllPoints(marker)
 		icon:SetAtlas("questlog-tab-icon-maplegend", false)
 		marker:SetScript("OnEnter", function(self)
 			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -379,6 +379,19 @@ local function Draw()
 	end
 end
 
+local drawQueued = false
+local function QueueDraw()
+	if drawQueued then
+		return
+	end
+	drawQueued = true
+	-- RefreshOverlays runs inside the native map's OnShow and map-change paths.
+	ns.After("WorldMap: Draw", 0, function()
+		drawQueued = false
+		Draw()
+	end)
+end
+
 -- The map as the world map draws it, for small map views: base tiles,
 -- explored parts and, with the reveal option, the unexplored ones; in map
 -- pixels from the top left. acquire(drawLayer, subLevel) hands out a
@@ -431,20 +444,19 @@ local function FindPin()
 end
 
 -- Blizzard's pin redraws on map changes, exploration and zoom layer
--- changes; the extra parts follow right after.
+-- changes; the extra parts follow once the native update returns.
 function WorldMap:Apply()
 	if self.db.reveal and ns.MapOverlays and not pin and WorldMapFrame then
 		pin = FindPin()
 		if pin then
+			local queue = ns.Measured("WorldMap: queue draw", QueueDraw)
 			hooksecurefunc(pin, "RemoveAllData", Release)
-			hooksecurefunc(pin, "RefreshOverlays", ns.Measured("WorldMap: overlays", Draw))
+			hooksecurefunc(pin, "RefreshOverlays", queue)
 			-- A change of the options while the map was closed drew nothing: draw when it opens.
-			WorldMapFrame:HookScript("OnShow", function()
-				ns.After("WorldMap: Draw", 0, Draw)
-			end)
+			WorldMapFrame:HookScript("OnShow", queue)
 		end
 	end
-	if pin then
+	if pin and not drawQueued then
 		Draw()
 	end
 	local db = self.db

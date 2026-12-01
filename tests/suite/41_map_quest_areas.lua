@@ -42,7 +42,8 @@
 	assert(refreshes == 2, "pin redrawn on apply")
 	hooks[1](pin)
 	assert(cleared == 1, "the hook clears the drawn area")
-	local empty = "Interface\\AddOns\\ForeverPlus\\Media\\Empty"
+	-- Measured in game: the minimap takes no addon textures (TGA and BLP show green), Blizzard's Spacer works.
+	local empty = "Interface\\Common\\Spacer"
 	assert(textures.SetQuestBlobInsideTexture == empty and textures.SetQuestBlobOutsideTexture == empty
 		and textures.SetQuestBlobRingTexture == empty and textures.SetTaskBlobInsideTexture == empty, "minimap areas hidden")
 	assert(calls == 6, "minimap set once while off")

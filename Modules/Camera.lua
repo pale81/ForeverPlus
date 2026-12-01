@@ -84,8 +84,10 @@ local CONTROL = {
 	{ "test_cameraDynamicPitch", "1" },
 }
 local MANAGED = { [SHOULDER] = true, [PAD] = true, [CUTOFF] = true }
+local CONTROLLED = {}
 for _, control in ipairs(CONTROL) do
 	MANAGED[control[1]] = true
+	CONTROLLED[control[1]] = true
 end
 for _, focus in ipairs(INTERACTION_FOCUS) do
 	MANAGED[focus[1]] = true
@@ -114,6 +116,7 @@ local ownZoom = false -- the module zooms right now (the zoom hooks ignore it)
 local rotating = false
 local blend -- { from = { shoulder, pad, zoom }, to = { shoulder, pad, zoom }, start, duration }
 local blender
+local restoring = false -- after a dialog bubble: the settings go back one per frame
 local hold = {} -- the shot waiting to be followed and since when
 
 ---------------------------------------------------------------------------
@@ -197,6 +200,11 @@ end
 ---------------------------------------------------------------------------
 -- Settings the module owns: the player's value is kept and put back later
 ---------------------------------------------------------------------------
+-- Every write fires CVAR_UPDATE for all addons and the game's own frames: measured on its own.
+local WriteCVar = ns.Measured("Camera: CVar write", function(cvar, value)
+	SetCVar(cvar, value)
+end)
+
 local function Set(cvar, value)
 	local saved = Camera.db.saved
 	local state = saved[cvar]
@@ -209,7 +217,7 @@ local function Set(cvar, value)
 		return false
 	end
 	if GetCVar(cvar) ~= value then
-		SetCVar(cvar, value)
+		WriteCVar(cvar, value)
 	end
 	state.applied = GetCVar(cvar)
 	return true
@@ -224,10 +232,14 @@ local function Original(cvar)
 	return GetCVar(cvar)
 end
 
+-- True if it wrote the setting (not when it already has the player's value).
 local function PutBack(cvar, state)
-	if state.original ~= nil and GetCVar(cvar) == state.applied then
-		SetCVar(cvar, state.original)
+	local value = GetCVar(cvar)
+	if state.original ~= nil and value == state.applied and value ~= state.original then
+		WriteCVar(cvar, state.original)
+		return true
 	end
+	return false
 end
 
 -- Dynamic pitch adjusts the framing around the existing view. The interaction focus aims at the NPC even
@@ -257,6 +269,30 @@ function Camera.Restore()
 		PutBack(cvar, state)
 	end
 	Camera.db.saved = {}
+end
+
+-- Puts back one changed setting, the action camera's switches last; false once nothing is left to write.
+local function RestoreOne()
+	local saved = Camera.db.saved
+	for cvar, state in pairs(saved) do
+		if not CONTROLLED[cvar] then
+			saved[cvar] = nil
+			if PutBack(cvar, state) then
+				return true
+			end
+		end
+	end
+	for index = #CONTROL, 1, -1 do
+		local cvar = CONTROL[index][1]
+		local state = saved[cvar]
+		if state then
+			saved[cvar] = nil
+			if PutBack(cvar, state) then
+				return true
+			end
+		end
+	end
+	return false
 end
 
 -- Settings older versions changed and this one no longer does (zoom speed, turning towards targets).
@@ -353,20 +389,41 @@ local function Quantize(value, step)
 	return math.floor(value / step + 0.5) * step
 end
 
+local BlendStep
+
 local function FinishBlend()
 	blend = nil
+	if restoreAfterBlend and not running then
+		-- The blender stays on and puts the settings back one per frame (see BlendStep).
+		if not restoring then
+			restoring = true
+			blender = blender or CreateFrame("Frame")
+			ns.SetUpdate(blender, "Camera: blend", BlendStep)
+		end
+		return
+	end
 	if blender then
 		ns.SetUpdate(blender, "Camera: blend", nil)
 	end
-	if restoreAfterBlend and not running then
-		FinishDialogRestore()
-	elseif not current or not current.zoom then
+	if not current or not current.zoom then
 		-- A bubble opened during the return must still inherit the original distance.
 		zoomBefore = nil
 	end
 end
 
-local function BlendStep()
+function BlendStep()
+	if not blend then
+		if restoring and RestoreOne() then
+			return
+		end
+		local finished = restoring
+		restoring = false
+		ns.SetUpdate(blender, "Camera: blend", nil)
+		if finished and restoreAfterBlend and not running then
+			FinishDialogRestore()
+		end
+		return
+	end
 	local now = GetTime()
 	local t = (now - blend.start) / blend.duration
 	local done = t >= 1
@@ -374,7 +431,7 @@ local function BlendStep()
 		return
 	end
 	blend.last = now
-	-- Stagger shoulder and pad writes on intermediate ticks so at most one SetCVar runs per frame.
+	-- At most one SetCVar per frame: shoulder and pad take turns, at the end one after the other.
 	local wroteCVar = false
 	if done or blend.from[1] ~= blend.to[1] then
 		local value = done and blend.to[1] or Quantize(Camera.Blend(blend.from[1], blend.to[1], t), SHOULDER_STEP)
@@ -382,9 +439,14 @@ local function BlendStep()
 			wroteCVar = true
 		end
 	end
-	if (done or blend.from[2] ~= blend.to[2]) and (done or not wroteCVar) then
+	if (done or blend.from[2] ~= blend.to[2]) and not wroteCVar then
 		local value = done and blend.to[2] or Quantize(Camera.Blend(blend.from[2], blend.to[2], t), PAD_STEP)
-		Set(PAD, value)
+		if Set(PAD, value) then
+			wroteCVar = true
+		end
+	end
+	if done and wroteCVar then
+		return -- the rest next frame
 	end
 	if blend.from[3] and blend.to[3] then
 		local nextZoom = done and blend.to[3] or Camera.Blend(blend.from[3], blend.to[3], t)
@@ -398,6 +460,7 @@ local function BlendStep()
 end
 
 local function BlendTo(shoulder, pad, zoom, duration)
+	restoring = false
 	local fromShoulder, fromPad = Number(SHOULDER, 0), Number(PAD, 0)
 	local fromZoom = zoomTarget
 	if fromShoulder == shoulder and fromPad == pad and (not zoom or zoom == fromZoom) then
@@ -538,9 +601,10 @@ function Camera.OnDialogChanged()
 			dialogSession = true
 			RestoreUnmanaged()
 			zoomTarget = zoomTarget or Zoom()
-			for _, control in ipairs(CONTROL) do
-				Set(control[1], control[2])
-			end
+		end
+		-- Also when the settings are already going back after the last bubble (no write if still set).
+		for _, control in ipairs(CONTROL) do
+			Set(control[1], control[2])
 		end
 		restoreAfterBlend = false
 		Camera.Apply(situation, false)
@@ -616,7 +680,7 @@ function Camera.Start()
 		return
 	end
 	running = true
-	dialogSession, restoreAfterBlend = false, false
+	dialogSession, restoreAfterBlend, restoring = false, false, false
 	RestoreUnmanaged()
 	zoomTarget = zoomTarget or Zoom()
 	hold = {}
@@ -635,7 +699,7 @@ function Camera.Stop()
 		return
 	end
 	running = false
-	dialogSession, restoreAfterBlend = false, false
+	dialogSession, restoreAfterBlend, restoring = false, false, false
 	if ticker then
 		ticker:Cancel()
 		ticker = nil

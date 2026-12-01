@@ -182,6 +182,10 @@ end)()
 		cameraDistanceMaxZoomFactor = "2", cameraYawMoveSpeed = "180",
 	}
 	local setCalls, now, state, zoom = 0, 100, {}, 10
+	local function Frames(b, dt) -- a frame, then a few more at the same time: the end of a blend writes one setting per frame
+		b.scripts.OnUpdate(b, dt)
+		for _ = 1, 6 do if b.scripts.OnUpdate then b.scripts.OnUpdate(b, 0) end end
+	end
 	GetCVar = function(k) return cvars[k] end
 	SetCVar = function(k, v) setCalls = setCalls + 1; cvars[k] = tostring(v) end
 	GetCameraZoom = function() return zoom end
@@ -223,7 +227,7 @@ end)()
 	blender.scripts.OnUpdate(blender, 0.5)
 	assert(setCalls <= 1, "camera blend staggers shoulder and pad to at most one SetCVar per intermediate frame: " .. setCalls)
 	now = now + 3
-	blender.scripts.OnUpdate(blender, 3)
+	Frames(blender, 3)
 	assert(cvars.test_cameraOverShoulder == "0.6" and cvars.test_cameraDynamicPitchBaseFovPad == "0.35",
 		"camera blend still lands on exact targets at completion")
 	camera.db.enabled = false
@@ -772,7 +776,7 @@ end)()
 
 	-- RecipeRadar OnItemInfo keeps cached entries for other recipes and ignores unrelated items.
 	local radar = ns:GetModule("RecipeRadar")
-	local refresh = uv(radar.RequestRefresh, "Refresh")
+	local refresh = uv(uv(radar.RequestRefresh, "RefreshWhenCalm"), "Refresh")
 	local onItemInfo = uv(refresh, "OnItemInfo")
 	local statusCache = uv(onItemInfo, "statusCache")
 	local recipes = uv(onItemInfo, "recipes")
@@ -821,6 +825,10 @@ end)()
 		cameraDistanceMaxZoomFactor = "2", cameraYawMoveSpeed = "180",
 	}
 	local now, zoom, activeKind, inCombat = 200, 5.5, nil, false
+	local function Frames(b, dt) -- a frame, then a few more at the same time: the end of a blend writes one setting per frame
+		b.scripts.OnUpdate(b, dt)
+		for _ = 1, 6 do if b.scripts.OnUpdate then b.scripts.OnUpdate(b, 0) end end
+	end
 	GetCVar = function(k) return cvars[k] end
 	SetCVar = function(k, v) cvars[k] = tostring(v) end
 	GetCameraZoom = function() return zoom end
@@ -852,7 +860,7 @@ end)()
 		and cvars.test_cameraTargetFocusInteractStrengthYaw == "0", "merchant bubble focuses the NPC vertically")
 	local blender = uv(uv(camera.Apply, "BlendTo"), "blender")
 	now = now + 1.0
-	blender.scripts.OnUpdate(blender, 1.0)
+	Frames(blender, 1.0)
 	assert(cvars.test_cameraDynamicPitchBaseFovPad == "0.08" and cvars.test_cameraOverShoulder == "1"
 		and math.abs(zoom - 9.5) < 1e-4,
 		"merchant bubble settles at zoomed-out, upward-tilted framing")
@@ -873,7 +881,7 @@ end)()
 	assert(cvars.test_cameraTargetFocusInteractEnable == "0" and cvars.test_cameraTargetFocusInteractStrengthPitch == "0.45"
 		and cvars.test_cameraTargetFocusInteractStrengthYaw == "0.8", "closing restores the NPC focus settings")
 	now = now + 1.2
-	blender.scripts.OnUpdate(blender, 1.2)
+	Frames(blender, 1.2)
 	assert(cvars.CameraKeepCharacterCentered == "1" and cvars.test_cameraDynamicPitch == "0"
 		and cvars.test_cameraDynamicPitchBaseFovPad == "0.4" and cvars.test_cameraOverShoulder == "0"
 		and math.abs(zoom - 5.5) < 1e-4 and next(camera.db.saved) == nil,
@@ -882,17 +890,17 @@ end)()
 	activeKind = "TRAINER_SHOW"
 	camera.OnDialogChanged()
 	now = now + 1
-	blender.scripts.OnUpdate(blender, 1)
+	Frames(blender, 1)
 	activeKind = nil
 	camera.OnDialogChanged()
 	now = now + 0.5
-	blender.scripts.OnUpdate(blender, 0.5)
+	Frames(blender, 0.5)
 	activeKind = "TRAINER_SHOW"
 	camera.OnDialogChanged()
 	activeKind = nil
 	camera.OnDialogChanged()
 	now = now + 1
-	blender.scripts.OnUpdate(blender, 1)
+	Frames(blender, 1)
 	assert(math.abs(zoom - 5.5) < 1e-4, "reopening during the return keeps the player's original zoom")
 
 	-- Combat blocks starting a standalone bubble camera session.
@@ -910,14 +918,14 @@ end)()
 	now = now + 1.0
 	camera.Update()
 	now = now + 3.0
-	if blender and blender.scripts.OnUpdate then blender.scripts.OnUpdate(blender, 3.0) end
+	if blender and blender.scripts.OnUpdate then Frames(blender, 3.0) end
 	activeKind = "MERCHANT_SHOW"
 	camera.OnDialogChanged() -- no 0.6 s hold elapsed
 	assert(cvars.test_cameraDynamicPitchSmartPivotCutoffDist == "0",
 		"full Cinematic Camera frames merchant bubble without waiting for HOLD")
 	assert(cvars.test_cameraTargetFocusInteractEnable == "1", "full Cinematic Camera also focuses the NPC")
 	now = now + 1.0
-	blender.scripts.OnUpdate(blender, 1.0)
+	Frames(blender, 1.0)
 	assert(cvars.test_cameraDynamicPitchBaseFovPad == "0.08" and math.abs(zoom - 9.5) < 1e-4,
 		"full Cinematic Camera reaches merchant bubble framing")
 
@@ -943,7 +951,7 @@ end)()
 	now = now + 0.7
 	camera.Update()
 	now = now + 1
-	blender.scripts.OnUpdate(blender, 1)
+	Frames(blender, 1)
 	activeKind = "MERCHANT_SHOW"
 	camera.OnDialogChanged()
 	activeKind = nil
@@ -951,7 +959,7 @@ end)()
 	now = now + 0.7
 	camera.Update()
 	now = now + 3
-	blender.scripts.OnUpdate(blender, 3)
+	Frames(blender, 3)
 	assert(math.abs(zoom - 5.5) < 1e-4, "Cinematic Camera also retains the original zoom when the merchant reopens")
 	P.current = current
 	camera.db.enabled, camera.db.bubble = false, true

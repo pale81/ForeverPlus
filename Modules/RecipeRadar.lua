@@ -240,17 +240,36 @@ end
 ---------------------------------------------------------------------------
 -- Player state
 ---------------------------------------------------------------------------
+-- Reads the profession ranks; true (and the scanned recipe states are dropped) if one changed.
 local function UpdateSkills()
-	wipe(skills)
-	wipe(statusCache)
+	local current = {}
 	for _, index in pairs({ GetProfessions() }) do
 		if index then
 			local _, _, rank, _, _, _, skillLine = GetProfessionInfo(index)
 			if skillLine then
-				skills[skillLine] = rank or 0
+				current[skillLine] = rank or 0
 			end
 		end
 	end
+	local changed = false
+	for skillLine, rank in pairs(current) do
+		if skills[skillLine] ~= rank then
+			changed = true
+		end
+	end
+	for skillLine in pairs(skills) do
+		if current[skillLine] == nil then
+			changed = true
+		end
+	end
+	if changed then
+		wipe(skills)
+		for skillLine, rank in pairs(current) do
+			skills[skillLine] = rank
+		end
+		wipe(statusCache)
+	end
+	return changed
 end
 
 local failedItems = {} -- items the client could not load (not in this client's data): never wait for them
@@ -686,16 +705,35 @@ local function Refresh()
 	end
 end
 
+local MeasuredRefresh = ns.Measured("RecipeRadar: Refresh", Refresh)
+
+-- In combat the vendors can wait: one refresh after it (refreshPending stays set until then).
+local function RefreshWhenCalm()
+	if InCombatLockdown() then
+		ns.RunOutOfCombat(MeasuredRefresh)
+		return
+	end
+	Refresh()
+end
+
 function Radar:RequestRefresh()
 	if not refreshPending then
 		refreshPending = true
-		ns.After("RecipeRadar: Refresh", 0.5, Refresh)
+		ns.After("RecipeRadar: Refresh", 0.5, RefreshWhenCalm)
 	end
 end
 
-local function OnSkillsChanged()
-	UpdateSkills()
-	Radar:RequestRefresh()
+-- SKILL_LINES_CHANGED also comes with every weapon skill point (often in combat): only a profession rank counts.
+-- A learned recipe changes no rank, but its state.
+local function OnSkillsChanged(_, event)
+	local changed = UpdateSkills()
+	if event ~= "SKILL_LINES_CHANGED" then
+		wipe(statusCache)
+		changed = true
+	end
+	if changed then
+		Radar:RequestRefresh()
+	end
 end
 
 local function SetMoving(_, event)

@@ -79,17 +79,30 @@ function Film.BarStep(full, elapsed)
 	return full * t * t * (3 - 2 * t)
 end
 
--- The left edge of the first item of each line when `count` items of `size` points (`gap` between them) stand
--- centred in `width`; also how many fit into a line.
-function Film.ItemLineStarts(count, size, gap, width)
-	local perLine = math.max(1, math.floor((width + gap) / (size + gap)))
-	local starts, left = {}, count
-	while left > 0 do
-		local inLine = math.min(perLine, left)
-		starts[#starts + 1] = math.floor((width - (inLine * (size + gap) - gap)) / 2)
-		left = left - inLine
+-- The items of a block as rows of words, no frames: the icon in the line, the name in its quality colour, the
+-- count after it, a green arrow for an upgrade (`upgrade(link)`: true for one). A reward to choose is a row that
+-- chooses it (`choose(choice)`), the chosen one ticked.
+function Film.ItemRows(items, choosing, selected, choose, upgrade)
+	local rows = {}
+	for _, info in ipairs(items) do
+		local name = type(info.name) == "string" and info.name ~= "" and info.name
+			or type(info.link) == "string" and info.link:match("%[(.-)%]") or "?"
+		local hex = info.quality and C_Item.GetItemQualityColor and select(4, C_Item.GetItemQualityColor(info.quality))
+		local text = type(hex) == "string" and ("|c%s%s|r"):format(hex, name) or name
+		if (info.count or 1) > 1 then
+			text = ("%s \195\151%d"):format(text, info.count)
+		end
+		if upgrade and upgrade(info.link) == true then
+			text = text .. " |A:bags-greenarrow:14:14|a"
+		end
+		local choice = info.choice
+		rows[#rows + 1] = {
+			text = text, icon = info.icon, tooltip = info.tooltip, link = info.link,
+			picked = choosing and choice ~= nil and selected == choice or nil,
+			action = choosing and choice and function() choose(choice) end or nil,
+		}
 	end
-	return starts, perLine
+	return rows
 end
 
 -- The buttons of a step (accept, goodbye, back) as rows of the list; a button that cannot be used stays dim.

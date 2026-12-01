@@ -6,10 +6,22 @@
 		"the bars close in from nothing to their height")
 	local half = film.BarStep(80, 0.25)
 	assert(half > 30 and half < 50, "halfway in time the bars are about halfway in")
-	local starts, perLine = film.ItemLineStarts(3, 34, 6, 340)
-	assert(perLine == 8 and #starts == 1 and starts[1] == 113, "a short line of items stands in the middle")
-	starts = film.ItemLineStarts(10, 34, 6, 340)
-	assert(#starts == 2 and starts[1] == 13 and starts[2] == 133, "each line of items is centred on its own")
+	local savedQuality = C_Item.GetItemQualityColor
+	C_Item.GetItemQualityColor = function() return 0, 1, 0, "ff1eff00" end
+	local chosen
+	local items = film.ItemRows({
+		{ name = "Stiefel", icon = 1, quality = 2, choice = 1, link = "[Stiefel]" },
+		{ link = "|cff|Hitem:2|h[Gürtel]|h|r", icon = 2, count = 3, choice = 2 },
+	}, true, 2, function(choice) chosen = choice end, function(link) return link == "[Stiefel]" end)
+	assert(items[1].text:find("|cff1eff00Stiefel|r", 1, true) and items[1].text:find("greenarrow", 1, true)
+		and items[1].icon == 1, "an item is a line: icon, name in its quality colour, an arrow for an upgrade")
+	assert(items[2].text:find("Gürtel", 1, true) and items[2].text:find("3", 1, true) and items[2].picked
+		and not items[1].picked, "the name from the link, the count, the chosen reward ticked")
+	items[1].action()
+	assert(chosen == 1, "a reward to choose is a row that chooses it")
+	items = film.ItemRows({ { name = "Stiefel", choice = 1 } }, false, nil, print)
+	assert(items[1].action == nil and not items[1].picked, "a reward that is only received is a plain line")
+	C_Item.GetItemQualityColor = savedQuality
 	assert(film.RowAlpha(1, 0) == 0 and film.RowAlpha(1, 0.3) == 1 and film.RowAlpha(3, 0.14) == 0
 		and film.RowAlpha(3, 0.29) > 0, "the rows come in one after another")
 	assert(#film.SoundValues() >= 3, "at least three sounds to choose from")

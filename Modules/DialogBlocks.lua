@@ -12,7 +12,6 @@ local Portrait, ROW_GAP, RefreshSubtitle, SCROLL_KINDS = P.Portrait, P.ROW_GAP, 
 local ScreenDialog, StartReveal, TextFont, WIDTH = P.ScreenDialog, P.StartReveal, P.TextFont, P.WIDTH
 local history = P.history
 local FILM_ROW = { 0.86, 0.86, 0.86 } -- the options of the film: quiet white, the chosen one warm and bright
-local FILM_ITEM, FILM_ITEM_GAP = 24, 4 -- the film's items: small, close together, beside the words rather than above
 
 -- Blocks: { text }, { title }, { rows }, { items, header, choose }, { money }.
 -- buttons: { text, action, enabled }.
@@ -253,12 +252,31 @@ local function RenderView(view)
 		table.insert(buttons, math.max(#buttons, 1), { text = L.DIALOG_BACK, action = Dialog.GoBack })
 	end
 	local blocks = wordsHidden and Dialog.WithoutWords(view.blocks) or view.blocks
-	if film and #buttons > 0 then
+	if film then
+		-- The film's items are rows of words too (no frames); its buttons the last rows.
 		local listed = {}
-		for index, block in ipairs(blocks) do
-			listed[index] = block
+		for _, block in ipairs(blocks) do
+			if block.items then
+				listed[#listed + 1] = { header = block.header, rows = P.Film.ItemRows(block.items, block.choose,
+					P.current and P.current.selected, function(choice)
+						if P.current and P.current.view == view then
+							P.current.selected = choice
+							P.Render(view)
+						end
+					end, function(link)
+						return ns.RewardComparisonState and ns.RewardComparisonState(link, function()
+							if P.current and not P.current.pending and frame:IsShown() then
+								P.Render(P.current.view)
+							end
+						end)
+					end) }
+			else
+				listed[#listed + 1] = block
+			end
 		end
-		listed[#listed + 1] = { rows = P.Film.ButtonRows(buttons) }
+		if #buttons > 0 then
+			listed[#listed + 1] = { rows = P.Film.ButtonRows(buttons) }
+		end
 		blocks, buttons = listed, {}
 	end
 	for _, block in ipairs(blocks) do
@@ -269,6 +287,10 @@ local function RenderView(view)
 		elseif block.text and not screen and not (block.serviceIntro and frame.serviceIntroHidden) then
 			AddText(block.text, block.dim and palette.dim or palette.text, block.small and "GameFontHighlightSmall" or nil)
 		elseif block.rows then
+			if block.header then
+				-- The film's items: a small, quiet line above them.
+				AddText(block.header, palette.dim, "GameFontHighlightSmall", "CENTER")
+			end
 			-- A long list (merchant) scrolls on its own, the text above and the money below stay.
 			local listTop = y
 			if block.scroll and not scrolling then
@@ -331,12 +353,13 @@ local function RenderView(view)
 				end
 				-- In the basket: a tick in front (the others get a blank of the same width).
 				if film then
-					label = (info.icon and ("|T%s:16:16|t "):format(tostring(info.icon)) or "") .. label
+					label = (info.picked and "|A:common-icon-checkmark:14:14|a " or "")
+						.. (info.icon and ("|T%s:16:16|t "):format(tostring(info.icon)) or "") .. label
 				else
 					label = (info.picked and "|A:common-icon-checkmark:14:14|a " or "|TInterface\\Common\\Spacer:14:14|t ") .. label
 				end
 				row.Text:SetText(label)
-				row.Picked:SetShown(info.picked and true or false)
+				row.Picked:SetShown(info.picked and not film and true or false)
 				row.onQuantity = info.onQuantity
 				if info.counter ~= nil then
 					local quantity = row.Qty or CreateQuantity(row)
@@ -389,26 +412,15 @@ local function RenderView(view)
 			y = y + BLOCK_GAP - ROW_GAP
 		elseif block.items then
 			if block.header then
-				-- In the film the header is a small, quiet line.
-				AddText(block.header, film and palette.dim or palette.name, film and "GameFontHighlightSmall" or nil,
-					film and "CENTER" or nil)
+				AddText(block.header, palette.name)
 			end
-			-- In the film every line of items is centred, the items smaller (scaled, so their frames scale along).
-			local itemSize, itemGap = film and FILM_ITEM or ITEM_SIZE, film and FILM_ITEM_GAP or 6
-			local itemScale = itemSize / ITEM_SIZE
-			local starts, perLine = nil, nil
-			if film then
-				starts, perLine = P.Film.ItemLineStarts(#block.items, itemSize, itemGap, WIDTH)
-			end
-			local x, inLine, line = starts and starts[1] or 0, 0, 1
+			local x = 0
 			for _, info in ipairs(block.items) do
 				used.item = used.item + 1
 				local item = Pooled(frame, "item", used.item, CreateItem)
 				item:SetParent(host)
 				item:ClearAllPoints()
-				item:SetScale(itemScale)
-				-- Offsets count in the item's own scale.
-				item:SetPoint("TOPLEFT", host, "TOPLEFT", x / itemScale, -y / itemScale)
+				item:SetPoint("TOPLEFT", host, "TOPLEFT", x, -y)
 				item.Icon:SetTexture(info.icon)
 				item.Count:SetText((info.count or 1) > 1 and info.count or "")
 				local r, g, b
@@ -451,17 +463,16 @@ local function RenderView(view)
 					end
 				end or nil
 				item:Show()
-				x, inLine = x + itemSize + itemGap, inLine + 1
-				if (starts and inLine >= perLine) or (not starts and x + itemSize > WIDTH) then
-					line, inLine = line + 1, 0
-					x = starts and starts[line] or 0
-					y = y + itemSize + itemGap
+				x = x + ITEM_SIZE + 6
+				if x + ITEM_SIZE > WIDTH then
+					x = 0
+					y = y + ITEM_SIZE + 6
 				end
 			end
-			if inLine > 0 then
-				y = y + itemSize + itemGap
+			if x > 0 then
+				y = y + ITEM_SIZE + 6
 			end
-			y = y + BLOCK_GAP - itemGap
+			y = y + BLOCK_GAP - 6
 		elseif block.money then
 			if block.right then
 				-- Keep the basket's full-width line even when empty so the buttons stay put as prices change.

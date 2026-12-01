@@ -41,9 +41,10 @@ local DIALOG_BUBBLE = {
 	instant = true, focus = true,
 }
 
--- A talk as in a film (Dialog, option "profile"): close over the shoulder, the NPC large beside the player.
+-- A talk as in a film (Dialog, option "profile"): close over the shoulder, the NPC large beside the player; the
+-- camera glides in slowly, as a camera move of a film.
 local DIALOG_FILM = {
-	key = "dialogFilm", option = "bubble", zoom = 4.5, shoulder = 1.1, pad = 0.2, cutoff = 0, duration = 1,
+	key = "dialogFilm", option = "bubble", zoom = 4.5, shoulder = 1.1, pad = 0.2, cutoff = 0, duration = 6,
 	instant = true, focus = true,
 }
 

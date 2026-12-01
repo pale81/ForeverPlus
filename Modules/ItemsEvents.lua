@@ -238,6 +238,8 @@ Items.options = {
 	{ key = "fullSoundTest", type = "button", name = L.ITEMS_FULL_SOUND_TEST, text = L.QUESTS_TEST, func = PlaySelectedFullSound },
 	{ type = "header", name = L.ITEMS_DISPLAY },
 	{ key = "questReward", type = "toggle", name = L.ITEMS_QUEST_REWARD, desc = L.ITEMS_QUEST_REWARD_DESC },
+	{ key = "rewardPreselect", type = "toggle", name = L.ITEMS_REWARD_PRESELECT, desc = L.ITEMS_REWARD_PRESELECT_DESC,
+		new = true },
 	{ key = "upgradeArrow", type = "toggle", name = L.ITEMS_UPGRADE, desc = L.ITEMS_UPGRADE_DESC },
 	{ key = "upgradePercent", type = "toggle", name = L.ITEMS_UPGRADE_PERCENT_OPTION, desc = L.ITEMS_UPGRADE_PERCENT_OPTION_DESC,
 		parent = "upgradeArrow", new = true },

@@ -20,6 +20,7 @@ local Items = ns:NewModule("Items", {
 		autoRepair = true,
 		repairGuild = true,
 		questReward = true,
+		rewardPreselect = true, -- the best reward by the rating (else the most valuable) is chosen in the dialog bubble
 		upgradeArrow = true,
 		upgradePercent = true,
 		rewardUpgrade = true,

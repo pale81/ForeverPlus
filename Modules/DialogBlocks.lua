@@ -12,6 +12,7 @@ local Portrait, ROW_GAP, RefreshSubtitle, SCROLL_KINDS = P.Portrait, P.ROW_GAP, 
 local ScreenDialog, StartReveal, TextFont, WIDTH = P.ScreenDialog, P.StartReveal, P.TextFont, P.WIDTH
 local history = P.history
 local FILM_ROW = { 0.86, 0.86, 0.86 } -- the options of the film: quiet white, the chosen one warm and bright
+local FILM_ITEM, FILM_ITEM_GAP = 24, 4 -- the film's items: small, close together, beside the words rather than above
 
 -- Blocks: { text }, { title }, { rows }, { items, header, choose }, { money }.
 -- buttons: { text, action, enabled }.
@@ -388,12 +389,16 @@ local function RenderView(view)
 			y = y + BLOCK_GAP - ROW_GAP
 		elseif block.items then
 			if block.header then
-				AddText(block.header, palette.name, nil, film and "CENTER" or nil)
+				-- In the film the header is a small, quiet line.
+				AddText(block.header, film and palette.dim or palette.name, film and "GameFontHighlightSmall" or nil,
+					film and "CENTER" or nil)
 			end
-			-- In the film every line of items is centred.
+			-- In the film every line of items is centred, the items smaller (scaled, so their frames scale along).
+			local itemSize, itemGap = film and FILM_ITEM or ITEM_SIZE, film and FILM_ITEM_GAP or 6
+			local itemScale = itemSize / ITEM_SIZE
 			local starts, perLine = nil, nil
 			if film then
-				starts, perLine = P.Film.ItemLineStarts(#block.items, ITEM_SIZE, 6, WIDTH)
+				starts, perLine = P.Film.ItemLineStarts(#block.items, itemSize, itemGap, WIDTH)
 			end
 			local x, inLine, line = starts and starts[1] or 0, 0, 1
 			for _, info in ipairs(block.items) do
@@ -401,7 +406,9 @@ local function RenderView(view)
 				local item = Pooled(frame, "item", used.item, CreateItem)
 				item:SetParent(host)
 				item:ClearAllPoints()
-				item:SetPoint("TOPLEFT", host, "TOPLEFT", x, -y)
+				item:SetScale(itemScale)
+				-- Offsets count in the item's own scale.
+				item:SetPoint("TOPLEFT", host, "TOPLEFT", x / itemScale, -y / itemScale)
 				item.Icon:SetTexture(info.icon)
 				item.Count:SetText((info.count or 1) > 1 and info.count or "")
 				local r, g, b
@@ -444,17 +451,17 @@ local function RenderView(view)
 					end
 				end or nil
 				item:Show()
-				x, inLine = x + ITEM_SIZE + 6, inLine + 1
-				if (starts and inLine >= perLine) or (not starts and x + ITEM_SIZE > WIDTH) then
+				x, inLine = x + itemSize + itemGap, inLine + 1
+				if (starts and inLine >= perLine) or (not starts and x + itemSize > WIDTH) then
 					line, inLine = line + 1, 0
 					x = starts and starts[line] or 0
-					y = y + ITEM_SIZE + 6
+					y = y + itemSize + itemGap
 				end
 			end
 			if inLine > 0 then
-				y = y + ITEM_SIZE + 6
+				y = y + itemSize + itemGap
 			end
-			y = y + BLOCK_GAP - 6
+			y = y + BLOCK_GAP - itemGap
 		elseif block.money then
 			if block.right then
 				-- Keep the basket's full-width line even when empty so the buttons stay put as prices change.
@@ -469,6 +476,8 @@ local function RenderView(view)
 					hover.total = block.money
 					hover:Show()
 				end
+			elseif film then
+				AddText(block.money, palette.dim, "GameFontHighlightSmall", "CENTER")
 			else
 				AddText(block.money, palette.text)
 			end

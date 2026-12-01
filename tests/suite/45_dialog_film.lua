@@ -10,6 +10,15 @@
 	assert(perLine == 8 and #starts == 1 and starts[1] == 113, "a short line of items stands in the middle")
 	starts = film.ItemLineStarts(10, 34, 6, 340)
 	assert(#starts == 2 and starts[1] == 13 and starts[2] == 133, "each line of items is centred on its own")
+	assert(film.RowAlpha(1, 0) == 0 and film.RowAlpha(1, 0.3) == 1 and film.RowAlpha(3, 0.14) == 0
+		and film.RowAlpha(3, 0.29) > 0, "the rows come in one after another")
+	assert(#film.SoundValues() >= 3, "at least three sounds to choose from")
+	local savedKit, savedPlay = SOUNDKIT, PlaySound
+	local played = {}
+	SOUNDKIT = { IG_QUEST_LOG_OPEN = 844 }
+	PlaySound = function(kit) played[#played + 1] = kit end
+	assert(film.PlaySound("questlog") and played[1] == 844, "the chosen sound plays")
+	assert(not film.PlaySound("table") and #played == 1, "a sound the game lacks stays silent")
 	local rows = film.ButtonRows({ { text = "Annehmen", action = print, enabled = false }, { text = "Lebt wohl", action = print } })
 	assert(rows[1].dim and rows[1].action == nil and rows[2].action == print and not rows[2].dim,
 		"a button that cannot be used is a dim row without action")
@@ -57,6 +66,10 @@
 	}
 	-- The test frames make up any field read before it is set: no bars yet.
 	rawset(ForeverPlusDialogBubble, "FilmBars", false)
+	rawset(ForeverPlusDialogBubble, "FilmRows", false)
+	rawset(ForeverPlusDialogBubble, "filmRowsKey", false)
+	Minimap:Show()
+	dialog.db.filmSound, dialog.db.filmSoundChoice = true, "questlog"
 	dialog.db.enabled, dialog.db.cinematic, dialog.db.profile = true, false, true
 	dialog:Apply()
 	dialog:OnConversation("GOSSIP_SHOW")
@@ -64,8 +77,16 @@
 	local bars = frame.FilmBars
 	assert(style == "none", "the film switches the reader to voice only")
 	assert(UIParent:GetAlpha() == 0, "the interface fades out for the film")
+	assert(not Minimap:IsShown(), "the minimap goes too: the game draws its arrow and dots past any alpha")
+	assert(#played == 2 and played[2] == 844, "the bars close in with the chosen sound")
+	local firstRow = frame.pools.row[1]
+	assert(firstRow:GetAlpha() == 0, "the rows of a new step start invisible")
+	frame.FilmRows:GetScript("OnUpdate")(frame.FilmRows, 1)
+	assert(firstRow:GetAlpha() == 1 and frame.pools.row[2]:GetAlpha() == 1, "and come in")
+	dialog.Rerender()
+	assert(firstRow:GetAlpha() == 1, "the same step drawn again does not come in again")
 	ns.DialogPrivate.Film.ShowUI()
-	assert(UIParent:GetAlpha() == 1, "and comes back at once (combat)")
+	assert(UIParent:GetAlpha() == 1 and Minimap:IsShown(), "and comes back at once (combat)")
 	assert(dialog.FilmKind() == "GOSSIP_SHOW" and camera.State().dialogFilm, "the camera is told about the film")
 	assert(bars and bars:IsShown() and not bars.Top:IsShown(), "the bars start closed")
 	bars:GetScript("OnUpdate")(bars, 0.6)
@@ -111,5 +132,6 @@
 	dialog:Apply()
 	_G.Spoken, SlashCmdList.SPOKEN, CreateFrame = savedSpoken, savedCommand, savedCreate
 	UnitGUID, UnitExists, C_GossipInfo, GOODBYE = savedGUID, savedExists, savedGossip, savedGoodbye
+	SOUNDKIT, PlaySound = savedKit, savedPlay
 	print("dialog film OK")
 end)()

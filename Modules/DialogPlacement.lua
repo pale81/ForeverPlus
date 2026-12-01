@@ -717,6 +717,17 @@ local function Show(view, fromBack)
 		P.current = { view = view }
 	end
 	if alreadyRead then P.current.readView = view end
+	-- A reward to choose: the best one by the rating, else the most valuable, is chosen already (Items option).
+	if view.kind == "QUEST_COMPLETE" and P.current.selected == nil and (view.choiceCount or 0) > 1
+		and ns.PreferredQuestChoice then
+		local function Preselect()
+			if P.current and P.current.view == view and P.current.selected == nil then
+				P.current.selected = ns.PreferredQuestChoice()
+				if P.current.selected and not P.current.pending then Dialog.Rerender() end
+			end
+		end
+		P.current.selected = ns.PreferredQuestChoice(Preselect)
+	end
 	Dialog.BindSpoken()
 	if not P.current.voiceChecked then
 		P.current.voiceChecked = true

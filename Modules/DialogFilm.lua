@@ -16,6 +16,40 @@ local LIST_GAP = 28   -- room between the lower bar and the list above it
 local MEDIA = [[Interface\AddOns\ForeverPlus\Media\Bubble\]]
 local DIVIDER_WIDTH = 260 -- the golden line under the name
 local GOLD = { 1, 0.82, 0 }
+local ROW_STEP, ROW_TIME = 0.07, 0.3 -- the rows come in one after another: delay between them, time for each
+
+-- The sound as the bars close in: some of the game's own (key, text, sound kit name).
+Film.SOUNDS = {
+	{ "questlog", "DIALOG_FILM_SOUND_QUESTLOG", "IG_QUEST_LOG_OPEN" },
+	{ "landing", "DIALOG_FILM_SOUND_LANDING", "UI_EXPANSION_LANDING_PAGE_OPEN" },
+	{ "scrapping", "DIALOG_FILM_SOUND_SCRAPPING", "UI_80_SCRAPPING_WINDOW_OPEN" },
+	{ "table", "DIALOG_FILM_SOUND_TABLE", "UI_80_ISLANDS_TABLE_OPEN" },
+}
+
+function Film.SoundValues()
+	local values = {}
+	for _, sound in ipairs(Film.SOUNDS) do
+		values[#values + 1] = { sound[1], ns.L[sound[2]] }
+	end
+	return values
+end
+
+-- Plays the chosen sound; false when there is none by that key or the game lacks it.
+function Film.PlaySound(choice)
+	for _, sound in ipairs(Film.SOUNDS) do
+		local kit = sound[1] == choice and SOUNDKIT and SOUNDKIT[sound[3]]
+		if kit then
+			PlaySound(kit, "SFX")
+			return true
+		end
+	end
+	return false
+end
+
+-- How visible the `index`-th row is `elapsed` seconds after its step appeared.
+function Film.RowAlpha(index, elapsed)
+	return math.max(0, math.min(1, (elapsed - (index - 1) * ROW_STEP) / ROW_TIME))
+end
 
 -- Whether a step is shown as a film: option on and the screen layout (a conversation, the reader in voice only).
 function Film.Active(view)
@@ -128,10 +162,17 @@ function Film.PlaceDivider(frame, name)
 end
 
 -- The interface fades out for the film (UIParent see-through, as for the moments' pictures), the list and the
--- tooltips stay. Not while Wanderlust hides it (it shows the bubble itself) or could start to (it does not know
--- the bubble): the two would put each other's alpha back. In combat it comes back at once.
-local hidden -- { alpha = alpha before, kept = { [frame] = ignored the parent's alpha before } }
+-- tooltips stay. The minimap is hidden: the game draws its arrow and dots past any alpha. Not while Wanderlust
+-- hides the interface (it shows the bubble itself) or could start to (it does not know the bubble): the two would
+-- put each other's alpha back. In combat it comes back at once.
+local hidden -- { alpha = before, kept = { [frame] = ignored the parent's alpha before }, minimap = hidden by us }
 local combatWatch
+
+local function ShowMinimap()
+	if Minimap and not (Minimap.IsForbidden and Minimap:IsForbidden()) then
+		Minimap:Show()
+	end
+end
 
 function Film.ShowUI()
 	if not hidden then
@@ -140,6 +181,13 @@ function Film.ShowUI()
 	UIParent:SetAlpha(hidden.alpha)
 	for kept, ignore in pairs(hidden.kept) do
 		kept:SetIgnoreParentAlpha(ignore)
+	end
+	if hidden.minimap then
+		if Minimap.IsProtected and Minimap:IsProtected() and InCombatLockdown() then
+			ns.RunOutOfCombat(ShowMinimap)
+		else
+			ShowMinimap()
+		end
 	end
 	hidden = nil
 end
@@ -164,6 +212,10 @@ function Film.HideUI(frame)
 		end
 	end
 	UIParent:SetAlpha(0)
+	if Minimap and not (Minimap.IsForbidden and Minimap:IsForbidden()) and Minimap:IsShown() then
+		hidden.minimap = true
+		Minimap:Hide()
+	end
 	if not combatWatch then
 		combatWatch = CreateFrame("Frame")
 		combatWatch:RegisterEvent("PLAYER_REGEN_DISABLED")
@@ -171,8 +223,42 @@ function Film.HideUI(frame)
 	end
 end
 
+-- The rows of a new step come in one after another, from the top. The same step drawn again (a key moved the
+-- light, the game sent its event twice) stays as it is.
+local function RevealRows(frame, view)
+	local rows, key = {}, { view.kind or "?" }
+	for _, row in ipairs(frame.pools.row or {}) do
+		if row:IsShown() then
+			rows[#rows + 1] = row
+			key[#key + 1] = tostring(row.action ~= nil) .. tostring(row.Text:GetText())
+		end
+	end
+	key = table.concat(key, "\0")
+	if frame.filmRowsKey == key then
+		return
+	end
+	frame.filmRowsKey = key
+	local driver = frame.FilmRows or CreateFrame("Frame", nil, frame)
+	frame.FilmRows = driver
+	local elapsed = 0
+	local function Step(_, delta)
+		elapsed = elapsed + delta
+		for index, row in ipairs(rows) do
+			row:SetAlpha(Film.RowAlpha(index, elapsed))
+		end
+		if Film.RowAlpha(#rows, elapsed) >= 1 then
+			ns.SetUpdate(driver, "Dialog: film rows", nil)
+		end
+	end
+	Step(nil, 0)
+	ns.SetUpdate(driver, "Dialog: film rows", Step)
+end
+
 function Film.Stop(frame)
 	Film.ShowUI()
+	if frame then
+		frame.filmRowsKey = nil
+	end
 	Film.PlaceDivider(frame or {}, nil)
 	if frame and frame.FilmShade then
 		frame.FilmShade:Hide()
@@ -198,12 +284,18 @@ function Film.Update(frame, view)
 	local bars = frame.FilmBars or Create(frame)
 	frame.FilmBars = bars
 	Film.HideUI(frame)
+	if not (ns.db and ns.db.fadeIn == false) then
+		RevealRows(frame, view)
+	end
 	local full = Film.BarHeight(UIParent:GetHeight())
 	if bars:IsShown() and bars.full == full then
 		return -- the next step of the same talk: the bars stay
 	end
 	bars.full = full
 	bars:Show()
+	if Dialog.db.filmSound then
+		Film.PlaySound(Dialog.db.filmSoundChoice)
+	end
 	if ns.db and ns.db.fadeIn == false then
 		SetBars(bars, full)
 		return

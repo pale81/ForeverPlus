@@ -32,9 +32,9 @@ local function HideRewardMarks()
 end
 
 -- Index of the most valuable choice (by vendor price) of the open quest; nil with fewer than two
--- choices, with the option off, or while item data is still loading (onLoaded runs then).
-function ns.BestQuestChoice(onLoaded)
-	if not Items.db or not Items.db.questReward or (GetNumQuestChoices() or 0) < 2 then
+-- choices or while item data is still loading (onLoaded runs then).
+local function MostValuableChoice(onLoaded)
+	if (GetNumQuestChoices() or 0) < 2 then
 		return nil
 	end
 	local bestIndex, bestValue, waiting = nil, 0, false
@@ -57,6 +57,48 @@ function ns.BestQuestChoice(onLoaded)
 		end
 	end
 	return not waiting and bestIndex or nil
+end
+
+-- The same, with the option for the coin mark off: nil.
+function ns.BestQuestChoice(onLoaded)
+	if not Items.db or not Items.db.questReward then
+		return nil
+	end
+	return MostValuableChoice(onLoaded)
+end
+
+-- The choice to take of the open quest's rewards (option "rewardPreselect"): the upgrade with the largest gain by
+-- the rating, else the most valuable one by vendor price. nil: option off, fewer than two choices, or item data
+-- still loading (onLoaded runs then).
+function ns.PreferredQuestChoice(onLoaded)
+	if not Items.db or not Items.db.rewardPreselect then
+		return nil
+	end
+	local count = GetNumQuestChoices() or 0
+	if count < 2 then
+		return nil
+	end
+	local best, bestGain, waiting = nil, nil, false
+	for i = 1, count do
+		local link = GetQuestItemLink("choice", i)
+		local state = link and LinkComparisonState(link)
+		if link and state == nil then
+			waiting = true
+			if onLoaded then
+				Item:CreateFromItemLink(link):ContinueOnItemLoad(onLoaded)
+			end
+		elseif state == true then
+			local score, equippedScore = CompareScores(link)
+			local gain = ns.Number(score, 0) - ns.Number(equippedScore, 0)
+			if not bestGain or gain > bestGain then
+				best, bestGain = i, gain
+			end
+		end
+	end
+	if waiting then
+		return nil
+	end
+	return best or MostValuableChoice(onLoaded)
 end
 
 local function MarkBestReward()

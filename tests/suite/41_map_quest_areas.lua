@@ -18,7 +18,8 @@
 	local alphas = {}
 	Minimap = {}
 	for _, name in ipairs({ "SetQuestBlobInsideAlpha", "SetQuestBlobOutsideAlpha", "SetQuestBlobRingAlpha",
-		"SetTaskBlobInsideAlpha", "SetTaskBlobOutsideAlpha", "SetTaskBlobRingAlpha" }) do
+		"SetTaskBlobInsideAlpha", "SetTaskBlobOutsideAlpha", "SetTaskBlobRingAlpha",
+		"SetArchBlobInsideAlpha", "SetArchBlobOutsideAlpha", "SetArchBlobRingAlpha" }) do
 		Minimap[name] = function(self, alpha) assert(self == Minimap) alphas[name] = alpha end
 	end
 	hooksecurefunc = function(target, method, fn)
@@ -41,6 +42,9 @@
 	assert(cleared == 1, "the hook clears the drawn area")
 	assert(alphas.SetQuestBlobInsideAlpha == 0 and alphas.SetQuestBlobRingAlpha == 0 and alphas.SetTaskBlobOutsideAlpha == 0,
 		"minimap areas hidden")
+	-- Measured in game: Forever's minimap only lost the area once the Arch blob alphas were 0 as well.
+	assert(alphas.SetArchBlobInsideAlpha == 0 and alphas.SetArchBlobOutsideAlpha == 0 and alphas.SetArchBlobRingAlpha == 0,
+		"Forever draws minimap quest areas with the Arch blob")
 
 	-- On again: Blizzard draws again, the hook leaves it, minimap alphas back to 1.
 	wm.db.questAreas = true
@@ -48,7 +52,8 @@
 	hooks[1](pin)
 	assert(cleared == 1, "hook keeps the area when shown")
 	assert(refreshes == 3, "pin redrawn once more")
-	assert(alphas.SetQuestBlobOutsideAlpha == 1 and alphas.SetTaskBlobRingAlpha == 1, "minimap areas back")
+	assert(alphas.SetQuestBlobOutsideAlpha == 1 and alphas.SetTaskBlobRingAlpha == 1
+		and alphas.SetArchBlobInsideAlpha == 1, "minimap areas back")
 	areas.Apply()
 	assert(refreshes == 3, "nothing to do while shown")
 

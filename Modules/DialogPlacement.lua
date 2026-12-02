@@ -347,14 +347,27 @@ function Dialog.HandlesEvent(event, interactionType)
 	return false
 end
 
+-- Closing a bubble touches the nameplates, the game's windows, Wanderlust and the camera in one frame: each part is
+-- measured on its own (/fp messen), so a slow close names its cause.
+local CloseNpcPlate = ns.Measured("Dialog close: NPC plate", RestorePlate)
+local CloseBubble = ns.Measured("Dialog close: bubble", function()
+	Portrait.Stop(P.bubble.Portrait)
+	P.Film.Stop(P.bubble)
+	P.bubble:Hide()
+	P.bubble:ClearAllPoints()
+end)
+local CloseWindows = ns.Measured("Dialog close: game windows", CollapseAll)
+local CloseFriendlyPlates = ns.Measured("Dialog close: friendly plates", function(on, owner)
+	ns.ShowFriendlyPlates(on, owner)
+end)
+local CloseWanderlust = ns.Measured("Dialog close: Wanderlust", NotifyWanderlust)
+local CloseCamera = ns.Measured("Dialog close: camera", NotifyCamera)
+
 local function Hide()
 	Trace(L.DIALOG_TRACE_HIDDEN)
-	RestorePlate()
+	CloseNpcPlate()
 	if P.bubble then
-		Portrait.Stop(P.bubble.Portrait)
-		P.Film.Stop(P.bubble)
-		P.bubble:Hide()
-		P.bubble:ClearAllPoints()
+		CloseBubble()
 	end
 	if plateWatch then
 		plateWatch:Hide()
@@ -370,10 +383,10 @@ local function Hide()
 	P.npcGuid, anchorUnit, plateLostAt = nil, nil, nil
 	wipe(removedPlates)
 	wipe(history)
-	CollapseAll(false)
-	ns.ShowFriendlyPlates(false, "dialog")
-	NotifyWanderlust()
-	NotifyCamera()
+	CloseWindows(false)
+	CloseFriendlyPlates(false, "dialog")
+	CloseWanderlust()
+	CloseCamera()
 end
 
 -- Blizzard's window shows instead of the bubble (confirmation needed).

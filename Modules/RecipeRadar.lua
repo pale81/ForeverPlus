@@ -535,7 +535,22 @@ ns.MapSymbols.AddSource(function(mapID, add)
 	if not (db and db.enabled and db.worldMap) then
 		return
 	end
-	for _, entry in ipairs(GetVendors(mapID, worldSourceChecks) or {}) do
+	-- The map also draws by itself (quest events, browsing): the recipe tooltips are then read within the same
+	-- budget as in Refresh, and a later refresh reads the rest.
+	local ownBudget = scanDeadline == nil
+	if ownBudget then
+		scanDeferred = false
+		scanDeadline = debugprofilestop() + SCAN_BUDGET
+	end
+	local vendors = GetVendors(mapID, worldSourceChecks)
+	if ownBudget then
+		scanDeadline = nil
+		if scanDeferred then
+			scanDeferred = false
+			Radar:RequestRefresh()
+		end
+	end
+	for _, entry in ipairs(vendors or {}) do
 		add(entry.vendor.x / 100, entry.vendor.y / 100, { kind = "radar", texture = PinIcon(entry), size = WORLD_MAP_PIN_SIZE,
 			round = true, data = entry, mapID = mapID, tooltip = WorldMapTooltip, click = WorldMapClick })
 	end

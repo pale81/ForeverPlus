@@ -643,7 +643,11 @@ end)()
 	local vendorMap
 	for id, list in pairs(uv(uv(getVendors, "GetVendors"), "vendorsByMap")) do if #list > 0 then vendorMap = id break end end
 	mapID = vendorMap
+	-- The tooltip budget of the radar is tested on its own (53_radar_world_budget): here all recipes are read at once.
+	local savedClock = debugprofilestop
+	debugprofilestop = function() return 0 end
 	draw()
+	debugprofilestop = savedClock
 	local radarSymbol
 	for _, symbol in ipairs(active()) do if symbol.kind == "radar" then radarSymbol = symbol end end
 	print("  radar symbols on map", vendorMap, S.Count(vendorMap).radar)

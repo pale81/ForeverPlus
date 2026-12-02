@@ -431,6 +431,16 @@ local function SyncWheelBindings(buttonName)
 	wheelBoundName = buttonName
 end
 
+-- What the buff advisor reads changes with these (stats, talents, gear, group; stats changed in a fight count at
+-- its end).
+local ADVISOR_EVENTS = {
+	UNIT_STATS = true, UNIT_ATTACK_POWER = true, SPELL_POWER_CHANGED = true, UNIT_INVENTORY_CHANGED = true,
+	PLAYER_EQUIPMENT_CHANGED = true, SPELLS_CHANGED = true, UNIT_LEVEL = true, GROUP_ROSTER_UPDATE = true,
+	PLAYER_ROLES_ASSIGNED = true, TRAIT_CONFIG_UPDATED = true, ACTIVE_TALENT_GROUP_CHANGED = true,
+	TRAIT_TREE_CURRENCY_INFO_UPDATED = true, PLAYER_SPECIALIZATION_CHANGED = true, PLAYER_ENTERING_WORLD = true,
+	PLAYER_REGEN_ENABLED = true,
+}
+
 local function Update()
 	P.updatePending = false
 	if InCombatLockdown() or not P.bar then
@@ -462,9 +472,6 @@ local function Update()
 	local active = Buffs.db.enabled and not flying and not fishing and not resting and not UnitIsDeadOrGhost("player")
 	local target = active and Buffs.db.targetBuffs and FriendlyTarget()
 	if active then
-		if (P.playerClass == "PALADIN" or P.playerClass == "SHAMAN") and ns.BuffAdvisor and ns.BuffAdvisor.Invalidate then
-			ns.BuffAdvisor.Invalidate()
-		end
 		local threshold = Buffs.db.threshold * 60
 		for _, reminder in ipairs(P.reminders) do
 			if IsEnabled(reminder) and count < MAX_BUTTONS then
@@ -627,6 +634,11 @@ local function CreateBar()
 	-- The bar is hidden in combat and nothing is rebuilt then: aura changes (many in a fight) are not listened to.
 	P.events:RegisterEvent("PLAYER_REGEN_DISABLED")
 	P.events:SetScript("OnEvent", ns.Measured("Buffs: event", function(self, event)
+		-- The advisor's choice is read anew only when what it reads changed (stats, talents, gear, group), not on
+		-- every aura or target change: reading it costs several milliseconds.
+		if (P.playerClass == "PALADIN" or P.playerClass == "SHAMAN") and ADVISOR_EVENTS[event] and ns.BuffAdvisor and ns.BuffAdvisor.Invalidate then
+			ns.BuffAdvisor.Invalidate()
+		end
 		if event == "PLAYER_REGEN_DISABLED" then
 			wheelBoundName = nil -- SecureHandlerStateTemplate clears the override bindings on combat entry
 			self:UnregisterEvent("UNIT_AURA")

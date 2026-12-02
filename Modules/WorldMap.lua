@@ -25,7 +25,7 @@ local WorldMap = ns:NewModule("WorldMap", {
 		symbolScale = 100,
 		questStarts = true,
 		questTurnIns = true,
-		questAreas = true, -- Blizzard's blue quest areas on the world map and minimap (Modules/MapQuestAreas.lua)
+		questAreas = true, -- Blizzard's blue quest areas on the world map (Modules/MapQuestAreas.lua)
 		discoveries = false,
 		discoveryWaypoint = true,
 		filterMenu = true,
@@ -658,7 +658,6 @@ function WorldMap:OnLogin()
 		self:RegisterEvent(event, ns.MapSymbols.ScanDiscoveries)
 	end
 	ns.MapSymbols.ScanDiscoveries()
-	ns.MapQuestAreas.Apply()
 	ns.OnAddOnLoaded("Blizzard_WorldMap", function()
 		self:Apply()
 		HookAreaLabel()

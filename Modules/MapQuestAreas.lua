@@ -1,10 +1,9 @@
--- Blizzard's blue quest areas around the round quest symbols, on the world map and the
--- minimap: one switch (WorldMap option "questAreas") shows or hides them. The symbols stay.
--- World map: Blizzard's single QuestBlobPinTemplate pin draws the area in Refresh; a hook
--- clears it again. Minimap: the client draws the area itself. Measured in Forever 1.60: the
--- Set*BlobAlpha methods change nothing, the Set*BlobTexture methods do, so it gets a
--- transparent texture. It must come from the client's own files: addon textures (TGA and
--- BLP) show the green missing-texture fill there. Blizzard's invisible tooltip spacer works.
+-- Blizzard's blue quest areas around the round quest symbols on the world map: a switch
+-- (WorldMap option "questAreas") shows or hides them. The symbols stay.
+-- Blizzard's single QuestBlobPinTemplate pin draws the area in Refresh; a hook clears it again.
+-- The minimap is left alone. Measured in Forever 1.60: its Set*BlobAlpha methods change
+-- nothing, addon textures in Set*BlobTexture show the green missing-texture fill, and
+-- Blizzard's Interface\Common\Spacer leaves the normal blue area as it is.
 local _, ns = ...
 local L = ns.L
 
@@ -12,16 +11,8 @@ local QuestAreas = {}
 ns.MapQuestAreas = QuestAreas
 
 local BLOB_TEMPLATE = "QuestBlobPinTemplate"
--- The client has no getters for the minimap's own textures. Before the first switch-off they
--- stay untouched; switching back on cannot restore them, a /reload does (hint in the chat).
-local EMPTY_TEXTURE = "Interface\\Common\\Spacer" -- TooltipDataRules.lua uses it as an invisible spacer
-local MINIMAP_SETTERS = {
-	"SetQuestBlobInsideTexture", "SetQuestBlobOutsideTexture", "SetQuestBlobRingTexture",
-	"SetTaskBlobInsideTexture", "SetTaskBlobOutsideTexture", "SetTaskBlobRingTexture",
-}
-
 local hooked = {}
-local mapHidden, minimapHidden = false, false
+local mapHidden = false
 
 local function Shown()
 	local db = ns:GetModule("WorldMap").db
@@ -36,7 +27,7 @@ local function ClearPin(pin)
 end
 
 -- Blizzard's pin is only touched once the areas were switched off.
-local function ApplyWorldMap()
+function QuestAreas.Apply()
 	local shown = Shown()
 	if not (WorldMapFrame and WorldMapFrame.EnumeratePinsByTemplate) or (shown and not mapHidden) then
 		return
@@ -51,30 +42,6 @@ local function ApplyWorldMap()
 	mapHidden = not shown
 end
 
-local function ApplyMinimap()
-	local shown = Shown()
-	if not Minimap or shown == not minimapHidden then
-		return
-	end
-	minimapHidden = not shown
-	if shown then
-		ns.PrintAlways(L.WORLDMAP_QUEST_AREAS_RELOAD)
-		return
-	end
-	for _, setter in ipairs(MINIMAP_SETTERS) do
-		if Minimap[setter] then
-			Minimap[setter](Minimap, EMPTY_TEXTURE)
-		end
-	end
-end
-
-function QuestAreas.Apply()
-	ApplyWorldMap()
-	ApplyMinimap()
-end
-
-local function AddEntry(root)
+ns.AddMapFilterEntry(function(root)
 	ns.CreateOptionCheckbox(root, L.WORLDMAP_QUEST_AREAS, "WorldMap", "questAreas", L.WORLDMAP_QUEST_AREAS_DESC)
-end
-ns.AddMapFilterEntry(AddEntry)
-ns.AddTrackingEntry(AddEntry)
+end)

@@ -118,6 +118,9 @@ local blend -- { from = { shoulder, pad, zoom }, to = { shoulder, pad, zoom }, s
 local blender
 local restoring = false -- after a dialog bubble: the settings go back one per frame
 local focusPending = false -- the focus is released, its strengths still go back (one per frame)
+local queued = {} -- settings still to set, in order, one per frame: { cvar, value }
+local writtenAt -- GetTime() of the last write; the game's time is the same for the whole frame
+local BlendStep
 local hold = {} -- the shot waiting to be followed and since when
 
 ---------------------------------------------------------------------------
@@ -203,10 +206,20 @@ end
 ---------------------------------------------------------------------------
 -- Every write fires CVAR_UPDATE for all addons and the game's own frames: measured on its own.
 local WriteCVar = ns.Measured("Camera: CVar write", function(cvar, value)
+	writtenAt = GetTime()
 	SetCVar(cvar, value)
 end)
 
+local function Unqueue(cvar)
+	for index = #queued, 1, -1 do
+		if queued[index][1] == cvar then
+			table.remove(queued, index)
+		end
+	end
+end
+
 local function Set(cvar, value)
+	Unqueue(cvar)
 	local saved = Camera.db.saved
 	local state = saved[cvar]
 	if not state then
@@ -235,10 +248,39 @@ end
 
 -- True if it wrote the setting (not when it already has the player's value).
 local function PutBack(cvar, state)
+	Unqueue(cvar)
 	local value = GetCVar(cvar)
 	if state.original ~= nil and value == state.applied and value ~= state.original then
 		WriteCVar(cvar, state.original)
 		return true
+	end
+	return false
+end
+
+-- Sets a setting now if nothing was written in this frame yet, else in one of the next frames (see BlendStep).
+local function SetSoon(cvar, value)
+	local state = Camera.db.saved[cvar]
+	if state and state.applied == tostring(value) then
+		Unqueue(cvar)
+		return
+	end
+	if #queued == 0 and writtenAt ~= GetTime() then
+		Set(cvar, value)
+		return
+	end
+	Unqueue(cvar)
+	queued[#queued + 1] = { cvar, value }
+	blender = blender or CreateFrame("Frame")
+	ns.SetUpdate(blender, "Camera: blend", BlendStep)
+end
+
+-- Sets the next queued setting; false once none is left.
+local function SetQueued()
+	while queued[1] do
+		local entry = table.remove(queued, 1)
+		if Set(entry[1], entry[2]) and writtenAt == GetTime() then
+			return true
+		end
 	end
 	return false
 end
@@ -250,9 +292,12 @@ local function ApplyInteractionFocus(on)
 	if on then
 		if leavingWorld or Camera.db.saved[FOCUS_ENABLE] or GetCVar(FOCUS_ENABLE) == nil then return end
 		for _, focus in ipairs(INTERACTION_FOCUS) do
-			Set(focus[1], focus[2])
+			SetSoon(focus[1], focus[2])
 		end
 	else
+		for _, focus in ipairs(INTERACTION_FOCUS) do
+			Unqueue(focus[1])
+		end
 		local saved = Camera.db.saved
 		for index = #INTERACTION_FOCUS, 1, -1 do
 			local cvar = INTERACTION_FOCUS[index][1]
@@ -286,6 +331,7 @@ end
 
 -- Puts every changed setting back, unless the player changed it in the meantime.
 function Camera.Restore()
+	wipe(queued)
 	ApplyInteractionFocus(false)
 	for cvar, state in pairs(Camera.db.saved) do
 		PutBack(cvar, state)
@@ -376,10 +422,11 @@ local function OnPlayerZoom(delta)
 end
 
 local function ApplyCutoff(value)
+	Unqueue(CUTOFF)
 	if value ~= nil then
-		Set(CUTOFF, value)
+		SetSoon(CUTOFF, value)
 	elseif Camera.db.saved[CUTOFF] then
-		Set(CUTOFF, Original(CUTOFF))
+		SetSoon(CUTOFF, Original(CUTOFF))
 	end
 end
 
@@ -411,11 +458,12 @@ local function Quantize(value, step)
 	return math.floor(value / step + 0.5) * step
 end
 
-local BlendStep
-
 -- Only the switch of the interaction focus at once: the NPC is no longer aimed at. Its two strengths do nothing
 -- without the switch and go back over the next frames (one write per frame instead of three at once).
 local function ReleaseFocus()
+	for _, focus in ipairs(INTERACTION_FOCUS) do
+		Unqueue(focus[1])
+	end
 	local saved = Camera.db.saved
 	local state = saved[FOCUS_ENABLE]
 	if not state then
@@ -439,7 +487,7 @@ local function FinishBlend()
 		end
 		return
 	end
-	if blender and not focusPending then
+	if blender and not focusPending and not queued[1] then
 		ns.SetUpdate(blender, "Camera: blend", nil)
 	end
 	if not current or not current.zoom then
@@ -449,6 +497,9 @@ local function FinishBlend()
 end
 
 function BlendStep()
+	if SetQueued() then
+		return
+	end
 	if not blend then
 		if PutBackFocusStrength() or (restoring and RestoreOne()) then
 			return
@@ -648,7 +699,7 @@ function Camera.OnDialogChanged()
 		end
 		-- Also when the settings are already going back after the last bubble (no write if still set).
 		for _, control in ipairs(CONTROL) do
-			Set(control[1], control[2])
+			SetSoon(control[1], control[2])
 		end
 		restoreAfterBlend = false
 		Camera.Apply(situation, false)

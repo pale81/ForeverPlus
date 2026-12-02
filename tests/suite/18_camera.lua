@@ -829,6 +829,11 @@ end)()
 		b.scripts.OnUpdate(b, dt)
 		for _ = 1, 12 do if b.scripts.OnUpdate then b.scripts.OnUpdate(b, 0) end end
 	end
+	-- A few frames at the same time: the camera sets its settings one per frame.
+	local function Settle()
+		local b = uv(uv(camera.Apply, "BlendTo"), "blender")
+		for _ = 1, 12 do if b and b.scripts.OnUpdate then b.scripts.OnUpdate(b, 0) end end
+	end
 	GetCVar = function(k) return cvars[k] end
 	SetCVar = function(k, v) cvars[k] = tostring(v) end
 	GetCameraZoom = function() return zoom end
@@ -853,9 +858,10 @@ end)()
 	camera:OnOptionChanged("enabled", false)
 	activeKind = "MERCHANT_SHOW"
 	camera.OnDialogChanged()
+	Settle()
 	assert(cvars.CameraKeepCharacterCentered == "0" and cvars.test_cameraDynamicPitch == "1"
 		and cvars.test_cameraDynamicPitchSmartPivotCutoffDist == "0",
-		"merchant bubble enables action camera pitch and clears smart-pivot cutoff immediately")
+		"merchant bubble enables action camera pitch and clears smart-pivot cutoff within a few frames")
 	assert(cvars.test_cameraTargetFocusInteractEnable == "1" and cvars.test_cameraTargetFocusInteractStrengthPitch == "1"
 		and cvars.test_cameraTargetFocusInteractStrengthYaw == "0", "merchant bubble focuses the NPC vertically")
 	local blender = uv(uv(camera.Apply, "BlendTo"), "blender")
@@ -871,13 +877,15 @@ end)()
 	assert(cvars.test_cameraTargetFocusInteractEnable == "0", "a late dialog update does not apply focus during loading")
 	listeners.PLAYER_ENTERING_WORLD[camera]()
 	camera.OnDialogChanged()
+	Settle()
 	assert(cvars.test_cameraTargetFocusInteractEnable == "1", "a dialog once again gets NPC focus after a world transition")
 
 	-- Closing the bubble glides back to original zoom/CVars and fully restores CameraKeepCharacterCentered and DynamicPitch.
 	activeKind = nil
 	camera.OnDialogChanged()
 	camera.OnDialogChanged() -- another close notification while the camera is returning
-	assert(cvars.test_cameraDynamicPitchSmartPivotCutoffDist == "10", "cutoff restores immediately when leaving bubble")
+	Settle()
+	assert(cvars.test_cameraDynamicPitchSmartPivotCutoffDist == "10", "cutoff restores within a few frames when leaving bubble")
 	assert(cvars.test_cameraTargetFocusInteractEnable == "0", "closing switches the NPC focus off at once")
 	now = now + 1.2
 	Frames(blender, 1.2)
@@ -922,6 +930,7 @@ end)()
 	if blender and blender.scripts.OnUpdate then Frames(blender, 3.0) end
 	activeKind = "MERCHANT_SHOW"
 	camera.OnDialogChanged() -- no 0.6 s hold elapsed
+	Settle()
 	assert(cvars.test_cameraDynamicPitchSmartPivotCutoffDist == "0",
 		"full Cinematic Camera frames merchant bubble without waiting for HOLD")
 	assert(cvars.test_cameraTargetFocusInteractEnable == "1", "full Cinematic Camera also focuses the NPC")

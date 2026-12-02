@@ -53,7 +53,9 @@
 	end
 
 	activeKind = "MERCHANT_SHOW"
+	writes = 0
 	camera.OnDialogChanged()
+	assert(writes <= 1, "opening the bubble writes one setting at once, the rest in the next frames: " .. writes)
 	assert(Pump(0.1) <= 1, "the blend towards the bubble writes at most one setting per frame")
 	assert(cvars.test_cameraOverShoulder == "1" and cvars.test_cameraDynamicPitchBaseFovPad == "0.08",
 		"the bubble framing is reached")
@@ -87,6 +89,10 @@
 	blender.scripts.OnUpdate(blender, 0.016)
 	activeKind = "TRAINER_SHOW"
 	camera.OnDialogChanged()
+	for _ = 1, 6 do
+		now = now + 0.016
+		blender.scripts.OnUpdate(blender, 0.016)
+	end
 	assert(cvars.CameraKeepCharacterCentered == "0" and cvars.test_cameraDynamicPitch == "1",
 		"a bubble during the restore turns the action camera back on")
 	Pump(0.1)
@@ -107,8 +113,11 @@
 	camera.Update()
 	Pump(0.1)
 	activeKind = "MERCHANT_SHOW"
+	now = now + 1
+	writes = 0
 	camera.OnDialogChanged()
-	Pump(0.1)
+	assert(writes <= 1, "opening the bubble with the camera on writes one setting at once: " .. writes)
+	assert(Pump(0.1) <= 1, "and the others one per frame")
 	assert(cvars.test_cameraTargetFocusInteractEnable == "1", "the bubble focuses the NPC with the camera on")
 	activeKind = nil
 	writes = 0

@@ -1,0 +1,71 @@
+-- Name over the cursor (UPDATE_MOUSEOVER_UNIT): no second unit tooltip when the game's tooltip already shows that
+-- unit, and no font set anew on every hover.
+(function()
+	local tip = ns:GetModule("Tooltip")
+	local show = uv(tip.OnLogin, "ShowHoverName")
+	local getHover = uv(show, "GetHover")
+	local saved = { C_QuestLog, C_TooltipInfo, UnitExists, UnitIsPlayer, UnitCanAttack, UnitGUID, UnitName,
+		GameTooltip.IsShown, GameTooltip.GetPrimaryTooltipData, GameTooltip.IsForbidden, Enum.TooltipDataLineType,
+		Enum.TooltipDataType, tip.db.hoverName, tip.db.questIcon }
+	Enum.TooltipDataLineType = { QuestObjective = 8 }
+	Enum.TooltipDataType = { Item = 0, Unit = 2 }
+	local guid, scans = "Creature-0-0-0-0-123-0000000001", 0
+	local data = { type = 2, guid = guid, lines = { { type = 8, leftText = "Rippchen: 2/6" } } }
+	C_QuestLog = { UnitIsRelatedToActiveQuest = function() return true end }
+	C_TooltipInfo = { GetUnit = function() scans = scans + 1 return data end }
+	UnitExists = function() return true end
+	UnitIsPlayer = function() return false end
+	UnitCanAttack = function() return true end
+	UnitGUID = function() return guid end
+	UnitName = function() return "Klippeneber" end
+	local tooltipData = data
+	GameTooltip.IsShown = function() return true end
+	GameTooltip.IsForbidden = function() return false end
+	GameTooltip.GetPrimaryTooltipData = function() return tooltipData end
+	tip.db.hoverName, tip.db.questIcon = true, true
+
+	local frame = getHover()
+	local text
+	local savedSetText = frame.Name.SetText
+	frame.Name.SetText = function(_, value) text = value end
+	local marked = ns:GetModule("Quests").unitIconPrefix .. "Klippeneber"
+	show()
+	assert(text == marked and scans == 0, "the game's tooltip of that unit is reused: " .. scans)
+	tooltipData = { type = 2, guid = "Creature-0-0-0-0-456-0000000002", lines = {} }
+	show()
+	assert(text == marked and scans == 1, "a tooltip of another unit is not reused")
+	tooltipData = nil
+	show()
+	assert(text == marked and scans == 2, "without a tooltip the unit is read itself")
+	tooltipData = data
+
+	-- Fonts: set once, again only when the face changes.
+	local savedFace, savedFamily = ns.GetFontFace, ns.FontObject
+	local face, family = "Fonts\\A.TTF", {}
+	ns.GetFontFace = function() return face end
+	ns.FontObject = function() return family end
+	show()
+	local fontCalls = 0
+	local savedMethods = {}
+	for _, region in ipairs({ frame.Name, frame.Grey, frame.Level }) do
+		savedMethods[region] = { region.SetFont, region.SetFontObject }
+		region.SetFont = function() fontCalls = fontCalls + 1 end
+		region.SetFontObject = function() fontCalls = fontCalls + 1 end
+	end
+	show()
+	show()
+	assert(fontCalls == 0, "hovering again sets no font: " .. fontCalls)
+	face, family = "Fonts\\OTHER.TTF", {}
+	show()
+	assert(fontCalls == 3, "a new font face is applied to the name, its copy and the level: " .. fontCalls)
+	ns.GetFontFace, ns.FontObject = savedFace, savedFamily
+	for region, methods in pairs(savedMethods) do
+		region.SetFont, region.SetFontObject = methods[1], methods[2]
+	end
+	frame.Name.SetText = savedSetText
+
+	C_QuestLog, C_TooltipInfo, UnitExists, UnitIsPlayer, UnitCanAttack, UnitGUID, UnitName = unpack(saved, 1, 7)
+	GameTooltip.IsShown, GameTooltip.GetPrimaryTooltipData, GameTooltip.IsForbidden = saved[8], saved[9], saved[10]
+	Enum.TooltipDataLineType, Enum.TooltipDataType, tip.db.hoverName, tip.db.questIcon = saved[11], saved[12], saved[13], saved[14]
+	print("hover name reuses the tooltip OK")
+end)()

@@ -314,6 +314,37 @@ end
 local MIN_GREY = 0.6
 local NAME_SIZE = 13
 
+-- A font only when it differs from the one the text has (setting one makes the client lay the text out anew).
+local function ApplyHoverFont(text, family)
+	local face = ns.GetFontFace()
+	local key = family or face
+	if text.fpHoverFont == key then
+		return
+	end
+	text.fpHoverFont = key
+	if family then
+		text:SetFontObject(family)
+	else
+		text:SetFont(face, NAME_SIZE, "OUTLINE")
+	end
+end
+
+-- The data of the game's tooltip when it shows the unit under the cursor: no second unit tooltip is built.
+local function MouseoverTooltipData()
+	if GameTooltip:IsForbidden() or not GameTooltip:IsShown() or not GameTooltip.GetPrimaryTooltipData then
+		return nil
+	end
+	local data = GameTooltip:GetPrimaryTooltipData()
+	if type(data) ~= "table" or IsSecretData(data) or Secret(data.type) or data.type ~= Enum.TooltipDataType.Unit then
+		return nil
+	end
+	local guid = UnitGUID("mouseover")
+	if Secret(guid) or Secret(data.guid) or not guid or data.guid ~= guid then
+		return nil
+	end
+	return data
+end
+
 local function UpdateHealthMask(frame)
 	if Tooltip.db.hoverHealth and frame.masked then
 		frame.Bar:SetValue(UnitHealthPercent("mouseover", true))
@@ -483,13 +514,8 @@ local function Layout(frame, data)
 	-- A family with a font for each alphabet (Korean, Chinese, Cyrillic …): one font file set by SetFont has no such
 	-- glyphs and shows boxes.
 	local family = ns.FontObject(NAME_SIZE, "OUTLINE")
-	for _, text in ipairs({ frame.Name, frame.Grey }) do
-		if family then
-			text:SetFontObject(family)
-		else
-			text:SetFont(ns.GetFontFace(), NAME_SIZE, "OUTLINE")
-		end
-	end
+	ApplyHoverFont(frame.Name, family)
+	ApplyHoverFont(frame.Grey, family)
 	-- The symbol of the talent tree in front of the name (option).
 	local isPlayer = UnitIsPlayer("mouseover")
 	local tree = Tooltip.db.hoverTalentIcon and isPlayer and not Secret(isPlayer) and Tooltip.TreeOf and Tooltip.TreeOf("mouseover")
@@ -584,10 +610,7 @@ local function GetHover()
 		P.hover = CreateHover()
 		ns.SetUpdate(P.hover, "Tooltip: hover update", UpdateHover)
 	end
-	local face = ns.GetFontFace()
-	for _, text in ipairs({ P.hover.Name, P.hover.Grey, P.hover.Level }) do
-		text:SetFont(face, NAME_SIZE, "OUTLINE")
-	end
+	ApplyHoverFont(P.hover.Level)
 	return P.hover
 end
 
@@ -597,7 +620,7 @@ local function ShowHoverName()
 	end
 	local frame = GetHover()
 	frame.object = false
-	Layout(frame)
+	Layout(frame, Tooltip.db.questIcon and MouseoverTooltipData() or nil)
 	frame:Show()
 	UpdateHover(frame, 0)
 	return true
@@ -629,6 +652,8 @@ local function ShowObjectHover(name, r, g, b, tooltip)
 		r, g, b = GRAY_FONT_COLOR:GetRGB()
 	end
 	local frame = GetHover()
+	ApplyHoverFont(frame.Name)
+	ApplyHoverFont(frame.Grey)
 	frame.object = true
 	if tooltip then
 		frame.objectAlpha = ns.Number(tooltip:GetAlpha(), 1)

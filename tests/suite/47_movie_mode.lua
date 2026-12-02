@@ -11,6 +11,21 @@
 	assert(movie.TextWidth(120, 200, 360) == 200 and movie.TextWidth(500, 20, 360) == 360,
 		"the quest line's shadow is as wide as its wider line, at most the limit")
 	assert(movie.TextWidth(nil, 80, 360) == 360, "an unreadable width counts as the limit")
+	-- The map's symbols on the compass: chosen kinds, near, in front, nearest first.
+	local symbols = {
+		{ kind = "inn", atlas = "a", x = 0.5, y = 0.4 },       -- 100 yd ahead (north)
+		{ kind = "inn", atlas = "a", x = 0.5, y = 0.45 },      -- 50 yd ahead
+		{ kind = "flight", atlas = "a", x = 0.5, y = 0.3 },    -- not chosen
+		{ kind = "inn", atlas = "a", x = 0.5, y = 0.6 },       -- behind
+		{ kind = "inn", atlas = "a", x = 0.5, y = 0.0 },       -- 500 yd: too far
+		{ kind = "inn", hover = true, x = 0.5, y = 0.45 },     -- an area, no symbol
+	}
+	local found = movie.CompassSymbols(symbols, { inn = true }, 0.5, 0.5, 1000, 1000, 0, 200, 300, 24)
+	assert(#found == 2 and math.abs(found[1].distance - 50) < 1e-6 and math.abs(found[2].distance - 100) < 1e-6
+		and math.abs(found[1].x) < 1e-6,
+		"only chosen kinds near and in front, the nearest first")
+	assert(#movie.CompassSymbols(symbols, { inn = true }, 0.5, 0.5, 1000, 1000, 0, 200, 300, 1) == 1, "at most max")
+	assert(movie.SymbolAlpha(0, 300) == 1 and movie.SymbolAlpha(300, 300) < 0.4, "far symbols fade")
 	local title, line = movie.ObjectiveLine("Die Jagd", {
 		{ text = "Wölfe getötet: 5/5", finished = true }, { text = "Bärenfell: 1/3", finished = false } })
 	assert(title == "Die Jagd" and line == "Bärenfell: 1/3", "the line is the first objective not done")

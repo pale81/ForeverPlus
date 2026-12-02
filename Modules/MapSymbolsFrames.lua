@@ -317,6 +317,11 @@ function Symbols.Setup()
 	end))
 end
 
+-- All symbols of a map (x, y from 0 to 1 on it), for the Movie Mode's compass.
+function Symbols.Collect(mapID)
+	return Collect(mapID)
+end
+
 -- Number of symbols per kind on a map, for /fp karte.
 function Symbols.Count(mapID)
 	local counts = {}

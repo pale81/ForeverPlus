@@ -18,6 +18,10 @@ local MovieMode = ns:NewModule("MovieMode", {
 		group = true,
 		target = true,
 		compass = true,
+		-- The world map's symbols on the compass, by kind (chosen with the magnifier at the compass).
+		compassQuestStart = true, compassQuestTurnIn = true, compassFlight = true, compassInn = true,
+		compassGather = true, compassEntrance = false, compassTransport = false, compassRadar = false,
+		compassWeapons = false, compassBook = false, compassDiscovery = false,
 		objective = true,
 		notices = true,
 		buffs = true,   -- the buffs only in combat
@@ -30,6 +34,25 @@ local GOLD = { 1, 0.82, 0 }
 local HALF_SPAN = math.pi / 2 -- the compass shows a quarter turn to each side
 local COMPASS_WIDTH = 420
 local COMPASS_TICK = 0.05
+local SYMBOL_RANGE = 300   -- yards: farther symbols are not on the compass
+local SYMBOL_MAX = 24      -- at most this many, the nearest
+local SYMBOL_SIZE = 14
+local SYMBOL_REFRESH = 5   -- seconds between new looks at the map's symbols
+-- The kinds of the world map's symbols the compass can show: kind, option key, text key.
+local SYMBOL_KINDS = {
+	{ "questStart", "compassQuestStart", "MOVIE_KIND_QUEST_START" },
+	{ "questTurnIn", "compassQuestTurnIn", "MOVIE_KIND_QUEST_TURN_IN" },
+	{ "flight", "compassFlight", "MOVIE_KIND_FLIGHT" },
+	{ "inn", "compassInn", "MOVIE_KIND_INN" },
+	{ "gather", "compassGather", "MOVIE_KIND_GATHER" },
+	{ "entrance", "compassEntrance", "MOVIE_KIND_ENTRANCE" },
+	{ "transport", "compassTransport", "MOVIE_KIND_TRANSPORT" },
+	{ "radar", "compassRadar", "MOVIE_KIND_RADAR" },
+	{ "weapons", "compassWeapons", "MOVIE_KIND_WEAPONS" },
+	{ "book", "compassBook", "MOVIE_KIND_BOOK" },
+	{ "discovery", "compassDiscovery", "MOVIE_KIND_DISCOVERY" },
+}
+MovieMode.SYMBOL_KINDS = SYMBOL_KINDS
 local NOTICE_TIME, NOTICE_FADE, NOTICE_LINES = 4, 1, 4
 local GROUP_UNITS = { "party1", "party2", "party3", "party4" }
 -- The game's frames that the movie's pieces stand in for (names: some are missing in a client or load later).
@@ -59,6 +82,35 @@ function MovieMode.CompassX(relative, halfWidth)
 		return nil
 	end
 	return -relative / HALF_SPAN * halfWidth
+end
+
+-- The world map's symbols on the compass: those of a chosen kind (`shown[kind]`) within `range` yards and in front,
+-- the nearest first, at most `max`. Map positions from 0 to 1, width and height of the map in yards; facing as the
+-- game counts it. Each: { symbol =, x = place on the compass, distance = }.
+function MovieMode.CompassSymbols(symbols, shown, px, py, width, height, facing, half, range, max)
+	local found = {}
+	for _, symbol in ipairs(symbols) do
+		if shown[symbol.kind] and not symbol.hover and (symbol.atlas or symbol.texture) then
+			local east, south = (symbol.x - px) * width, (symbol.y - py) * height
+			local distance = math.sqrt(east * east + south * south)
+			if distance <= range then
+				local x = MovieMode.CompassX(math.atan2(-east, -south) - facing, half)
+				if x then
+					found[#found + 1] = { symbol = symbol, x = x, distance = distance }
+				end
+			end
+		end
+	end
+	table.sort(found, function(a, b) return a.distance < b.distance end)
+	for index = #found, max + 1, -1 do
+		found[index] = nil
+	end
+	return found
+end
+
+-- How strong a symbol stands on the compass: near ones clear, far ones faint.
+function MovieMode.SymbolAlpha(distance, range)
+	return 1 - math.min(1, math.max(0, distance / range)) * 0.65
 end
 
 -- The line of a quest: its title and the first objective not done yet (all done: nil).
@@ -376,7 +428,98 @@ local function CreateCompass()
 	frame.Mark:SetVertexColor(GOLD[1], GOLD[2], GOLD[3])
 	frame.Distance = Text(frame, "GameFontHighlightSmall")
 	frame.Distance:SetPoint("TOP", frame.Mark, "BOTTOM", 0, -3)
+	frame.Symbols = {}
+	-- The magnifier at the left end, as at the minimap: which of the map's symbols the compass shows.
+	local lens = CreateFrame("Button", nil, frame)
+	lens:SetSize(18, 18)
+	lens:SetPoint("RIGHT", frame, "LEFT", -10, -2)
+	lens:SetNormalAtlas("ui-hud-minimap-tracking-up")
+	lens:SetHighlightAtlas("ui-hud-minimap-tracking-up", "ADD")
+	lens:SetAlpha(0.6)
+	lens:SetScript("OnEnter", function(self)
+		self:SetAlpha(1)
+		GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+		GameTooltip:SetText(L.MOVIE_COMPASS_SYMBOLS)
+		GameTooltip:Show()
+	end)
+	lens:SetScript("OnLeave", function(self)
+		self:SetAlpha(0.6)
+		GameTooltip_Hide()
+	end)
+	lens:SetScript("OnClick", ns.Measured("MovieMode: compass menu", function(self)
+		MenuUtil.CreateContextMenu(self, function(_, description)
+			description:CreateTitle(L.MOVIE_COMPASS_SYMBOLS)
+			ns.AddSortedMenuEntries(description, function(menu)
+				for _, kind in ipairs(SYMBOL_KINDS) do
+					menu:CreateCheckbox(L[kind[3]], function() return MovieMode.db[kind[2]] end, function()
+						ns.SetOption("MovieMode", kind[2], not MovieMode.db[kind[2]])
+						frame.symbolsAt = nil
+					end)
+				end
+			end)
+		end)
+	end))
+	frame.Lens = lens
 	return frame
+end
+
+-- The world map's symbols of the player's map, looked at again every few seconds (the sources are not cheap).
+local function MapSymbols(frame)
+	local now = GetTime()
+	local mapID = ns.Number(C_Map.GetBestMapForUnit("player"))
+	if frame.symbolsAt and now - frame.symbolsAt < SYMBOL_REFRESH and frame.symbolsMap == mapID then
+		return frame.symbolList, mapID
+	end
+	frame.symbolsAt, frame.symbolsMap, frame.symbolList = now, mapID, {}
+	if mapID and ns.MapSymbols and ns.MapSymbols.Collect then
+		local ok, list = pcall(ns.MapSymbols.Collect, mapID)
+		frame.symbolList = ok and list or {}
+	end
+	return frame.symbolList, mapID
+end
+
+local function DrawSymbols(frame, facing, half)
+	local shown, any = {}, false
+	for _, kind in ipairs(SYMBOL_KINDS) do
+		shown[kind[1]] = MovieMode.db[kind[2]] and true or false
+		any = any or shown[kind[1]]
+	end
+	local found = {}
+	if any then
+		local list, mapID = MapSymbols(frame)
+		local position = mapID and C_Map.GetPlayerMapPosition(mapID, "player")
+		local width, height = 0, 0
+		if mapID then
+			width, height = C_Map.GetMapWorldSize(mapID)
+		end
+		if position and not ns.Secret(position) and ns.Number(width, 0) > 0 and ns.Number(height, 0) > 0 then
+			local px, py = position:GetXY()
+			if ns.Number(px) and ns.Number(py) then
+				found = MovieMode.CompassSymbols(list, shown, px, py, width, height, facing, half, SYMBOL_RANGE, SYMBOL_MAX)
+			end
+		end
+	end
+	for index, entry in ipairs(found) do
+		local icon = frame.Symbols[index]
+		if not icon then
+			icon = frame:CreateTexture(nil, "ARTWORK")
+			icon:SetSize(SYMBOL_SIZE, SYMBOL_SIZE)
+			frame.Symbols[index] = icon
+		end
+		local symbol = entry.symbol
+		if symbol.atlas then
+			icon:SetAtlas(symbol.atlas)
+		else
+			icon:SetTexture(symbol.texture)
+		end
+		icon:ClearAllPoints()
+		icon:SetPoint("CENTER", frame, "CENTER", entry.x, -4)
+		icon:SetAlpha(MovieMode.SymbolAlpha(entry.distance, SYMBOL_RANGE))
+		icon:Show()
+	end
+	for index = #found + 1, #frame.Symbols do
+		frame.Symbols[index]:Hide()
+	end
 end
 
 local function UpdateCompass()
@@ -400,6 +543,7 @@ local function UpdateCompass()
 			letter:SetAlpha(1 - math.abs(x) / half * 0.7)
 		end
 	end
+	DrawSymbols(frame, facing, half)
 	local waypoint = ns:GetModule("Waypoint")
 	local distance, _, angle
 	if waypoint and waypoint.Guidance then

@@ -1087,6 +1087,7 @@ L.INFO_SPIKES_TRIGGER_LINE = "%s — %d× (Aufrufe zusammen max. %.1f ms pro Fra
 L.INFO_SPIKES_TRIGGER_UNATTRIBUTED = "%s — %d× (Frame max. %.1f ms)"
 L.INFO_SPIKES_ADDON_LINE = "%s — %d× (Frame max. %.1f ms)"
 L.INFO_SPIKES_COMBAT = "Kampf"
+L.INFO_SPIKES_GC = "Speicherbereinigung (GC) im selben Bild"
 L.PAGE_MOUSEOVER = "Mouseover"
 L.QOL_MOUSEOVER_COMBAT = "Im Kampf immer zeigen"
 L.QOL_MOUSEOVER_COMBAT_DESC = "Während des Kampfes sind alle gewählten Leisten und Fenster sichtbar."

@@ -1006,6 +1006,7 @@ L.INFO_SPIKES_TRIGGER_LINE = "%s — %d× (combined calls max %.1f ms per frame,
 L.INFO_SPIKES_TRIGGER_UNATTRIBUTED = "%s — %d× (frame max %.1f ms)"
 L.INFO_SPIKES_ADDON_LINE = "%s — %d× (frame max %.1f ms)"
 L.INFO_SPIKES_COMBAT = "Combat"
+L.INFO_SPIKES_GC = "Garbage collection (GC) in the same frame"
 L.PAGE_MOUSEOVER = "Mouseover"
 L.QOL_MOUSEOVER_COMBAT = "Always show in combat"
 L.QOL_MOUSEOVER_COMBAT_DESC = "All chosen bars and frames are visible during combat."

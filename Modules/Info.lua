@@ -805,6 +805,10 @@ function Info.SpikesText(nilIfEmpty)
 		end
 		if moment.own then
 			parts[#parts + 1] = FormatCallList(moment.calls) or UnattributedLabel(moment)
+			if moment.gc and moment.calls then
+				-- The collector's time counts to whichever call ran into it.
+				parts[#parts + 1] = L.INFO_SPIKES_GC
+			end
 		end
 		out[#out + 1] = table.concat(parts, " | ")
 	end

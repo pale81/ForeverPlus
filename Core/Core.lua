@@ -616,7 +616,7 @@ spikeFrame:SetScript("OnUpdate", function()
 		total = P.sessionSampler(now, name, elapsed, previousFrameAt, calls, counts, maxes, frameGC)
 		local duration = debugprofilestop() - start
 		if duration >= SESSION_CALL_MIN then
-			RecordFrameCall("Info: CPU sampler", duration)
+			RecordFrameCall(SpikeName("Info: CPU sampler", duration, currentMem), duration)
 		end
 	end
 	local profiler = C_AddOnProfiler

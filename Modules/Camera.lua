@@ -117,6 +117,7 @@ local rotating = false
 local blend -- { from = { shoulder, pad, zoom }, to = { shoulder, pad, zoom }, start, duration }
 local blender
 local restoring = false -- after a dialog bubble: the settings go back one per frame
+local focusPending = false -- the focus is released, its strengths still go back (one per frame)
 local hold = {} -- the shot waiting to be followed and since when
 
 ---------------------------------------------------------------------------
@@ -245,6 +246,7 @@ end
 -- Dynamic pitch adjusts the framing around the existing view. The interaction focus aims at the NPC even
 -- when the view starts pointed down. Only take over the vertical axis, and release it as the shot ends.
 local function ApplyInteractionFocus(on)
+	focusPending = false
 	if on then
 		if leavingWorld or Camera.db.saved[FOCUS_ENABLE] or GetCVar(FOCUS_ENABLE) == nil then return end
 		for _, focus in ipairs(INTERACTION_FOCUS) do
@@ -262,15 +264,24 @@ local function ApplyInteractionFocus(on)
 	end
 end
 
--- Only the switch of the interaction focus: the NPC is no longer aimed at. Its strengths stay saved and go back with
--- the other settings after the return (one write per frame instead of three at once).
-local function ReleaseFocusSwitch()
-	local saved = Camera.db.saved
-	local state = saved[FOCUS_ENABLE]
-	if state then
-		PutBack(FOCUS_ENABLE, state)
-		saved[FOCUS_ENABLE] = nil
+-- Puts back one strength of a released focus; false once none is left.
+local function PutBackFocusStrength()
+	if not focusPending then
+		return false
 	end
+	local saved = Camera.db.saved
+	for index = #INTERACTION_FOCUS, 1, -1 do
+		local cvar = INTERACTION_FOCUS[index][1]
+		local state = cvar ~= FOCUS_ENABLE and saved[cvar]
+		if state then
+			saved[cvar] = nil
+			if PutBack(cvar, state) then
+				return true
+			end
+		end
+	end
+	focusPending = false
+	return false
 end
 
 -- Puts every changed setting back, unless the player changed it in the meantime.
@@ -402,6 +413,21 @@ end
 
 local BlendStep
 
+-- Only the switch of the interaction focus at once: the NPC is no longer aimed at. Its two strengths do nothing
+-- without the switch and go back over the next frames (one write per frame instead of three at once).
+local function ReleaseFocus()
+	local saved = Camera.db.saved
+	local state = saved[FOCUS_ENABLE]
+	if not state then
+		return
+	end
+	PutBack(FOCUS_ENABLE, state)
+	saved[FOCUS_ENABLE] = nil
+	focusPending = true
+	blender = blender or CreateFrame("Frame")
+	ns.SetUpdate(blender, "Camera: blend", BlendStep)
+end
+
 local function FinishBlend()
 	blend = nil
 	if restoreAfterBlend and not running then
@@ -413,7 +439,7 @@ local function FinishBlend()
 		end
 		return
 	end
-	if blender then
+	if blender and not focusPending then
 		ns.SetUpdate(blender, "Camera: blend", nil)
 	end
 	if not current or not current.zoom then
@@ -424,7 +450,7 @@ end
 
 function BlendStep()
 	if not blend then
-		if restoring and RestoreOne() then
+		if PutBackFocusStrength() or (restoring and RestoreOne()) then
 			return
 		end
 		local finished = restoring
@@ -455,6 +481,9 @@ function BlendStep()
 		if Set(PAD, value) then
 			wroteCVar = true
 		end
+	end
+	if not wroteCVar then
+		wroteCVar = PutBackFocusStrength()
 	end
 	if done and wroteCVar then
 		return -- the rest next frame
@@ -510,7 +539,11 @@ function Camera.Apply(situation, moving)
 		return
 	end
 	current, currentMoving, playerZoom = situation, moving, 0
-	ApplyInteractionFocus(situation and situation.focus)
+	if situation and situation.focus then
+		ApplyInteractionFocus(true)
+	else
+		ReleaseFocus()
+	end
 	if not situation then
 		ApplyCutoff(nil)
 		BlendTo(tonumber(Original(SHOULDER)) or 0, tonumber(Original(PAD)) or 0, zoomBefore, BACK_DURATION)
@@ -593,7 +626,7 @@ function Camera.Update()
 		Camera.Apply(situation, state.moving)
 	elseif current and current.focus and Camera.db.saved[FOCUS_ENABLE] then
 		-- Release the focus as soon as the bubble ends, before the next shot is settled.
-		ApplyInteractionFocus(false)
+		ReleaseFocus()
 	end
 end
 
@@ -622,7 +655,7 @@ function Camera.OnDialogChanged()
 	elseif dialogSession and not restoreAfterBlend then
 		restoreAfterBlend = true
 		current, currentMoving, playerZoom = nil, false, 0
-		ReleaseFocusSwitch()
+		ReleaseFocus()
 		ApplyCutoff(nil)
 		BlendTo(tonumber(Original(SHOULDER)) or 0, tonumber(Original(PAD)) or 0, zoomBefore, DIALOG_BACK_DURATION)
 	end

@@ -100,6 +100,37 @@
 	end
 	assert(next(camera.db.saved) == nil, "nothing stays saved after the second bubble")
 
+	-- Cinematic Camera on all the time: closing the bubble releases the focus through the situation check.
+	camera.db.enabled = true
+	camera:OnOptionChanged("enabled", true)
+	now = now + 1
+	camera.Update()
+	Pump(0.1)
+	activeKind = "MERCHANT_SHOW"
+	camera.OnDialogChanged()
+	Pump(0.1)
+	assert(cvars.test_cameraTargetFocusInteractEnable == "1", "the bubble focuses the NPC with the camera on")
+	activeKind = nil
+	writes = 0
+	camera.OnDialogChanged()
+	assert(writes <= 1, "closing the bubble with the camera on writes only the focus switch at once: " .. writes)
+	assert(cvars.test_cameraTargetFocusInteractEnable == "0", "the NPC focus is off at once")
+	assert(Pump(0.016) <= 1, "the focus strengths go back one per frame")
+	assert(cvars.test_cameraTargetFocusInteractStrengthYaw == "0.8"
+		and cvars.test_cameraTargetFocusInteractStrengthPitch == "0.45", "the focus strengths are back")
+	activeKind = "MERCHANT_SHOW"
+	camera.OnDialogChanged()
+	Pump(0.1)
+	assert(cvars.test_cameraTargetFocusInteractEnable == "1" and cvars.test_cameraTargetFocusInteractStrengthPitch == "1",
+		"the next bubble focuses the NPC again")
+	activeKind = nil
+	camera.OnDialogChanged()
+	camera.db.enabled = false
+	camera:OnOptionChanged("enabled", false)
+	for k, v in pairs(before) do
+		assert(cvars[k] == v, "switching the camera off puts back " .. k .. ": " .. tostring(cvars[k]))
+	end
+
 	camera.Stop()
 	GetCVar, SetCVar, GetCameraZoom, CameraZoomIn, CameraZoomOut, GetTime, ns.NewTicker = unpack(saved, 1, 7)
 	InCombatLockdown, dialog.ActiveBubbleKind, camera.db.saved, camera.db.enabled, camera.db.bubble = unpack(saved, 8, 12)

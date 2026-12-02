@@ -262,6 +262,17 @@ local function ApplyInteractionFocus(on)
 	end
 end
 
+-- Only the switch of the interaction focus: the NPC is no longer aimed at. Its strengths stay saved and go back with
+-- the other settings after the return (one write per frame instead of three at once).
+local function ReleaseFocusSwitch()
+	local saved = Camera.db.saved
+	local state = saved[FOCUS_ENABLE]
+	if state then
+		PutBack(FOCUS_ENABLE, state)
+		saved[FOCUS_ENABLE] = nil
+	end
+end
+
 -- Puts every changed setting back, unless the player changed it in the meantime.
 function Camera.Restore()
 	ApplyInteractionFocus(false)
@@ -611,7 +622,7 @@ function Camera.OnDialogChanged()
 	elseif dialogSession and not restoreAfterBlend then
 		restoreAfterBlend = true
 		current, currentMoving, playerZoom = nil, false, 0
-		ApplyInteractionFocus(false)
+		ReleaseFocusSwitch()
 		ApplyCutoff(nil)
 		BlendTo(tonumber(Original(SHOULDER)) or 0, tonumber(Original(PAD)) or 0, zoomBefore, DIALOG_BACK_DURATION)
 	end

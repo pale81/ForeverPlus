@@ -60,7 +60,10 @@
 
 	-- One long frame: the blend is due to end at once, shoulder and pad both still have to move.
 	activeKind = nil
+	writes = 0
 	camera.OnDialogChanged()
+	assert(writes <= 2, "closing the bubble writes only the focus switch and the cutoff at once: " .. writes)
+	assert(cvars.test_cameraTargetFocusInteractEnable == "0", "the NPC focus is off at once")
 	sameValue = {}
 	now = now + 5
 	writes = 0

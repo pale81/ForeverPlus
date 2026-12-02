@@ -184,7 +184,7 @@ end)()
 	local setCalls, now, state, zoom = 0, 100, {}, 10
 	local function Frames(b, dt) -- a frame, then a few more at the same time: the end of a blend writes one setting per frame
 		b.scripts.OnUpdate(b, dt)
-		for _ = 1, 6 do if b.scripts.OnUpdate then b.scripts.OnUpdate(b, 0) end end
+		for _ = 1, 12 do if b.scripts.OnUpdate then b.scripts.OnUpdate(b, 0) end end
 	end
 	GetCVar = function(k) return cvars[k] end
 	SetCVar = function(k, v) setCalls = setCalls + 1; cvars[k] = tostring(v) end
@@ -827,7 +827,7 @@ end)()
 	local now, zoom, activeKind, inCombat = 200, 5.5, nil, false
 	local function Frames(b, dt) -- a frame, then a few more at the same time: the end of a blend writes one setting per frame
 		b.scripts.OnUpdate(b, dt)
-		for _ = 1, 6 do if b.scripts.OnUpdate then b.scripts.OnUpdate(b, 0) end end
+		for _ = 1, 12 do if b.scripts.OnUpdate then b.scripts.OnUpdate(b, 0) end end
 	end
 	GetCVar = function(k) return cvars[k] end
 	SetCVar = function(k, v) cvars[k] = tostring(v) end
@@ -878,10 +878,11 @@ end)()
 	camera.OnDialogChanged()
 	camera.OnDialogChanged() -- another close notification while the camera is returning
 	assert(cvars.test_cameraDynamicPitchSmartPivotCutoffDist == "10", "cutoff restores immediately when leaving bubble")
-	assert(cvars.test_cameraTargetFocusInteractEnable == "0" and cvars.test_cameraTargetFocusInteractStrengthPitch == "0.45"
-		and cvars.test_cameraTargetFocusInteractStrengthYaw == "0.8", "closing restores the NPC focus settings")
+	assert(cvars.test_cameraTargetFocusInteractEnable == "0", "closing switches the NPC focus off at once")
 	now = now + 1.2
 	Frames(blender, 1.2)
+	assert(cvars.test_cameraTargetFocusInteractStrengthPitch == "0.45" and cvars.test_cameraTargetFocusInteractStrengthYaw == "0.8",
+		"the focus strengths go back with the other settings after the return")
 	assert(cvars.CameraKeepCharacterCentered == "1" and cvars.test_cameraDynamicPitch == "0"
 		and cvars.test_cameraDynamicPitchBaseFovPad == "0.4" and cvars.test_cameraOverShoulder == "0"
 		and math.abs(zoom - 5.5) < 1e-4 and next(camera.db.saved) == nil,

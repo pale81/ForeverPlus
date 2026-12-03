@@ -23,14 +23,17 @@ echo clean1 > clean.lua
 echo gone1 > gone.lua
 echo wip1 > clash.lua
 echo keep > staged.lua
+echo stale1 > stale.lua
 git add -A && git commit -qm eins
 git clone -q "$TMP/src" "$TMP/game"
+echo stale2 > stale.lua && git commit -qam zwischen
 cd "$TMP/game"
 
 # Offene Arbeit im Spielordner.
 printf 'A\nb\nc\nd\ne\n' > shared.lua          # oben geaendert, oben im Ursprung nichts
 echo lokal > clash.lua                           # ueberschneidet sich mit dem Ursprung
 echo eigen > untracked.lua                       # nicht im Ursprung
+echo stale2 > "$TMP/game/stale.lua"              # veraltete Kopie eines committeten Zwischenstands
 
 # Neuer Stand im Ursprung.
 cd "$TMP/src"
@@ -39,6 +42,7 @@ echo clean2 > clean.lua
 git rm -q gone.lua
 echo neu > added.lua
 echo wip2 > clash.lua
+echo stale3 > stale.lua
 printf '#!/bin/sh\n' > tools/run.sh && chmod 755 tools/run.sh
 git add -A && git commit -qm zwei
 NEW="$(git rev-parse HEAD)"
@@ -53,11 +57,14 @@ check added.lua neu
 [ -x tools/run.sh ] || fail "tools/run.sh sollte ausfuehrbar sein"
 check clash.lua lokal
 check untracked.lua eigen
+check stale.lua stale3
 [ "$(git rev-parse HEAD)" = "$OLD" ] || fail "HEAD darf bei offener Ueberschneidung nicht vorruecken"
 grep -q "offen.*clash.lua" "$TMP/log" || fail "Ueberschneidung fehlt im Protokoll"
 
-# Ein zweiter Lauf aendert nichts Zusammengefuehrtes doppelt.
+# Ein zweiter Lauf ohne neuen Commit und ohne Aenderung an den offenen Dateien rechnet nicht neu.
+lines="$(wc -l < "$TMP/log")"
 sh tools/autopull.sh run
+[ "$(wc -l < "$TMP/log")" = "$lines" ] || fail "unveraenderter Stand sollte nicht neu bearbeitet werden"
 check shared.lua "$(printf 'A\nb\nc\nd\nE')"
 
 # Ueberschneidung aufgeloest: HEAD rueckt vor, die offene Arbeit bleibt als einzige Aenderung.
@@ -74,9 +81,11 @@ sh tools/autopull.sh run
 check clean.lua clean3
 [ "$(git rev-parse HEAD)" = "$NEW" ] || fail "HEAD darf bei gestagten Aenderungen nicht vorruecken"
 [ "$(git diff --cached --name-only)" = "staged.lua" ] || fail "der Index muss erhalten bleiben"
+git reset -q && git checkout -q -- staged.lua
+sh tools/autopull.sh run
+[ "$(git rev-parse HEAD)" = "$(git -C "$TMP/src" rev-parse HEAD)" ] || fail "HEAD sollte nach dem Entstagen vorruecken"
 
 # Eigene Commits: nichts anfassen.
-git reset -q && git checkout -q -- staged.lua
 git commit -qm eigen --allow-empty
 cd "$TMP/src" && echo clean4 > clean.lua && git commit -qam vier && cd "$TMP/game"
 sh tools/autopull.sh run

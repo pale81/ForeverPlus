@@ -11,8 +11,10 @@
 # - Dateien ohne eigene Aenderung bekommen den neuen Stand.
 # - Dateien mit eigener Aenderung werden mit dem neuen Stand zusammengefuehrt (git merge-file), aber nur, wenn
 #   sich die Aenderungen nicht ueberschneiden. Sonst bleiben sie unveraendert und stehen im Protokoll.
-# - HEAD und Index ruecken erst vor, wenn keine Datei uebersprungen wurde und nichts gestaged ist; bis dahin
-#   versucht jeder Lauf die uebrigen Dateien erneut.
+# - Eine Datei, deren Inhalt einem schon committeten Zwischenstand entspricht, ist keine offene Arbeit (veraltete
+#   Kopie) und bekommt ebenfalls den neuen Stand.
+# - HEAD und Index ruecken erst vor, wenn keine Datei uebersprungen wurde und nichts gestaged ist. Bis dahin rechnet
+#   ein Lauf nur neu, wenn ein neuer Commit kam oder sich eine der uebersprungenen Dateien geaendert hat.
 # - Eigene Commits, laufende Git-Vorgaenge (Merge, Rebase, index.lock) oder ein anderer Zweig: es passiert nichts.
 # Restrisiko: Schreibt eine Sitzung genau im Moment des Ersetzens in dieselbe Datei, kann ihre Aenderung verloren
 # gehen (vor dem Schreiben wird erneut geprueft, das Fenster ist kurz).
@@ -37,6 +39,27 @@ blob_in() {
 # Blob-ID der Datei im Ordner, leer wenn sie fehlt (oder ein Ordner ist).
 blob_here() {
 	if [ -f "$1" ] && [ ! -L "$1" ]; then git hash-object -- "$1"; fi
+}
+
+# Ob Blob $3 ein committeter Stand der Datei $4 zwischen $1 (ausschliesslich) und $2 ist.
+committed_between() {
+	for commit in $(git rev-list "$1..$2" -- "$4"); do
+		[ "$(blob_in "$commit" "$4")" = "$3" ] && return 0
+	done
+	return 1
+}
+
+# Ob der letzte Lauf denselben Stand schon bearbeitet hat und die damals offenen Dateien unveraendert sind.
+already_done() {
+	[ -f "$1" ] || return 1
+	[ "$(head -n 1 "$1")" = "$2 $3" ] || return 1
+	# Nichts uebersprungen, nur gestaged: sobald der Index wieder frei ist, neu versuchen.
+	if [ "$(wc -l < "$1")" -le 1 ] && git diff --cached --quiet "$2"; then
+		return 1
+	fi
+	tail -n +2 "$1" | while IFS= read -r line; do
+		[ "$(blob_here "${line#* }")" = "${line%% *}" ] || return 1
+	done
 }
 
 # Schreibt Inhalt aus $2 nach $1, mit Modus aus dem Zielcommit; nur wenn $1 seit dem Lesen ($3) unveraendert ist.
@@ -66,6 +89,8 @@ run() {
 	old="$(git rev-parse HEAD)"
 	new="$(git rev-parse "$REMOTE/$BRANCH")"
 	[ "$old" = "$new" ] && return 0
+	marker="$gitdir/autopull-state"
+	already_done "$marker" "$old" "$new" && return 0
 	if ! git merge-base --is-ancestor "$old" "$new"; then
 		log "uebersprungen: $BRANCH hat eigene Commits, die nicht auf $REMOTE/$BRANCH liegen"
 		return 0
@@ -81,7 +106,7 @@ run() {
 		here="$(blob_here "$path")"
 		[ "$here" = "$newb" ] && continue
 		mode="$(git ls-tree "$new" -- "$path" | cut -c1-6)"
-		if [ "$here" = "$oldb" ]; then
+		if [ "$here" = "$oldb" ] || { [ -n "$here" ] && committed_between "$old" "$new" "$here" "$path"; }; then
 			# Keine eigene Aenderung: neuer Stand oder entfernen.
 			if [ -z "$newb" ]; then
 				rm -f "$path"
@@ -109,6 +134,10 @@ run() {
 	done < "$work/paths"
 
 	short="$(git rev-parse --short "$new")"
+	echo "$old $new" > "$marker"
+	for path in $skipped; do
+		echo "$(blob_here "$path") $path" >> "$marker"
+	done
 	if [ -n "$skipped" ]; then
 		log "$short: $updated aktualisiert, $merged zusammengefuehrt; offen (Ueberschneidung mit offener Arbeit):$skipped"
 		return 0

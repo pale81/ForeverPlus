@@ -851,10 +851,11 @@ end)()
 	print("emitter sounds OK")
 end)()
 ;(function()
-	-- The stats pane rebuilds a provider from its original rows and reuses frames for new rows.
+	-- The stats pane rebuilds a provider from its rows and reuses frames; StatRank must never mutate
+	-- Blizzard's DataProvider or write fields onto pooled frames (taints combat Secret Value stats).
 	local rank = ns:GetModule("StatRank")
 	local savedWeights, savedEnabled = ns.StatWeights, rank.db.enabled
-	local savedPane, savedScrollUtil, savedHook = CharacterStatsPaneScrollBox, ScrollUtil, hooksecurefunc
+	local savedPane, savedScrollUtil, savedHook, savedSecret = CharacterStatsPaneScrollBox, ScrollUtil, hooksecurefunc, rawget(_G, "issecretvalue")
 	local weights = CopyTable(upvalue(savedWeights, "WEIGHTS").PALADIN[2])
 	weights.HIT, weights.CRIT = 8, 4
 	ns.StatWeights = function() return weights end
@@ -873,7 +874,7 @@ end)()
 		{ isHeader = true }, hit, crit, spell,
 		{ isHeader = true }, defense, dodge, parry, block, armor,
 	}
-	local frames, initialized, provider = {}, nil, nil
+	local frames, initialized, provider, sortCalls = {}, nil, nil, 0
 	local function NewRow()
 		local row = { color = { 1, 0.82, 0 }, value = "76", labelX = 11 }
 		row.Label = {
@@ -882,7 +883,6 @@ end)()
 			GetTextColor = function() return unpack(row.color) end,
 			SetTextColor = function(_, ...) row.color = { ... } end,
 		}
-		row.Background = { SetShown = function(_, on) row.stripe = on end }
 		row.CreateFontString = function()
 			return {
 				SetPoint = function() end,
@@ -897,7 +897,7 @@ end)()
 		GetDataProvider = function() return provider end,
 		ForEachFrame = function(_, fn)
 			for index, data in ipairs(provider.collection) do
-				fn(frames[index], data)
+				if frames[index] then fn(frames[index], data) end
 			end
 		end,
 	}
@@ -907,9 +907,10 @@ end)()
 			initialized(nil, frames[index], data)
 		end
 	end
+	local deferDraw = false
 	function box:SetDataProvider(new)
 		provider = new
-		Draw()
+		if not deferDraw then Draw() end
 	end
 	hooksecurefunc = function(object, method, fn)
 		local original = object[method]
@@ -928,27 +929,26 @@ end)()
 		box:SetDataProvider({
 			collection = collection,
 			GetCollection = function() return collection end,
-			Sort = function(_, cmp) table.sort(collection, cmp); Draw() end,
+			Sort = function() sortCalls = sortCalls + 1 end,
 		})
 	end
 	Rebuild()
 	local collection = provider.collection
-	assert(rows[4] == strength and collection[4] == stamina and collection[5] == strength and collection[6] == agility,
-		"sort the visible primary stats, preserving Blizzard's order for ties")
-	assert(frames[4].number == "1." and frames[5].number == "2." and frames[6].number == "2." and frames[7].number == "4.",
-		"equal positive weights share a place")
-	assert(frames[4].labelX == 19 and frames[7].labelX == 19 and frames[8].labelX == 19 and frames[2].labelX == 11,
-		"leave room before the labels for the rank numbers and align unweighted attributes")
-	assert(frames[4].color[1] < 0.5 and frames[4].color[3] == 1 and frames[4].numberColor[1] == frames[4].color[1],
+	assert(sortCalls == 0 and collection[4] == strength and collection[6] == stamina and collection[15] == dodge and collection[17] == block,
+		"never sort or reorder Blizzard's DataProvider collection")
+	assert(frames[6].number == "1." and frames[4].number == "2." and frames[5].number == "2." and frames[7].number == "4.",
+		"rank primary stats in place and share places for equal positive weights")
+	assert(frames[4].labelX == 19 and frames[6].labelX == 19 and frames[8].labelX == 19 and frames[2].labelX == 11,
+		"leave room before the labels for rank numbers and align unweighted attributes")
+	assert(frames[6].color[1] < 0.5 and frames[6].color[3] == 1 and frames[6].numberColor[1] == frames[6].color[1],
 		"highest tier and its number use the same turquoise")
-	assert(frames[5].color[1] == 1 and frames[7].color[1] < 1 and not frames[8].numberShown and frames[8].color[1] == frames[8].color[3],
+	assert(frames[4].color[1] == 1 and frames[7].color[1] < 1 and not frames[8].numberShown and frames[8].color[1] == frames[8].color[3],
 		"separate colours for useful, minor and unweighted stats")
-	assert(frames[4].stripe and not frames[5].stripe and frames[6].stripe and frames[4].value == "76",
-		"row striping follows the new order and the stat value is untouched")
+	assert(frames[6].value == "76" and frames[6].fpPlace == nil and frames[6].fpRankColor == nil,
+		"stat value is untouched and no fields are written onto Blizzard frames")
 	assert(frames[10].number == "1." and frames[11].number == "2.", "rank visible hit and crit independently of hidden variants")
-	assert(collection[15] == block and collection[16] == dodge and collection[17] == parry
-		and frames[15].number == "1." and frames[16].number == "2." and frames[17].number == "2.",
-		"rank block ahead of dodge and parry using the protection paladin item weights")
+	assert(frames[17].number == "1." and frames[15].number == "2." and frames[16].number == "2.",
+		"rank block ahead of dodge and parry in place using protection paladin weights")
 	assert(not frames[14].numberShown and frames[14].color[3] == 0 and frames[14].labelX == 19
 		and not frames[18].numberShown and frames[18].color[3] == 0 and frames[18].labelX == 19,
 		"weighted defense and armor are aligned and use the original label color")
@@ -960,18 +960,29 @@ end)()
 	weights = { INT = 1, SPI = 0.6, STA = 0.3, SP = 0.8 }
 	onTalentChange()
 	ns.After = savedAfter
-	assert(collection[4] == intellect and collection[5] == spirit and collection[6] == stamina and collection[7] == strength,
-		"changing the talent weights reorders the open pane")
-	assert(collection[9].isHeader and collection[12] == spell and not frames[7].numberShown,
-		"categories and incomparable rows retain their slots")
+	assert(sortCalls == 0 and frames[7].number == "1." and frames[8].number == "2." and frames[6].number == "3." and not frames[4].numberShown,
+		"changing talent weights updates the open pane in place without sorting the provider")
 
+	-- Collapsed SetDataProvider followed by deferred OnSizeChanged initialization (combat open path).
+	frames, deferDraw = {}, true
 	Rebuild()
-	assert(provider.collection[4] == intellect, "a newly built provider is also sorted")
+	Draw()
+	deferDraw = false
+	assert(sortCalls == 0 and frames[7].number == "1." and frames[8].number == "2.",
+		"deferred frame initialization applies precomputed styles cleanly")
+
+	-- Secret coordinates from GetPoint must not cause arithmetic errors.
+	local secretRow = NewRow()
+	secretRow.Label.GetPoint = function() return "LEFT", secretRow, "LEFT", "secret", 0 end
+	_G.issecretvalue = function(v) return v == "secret" end
+	initialized(nil, secretRow, intellect)
+	_G.issecretvalue = savedSecret
+	assert(secretRow.number == "1." and secretRow.labelX == 11, "secret label coordinates skip offset arithmetic safely")
+
 	rank.db.enabled = false
 	rank:OnOptionChanged()
-	assert(provider.collection[4] == strength and provider.collection[6] == stamina and frames[4].color[1] == 1
-		and frames[4].color[3] == 0 and not frames[4].numberShown and frames[4].stripe and frames[4].labelX == 11,
-		"disabling restores the stock rows")
+	assert(sortCalls == 0 and frames[7].color[1] == 1 and frames[7].color[3] == 0 and not frames[7].numberShown and frames[7].labelX == 11,
+		"disabling restores stock labels without sorting the provider")
 	ns.StatWeights, rank.db.enabled = savedWeights, savedEnabled
 	CharacterStatsPaneScrollBox, ScrollUtil, hooksecurefunc = savedPane, savedScrollUtil, savedHook
 	print("stat rank OK")

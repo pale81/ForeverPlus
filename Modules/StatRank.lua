@@ -1,4 +1,7 @@
--- Rank the visible character stats using the same talent-tree weights as item scoring.
+-- Rank the visible character stats in place using the same talent-tree weights as item scoring.
+-- Never mutate Blizzard's DataProvider or ScrollBox: in WoW 12.0 combat, tainting the collection
+-- or triggering FullUpdateInternal() taints ScrollBox OnSizeChanged/InvokeInitializers and breaks
+-- Blizzard's secret-number arithmetic in PaperDollFrameStats.lua (e.g. UnitAttackPower).
 local _, ns = ...
 local L = ns.L
 
@@ -57,11 +60,7 @@ local function Tier(weight, high, medium)
 	return weight <= 0 and 0 or (weight >= high and 3) or (weight >= medium and 2) or 1
 end
 
-local function RankGroup(rows, order, styles, group)
-	local slots = {}
-	for index, entry in ipairs(group) do
-		slots[index] = entry.index
-	end
+local function RankGroup(rows, styles, group)
 	table.sort(group, function(a, b)
 		if a.weight ~= b.weight then
 			return a.weight > b.weight
@@ -73,21 +72,18 @@ local function RankGroup(rows, order, styles, group)
 		if entry.weight ~= last then
 			last, place = entry.weight, index
 		end
-		local data, slot = rows[entry.index], slots[index]
-		order[data] = slot
+		local data = rows[entry.index]
 		styles[data] = {
 			tier = Tier(entry.weight, top * TOP_SHARE, top * MID_SHARE),
 			place = entry.weight > 0 and place or nil,
-			statIndex = rows[slot].statIndex,
 		}
 	end
 end
 
 local function Presentation(rows, weights)
-	local order, styles = {}, {}
+	local styles = {}
 	local groups, section = {}, {}
 	for index, data in ipairs(rows) do
-		order[data] = index
 		if data.isHeader then
 			section = {}
 		elseif weights and data.unit == "player" and ROW_KEYS[data.name] then
@@ -107,15 +103,16 @@ local function Presentation(rows, weights)
 		end
 	end
 	for _, group in ipairs(groups) do
-		RankGroup(rows, order, styles, group)
+		RankGroup(rows, styles, group)
 	end
-	return order, styles
+	return styles
 end
 
 local styles = {}
+local rowState = setmetatable({}, { __mode = "k" })
 local RANK_LABEL_INSET = 8
 
--- Blizzard reuses the row frames. Restore the label and stripe when ranking no longer applies.
+-- Blizzard reuses the row frames. Keep state off Blizzard frames and restore the label when ranking does not apply.
 local function OnRow(_, frame, data)
 	local label = frame.Label
 	if not label or type(data) ~= "table" or data.isHeader then
@@ -123,41 +120,41 @@ local function OnRow(_, frame, data)
 	end
 	local style = styles[data]
 	local place = style and style.place
-	if place and not frame.fpPlace then
-		frame.fpPlace = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-		frame.fpPlace:SetPoint("RIGHT", label, "LEFT", -2, 0)
+	local state = rowState[frame]
+	if place and not (state and state.place) then
+		state = state or {}
+		state.place = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		state.place:SetPoint("RIGHT", label, "LEFT", -2, 0)
+		rowState[frame] = state
 	end
-	if frame.fpPlace then
-		frame.fpPlace:SetShown(place ~= nil)
+	if state and state.place then
+		state.place:SetShown(place ~= nil)
 	end
 	if style then
-		if not frame.fpRankColor then
-			frame.fpRankColor = { label:GetTextColor() }
+		state = state or {}
+		rowState[frame] = state
+		if not state.color then
+			state.color = { label:GetTextColor() }
 			local point, relative, relativePoint, x, y = label:GetPoint(1)
-			if point then
-				frame.fpRankLabelPoint = { point, relative, relativePoint, x, y }
-				label:SetPoint(point, relative, relativePoint, x + RANK_LABEL_INSET, y)
+			local nx, ny = ns.Number(x), ns.Number(y)
+			if point and nx and ny then
+				state.point = { point, relative, relativePoint, nx, ny }
+				label:SetPoint(point, relative, relativePoint, nx + RANK_LABEL_INSET, ny)
 			end
 		end
 		local color = COLORS[style.tier]
-		label:SetTextColor(unpack(color or frame.fpRankColor))
+		label:SetTextColor(unpack(color or state.color))
 		if place then
-			frame.fpPlace:SetFormattedText("%d.", place)
-			frame.fpPlace:SetTextColor(unpack(color))
+			state.place:SetFormattedText("%d.", place)
+			state.place:SetTextColor(unpack(color))
 		end
-	elseif frame.fpRankColor then
-		label:SetTextColor(unpack(frame.fpRankColor))
-		frame.fpRankColor = nil
-		if frame.fpRankLabelPoint then
-			label:SetPoint(unpack(frame.fpRankLabelPoint, 1, 5))
-			frame.fpRankLabelPoint = nil
+	elseif state and state.color then
+		label:SetTextColor(unpack(state.color))
+		state.color = nil
+		if state.point then
+			label:SetPoint(unpack(state.point, 1, 5))
+			state.point = nil
 		end
-	end
-	local rankedIndex = style and style.statIndex
-	if frame.Background and (rankedIndex or frame.fpRankStripe) then
-		local statIndex = rankedIndex or data.statIndex
-		frame.Background:SetShown(statIndex % 2 == 1)
-		frame.fpRankStripe = rankedIndex ~= nil
 	end
 end
 
@@ -174,7 +171,7 @@ function StatRank.Refresh()
 		return
 	end
 	local collection = provider:GetCollection()
-	if #collection == 0 then
+	if not collection or #collection == 0 then
 		return
 	end
 	local weights = StatRank.db.enabled and ns.StatWeights() or nil
@@ -182,18 +179,8 @@ function StatRank.Refresh()
 		return
 	end
 
-	-- Blizzard keeps the original section order in elementData and gives the provider its own collection.
-	local order
-	order, styles = Presentation(pane.elementData, weights)
+	styles = Presentation(collection, weights)
 	rankedProvider, rankedWeights = provider, weights
-	for index, data in ipairs(collection) do
-		if order[data] ~= index then
-			provider:Sort(function(a, b)
-				return order[a] < order[b]
-			end)
-			break
-		end
-	end
 	box:ForEachFrame(function(frame, data)
 		OnRow(nil, frame, data)
 	end)

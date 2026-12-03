@@ -99,7 +99,7 @@ function fixture:NewModule(_, spec)
 	self.voice = spec
 	return spec
 end
-for _, file in ipairs({ "Data/EmoteVoice.lua", "Modules/EmoteVoice.lua" }) do
+for _, file in ipairs({ "Data/EmoteVoice.lua", "Data/EmoteVoiceEN.lua", "Modules/EmoteVoice.lua" }) do
 	local chunk = assert(loadfile(root .. "/" .. file))
 	setfenv(chunk, env)("ForeverPlus", fixture)
 end
@@ -166,14 +166,15 @@ local stoppedBefore = #stopped
 env.C_ChatInfo.PerformEmote("THANK")
 assert(#played == before and #stopped == stoppedBefore + 1, "a native voiced emote stops the previous added line")
 
--- EmoteVoice remains deDE-only, while situational voice supports deDE AND enUS male dwarves.
+-- English emotes use their own catalogue; situational voice remains male-only.
 locale, race, sex = "enUS", "Dwarf", 2
 voice:Apply()
-assert(not voice.IsSupported() and not registered.CHAT_MSG_TEXT_EMOTE, "enUS does not register German emote chat listener")
+assert(voice.IsSupported() and registered.CHAT_MSG_TEXT_EMOTE, "enUS registers its own emote catalogue")
 assert(voice.IsSituationalSupported() and registered.PLAYER_UPDATE_RESTING, "enUS male dwarf registers situational listeners")
 
-for _, unsupported in ipairs({ { "frFR", "Dwarf", 2 }, { "deDE", "Dwarf", 3 }, { "deDE", "Human", 2 },
-	{ "deDE", secret, 2 }, { "deDE", "Dwarf", secret } }) do
+for _, unsupported in ipairs({ { "frFR", "Dwarf", 2 }, { "deDE", "Dwarf", 1 }, { "deDE", "Human", 2 },
+	{ "frFR", "Dwarf", 3 }, { "enUS", "Dwarf", 1 }, { "enUS", "Human", 3 },
+	{ "deDE", secret, 2 }, { "deDE", "Dwarf", secret }, { "enUS", secret, 3 }, { "enUS", "Dwarf", secret } }) do
 	locale, race, sex = unpack(unsupported)
 	voice:Apply()
 	assert(not registered.CHAT_MSG_TEXT_EMOTE, "unsupported characters do not register the chat listener")
@@ -262,6 +263,83 @@ end)()
 ---------------------------------------------------------------------------
 -- Situational voice tests (deDE & enUS, all 7 triggers, cooldowns, secrets)
 ---------------------------------------------------------------------------
+;(function()
+	local fileCount = 0
+	for _, loc in ipairs({ "deDE", "enUS" }) do
+		local catalogue = loc == "deDE" and fixture.EmoteVoiceData or fixture.EmoteVoiceDataEN
+		local variants = loc == "deDE" and fixture.EmoteVoiceVariants or fixture.EmoteVoiceVariantsEN
+		assert(#catalogue == 217, "complete localized catalogue")
+		for _, gender in ipairs({ 2, 3 }) do
+			locale, race, sex = loc, "Dwarf", gender
+			voice.db.enabled, voice.db.situational = true, true
+			voice:Apply()
+			assert(voice.IsSupported() and registered.CHAT_MSG_TEXT_EMOTE, "both dwarf voices support both languages")
+			assert(voice.IsSituationalSupported() == (gender == 2), "situational recordings remain male-only")
+			assert((registered.PLAYER_UPDATE_RESTING == true) == (gender == 2), "female voices never register male situational listeners")
+			local folder = loc .. "\\" .. (gender == 2 and "DwarfMale" or "DwarfFemale") .. "\\"
+			local previous = {}
+			for _, entry in ipairs(catalogue) do
+				local token = entry[1]
+				assert(variants[token] == 3, "three recordings in every voice profile")
+				for index = 1, 3 do
+					local suffix = index > 1 and ("_" .. index) or ""
+					local file = assert(io.open(root .. "/Media/EmoteVoice/" .. folder:gsub("\\", "/") .. token .. suffix .. ".mp3", "rb"))
+					assert(file:seek("end") > 1000, "all profile recordings are nonempty")
+					file:close()
+					fileCount = fileCount + 1
+				end
+				for index = 2, #entry do
+					local text = entry[index]:gsub("%%s", "Brann")
+					local n = #played
+					env.C_ChatInfo.PerformEmote(token)
+					assert(#played == n, "localized text emotes wait for their confirmed self event")
+					Emit(text, ownGUID)
+					assert(#played == n + 1 and played[#played]:find(folder, 1, true), "correct language and gender path")
+					local actual = played[#played]:match("([A-Z]+)_?%d*%.mp3$")
+					assert(actual == token or (token == "STARE" and actual == "GAZE"), "correct localized emote")
+					assert(played[#played] ~= previous[actual], "no direct repeat within each profile")
+					previous[actual] = played[#played]
+				end
+			end
+			local n = #played
+			Emit(loc == "enUS" and "Ihr verbeugt Euch huldvoll." or "You bow down graciously.", ownGUID)
+			Emit(loc == "enUS" and "You thank everyone." or "Ihr bedankt Euch bei allen.", ownGUID)
+			assert(#played == n, "other language and native voiced text stay quiet")
+			for _, token in ipairs({ "SIT", "STAND" }) do
+				env.C_ChatInfo.PerformEmote(token)
+				assert(played[#played]:find(folder, 1, true), "posture emote uses current profile")
+			end
+			missingClip = "_%d%.mp3$"
+			for _ = 1, 5 do
+				voice.Preview()
+				assert(played[#played]:find(folder, 1, true) and played[#played]:match("WAVE%.mp3$"), "fallback stays within current profile")
+			end
+			missingClip = nil
+			voice.db.enabled = false
+			voice:OnOptionChanged()
+			n = #played
+			Emit(catalogue[1][2]:gsub("%%s", "Brann"), ownGUID)
+			env.C_ChatInfo.PerformEmote("SIT")
+			assert(#played == n, "existing toggle silences every profile")
+		end
+	end
+	assert(fileCount == 2604, "all four voice profiles have 651 recordings")
+	local lastProfileClip = {}
+	for _ = 1, 40 do
+		for _, loc in ipairs({ "deDE", "enUS" }) do
+			for _, gender in ipairs({ 2, 3 }) do
+				locale, sex = loc, gender
+				voice.db.enabled = true
+				voice:Apply()
+				voice.Preview()
+				local profile = loc .. gender
+				assert(played[#played] ~= lastProfileClip[profile], "variant history survives switching to another language or gender")
+				lastProfileClip[profile] = played[#played]
+			end
+		end
+	end
+end)()
+
 available = true
 voice.db.enabled = true
 voice.db.situational = true
@@ -735,4 +813,4 @@ for loc in pairs(voice.SITUATIONAL_LOCALES) do
 end
 assert(clipCount == 42, "all 42 situational MP3 clips (21 deDE + 21 enUS) exist and are non-empty")
 
-print("German male-dwarf emote speech + DE/EN situational voice OK: 217 emotes, 651 emote clips, 7 triggers, 42 situational clips")
+print("Dwarf emote speech OK: 217 emotes, 4 voice profiles, 2604 emote clips; male situational voice unchanged")

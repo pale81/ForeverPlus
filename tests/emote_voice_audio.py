@@ -117,6 +117,13 @@ class ReferenceClipTests(unittest.TestCase):
             self.assertEqual(builder.pending_clips(manifest, Path(folder), only=["BOW_3"],
                                                  overwrite=True, reference=clip), ["BOW_3"])
             self.assertIn("BOW = 3,", builder.variant_data(manifest))
+            self.assertEqual(builder.pending_clips(manifest, Path(folder), only=["BOW"],
+                                                 overwrite=True, reference=clip, exact=True), [])
+            manifest["variants"]["ANGRY"] = ["Es reicht!"]
+            self.assertEqual(builder.pending_clips(manifest, Path(folder), only=["ANGRY"],
+                                                 overwrite=True, reference=clip, exact=True), ["ANGRY"])
+            self.assertEqual(builder.pending_clips(manifest, Path(folder), only=["ANGRY"],
+                                                 overwrite=True, reference=clip), ["ANGRY", "ANGRY_2"])
 
     def test_invalid_alternatives_are_rejected(self):
         for variants in [{"UNKNOWN": ["Hello"]}, {"BOW": []}, {"BOW": [""]},
@@ -134,6 +141,34 @@ class ReferenceClipTests(unittest.TestCase):
         self.assertTrue((root / "Data/EmoteVoice.lua").read_text().endswith(builder.variant_data(manifest)))
         clip = root / "Media/EmoteVoice/deDE/DwarfMale/BOW.mp3"
         self.assertEqual(hashlib.sha256(clip.read_bytes()).hexdigest(), manifest["reference_sha256"])
+
+    def test_all_four_voice_manifests_match_their_catalogue_and_gender(self):
+        root = Path(__file__).resolve().parents[1]
+        base = json.loads((root / "tools/emote_voice_deDE.json").read_text())
+        references = set()
+        for locale, voice, sex in [("deDE", "DwarfMale", 0), ("deDE", "DwarfFemale", 1),
+                                   ("enUS", "DwarfMale", 0), ("enUS", "DwarfFemale", 1)]:
+            name = "emote_voice_deDE.json" if (locale, sex) == ("deDE", 0) else f"emote_voice_{locale}_{voice}.json"
+            manifest = json.loads((root / "tools" / name).read_text())
+            self.assertEqual((manifest["locale"], manifest["sex_id"]), (locale, sex))
+            self.assertEqual(manifest.get("voice", "DwarfMale"), voice)
+            self.assertEqual(set(manifest["lines"]), set(base["lines"]))
+            self.assertEqual(set(manifest["variants"]), set(base["lines"]))
+            self.assertEqual(len(builder.clip_lines(manifest)), 651)
+            data = root / "Data" / ("EmoteVoiceEN.lua" if locale == "enUS" else "EmoteVoice.lua")
+            self.assertTrue(data.read_text().endswith(builder.variant_data(manifest)))
+            references.add(manifest["reference_sha256"])
+        self.assertEqual(len(references), 4, "each profile has its own reference")
+
+    def test_external_profile_reference_is_checked_without_pinning_a_runtime_clip(self):
+        with tempfile.TemporaryDirectory() as folder:
+            clip, manifest = self.fixture(folder)
+            manifest.pop("reference_token")
+            self.assertEqual(builder.pending_clips(manifest, Path(folder), reference=clip), ["ANGRY"])
+            other = Path(folder) / "other.wav"
+            other.write_bytes(b"wrong gender or language")
+            with self.assertRaises(ValueError):
+                builder.pending_clips(manifest, Path(folder), reference=other)
 
 
 if __name__ == "__main__":

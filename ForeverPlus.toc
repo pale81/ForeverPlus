@@ -166,6 +166,7 @@ Modules\ChatIndent.lua
 Modules\ChatMinimize.lua
 Modules\ChatEmotes.lua
 Data\EmoteVoice.lua
+Data\EmoteVoiceEN.lua
 Modules\EmoteVoice.lua
 Modules\Durability.lua
 Data\MacroIcons.lua

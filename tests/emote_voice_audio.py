@@ -2,6 +2,7 @@
 
 import importlib.util
 import hashlib
+import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -103,6 +104,36 @@ class ReferenceClipTests(unittest.TestCase):
             _, manifest = self.fixture(folder)
             manifest.pop("reference_token")
             self.assertEqual(builder.pending_clips(manifest, Path(folder), overwrite=True), ["BOW", "ANGRY"])
+
+    def test_variants_expand_and_selected_emotes_keep_the_approved_base(self):
+        with tempfile.TemporaryDirectory() as folder:
+            clip, manifest = self.fixture(folder)
+            manifest["variants"] = {"BOW": ["Meinen Respekt!", "Es ist mir eine Ehre."]}
+            lines = builder.clip_lines(manifest)
+            self.assertEqual(lines["BOW"], manifest["lines"]["BOW"])
+            self.assertEqual(lines["BOW_2"], "Meinen Respekt!")
+            self.assertEqual(builder.pending_clips(manifest, Path(folder), only=["BOW"],
+                                                 overwrite=True, reference=clip), ["BOW_2", "BOW_3"])
+            self.assertEqual(builder.pending_clips(manifest, Path(folder), only=["BOW_3"],
+                                                 overwrite=True, reference=clip), ["BOW_3"])
+            self.assertIn("BOW = 3,", builder.variant_data(manifest))
+
+    def test_invalid_alternatives_are_rejected(self):
+        for variants in [{"UNKNOWN": ["Hello"]}, {"BOW": []}, {"BOW": [""]},
+                         {"BOW": ["Zu euren Diensten!"]}, {"BOW": ["Guten Tag", "GUTEN TAG"]}]:
+            with self.subTest(variants=variants), self.assertRaises(ValueError):
+                builder.clip_lines({"lines": {"BOW": "Zu euren Diensten!"}, "variants": variants})
+
+    def test_runtime_catalogue_matches_the_complete_manifest(self):
+        root = Path(__file__).resolve().parents[1]
+        manifest = json.loads((root / "tools/emote_voice_deDE.json").read_text())
+        self.assertEqual(len(manifest["lines"]), 217)
+        self.assertEqual(set(manifest["variants"]), set(manifest["lines"]))
+        self.assertTrue(all(len(lines) == 2 for lines in manifest["variants"].values()))
+        self.assertEqual(len(builder.clip_lines(manifest)), 651)
+        self.assertTrue((root / "Data/EmoteVoice.lua").read_text().endswith(builder.variant_data(manifest)))
+        clip = root / "Media/EmoteVoice/deDE/DwarfMale/BOW.mp3"
+        self.assertEqual(hashlib.sha256(clip.read_bytes()).hexdigest(), manifest["reference_sha256"])
 
 
 if __name__ == "__main__":

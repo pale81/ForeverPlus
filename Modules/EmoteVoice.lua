@@ -122,6 +122,7 @@ Voice.SITUATIONAL_LOCALES = SITUATIONAL_LOCALES
 
 local exact, patterns, noChat = {}, {}, {}
 local known = {}
+local lastEmoteVariant = {}
 local soundHandle
 
 local loginAt
@@ -293,9 +294,24 @@ local function Play(token)
 		return false
 	end
 	Stop()
-	local playing, handle = PlaySoundFile(MEDIA .. token .. ".mp3", "Dialog")
+	local count = ns.EmoteVoiceVariants and ns.EmoteVoiceVariants[token] or 1
+	local previous = lastEmoteVariant[token]
+	local index = 1
+	if count > 1 then
+		index = math.random(1, count - (previous and 1 or 0))
+		if previous and index >= previous then
+			index = index + 1
+		end
+	end
+	local clip = token .. (index > 1 and ("_" .. index) or "")
+	local playing, handle = PlaySoundFile(MEDIA .. clip .. ".mp3", "Dialog")
+	if not playing and index > 1 then
+		index = 1
+		playing, handle = PlaySoundFile(MEDIA .. token .. ".mp3", "Dialog")
+	end
 	if playing then
 		soundHandle = handle
+		lastEmoteVariant[token] = index
 	end
 	return playing
 end

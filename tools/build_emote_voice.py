@@ -22,6 +22,33 @@ ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = ROOT / "tools" / "emote_voice_deDE.json"
 
 
+def clip_lines(manifest):
+    """Expand spoken alternatives while keeping existing base filenames stable."""
+    lines = dict(manifest["lines"])
+    for token, alternatives in manifest.get("variants", {}).items():
+        if token not in manifest["lines"] or not re.fullmatch(r"[A-Z0-9]+", token):
+            raise ValueError(f"Unknown variant emote: {token}")
+        if not isinstance(alternatives, list) or not alternatives:
+            raise ValueError(f"Missing alternatives: {token}")
+        seen = {manifest["lines"][token].strip().casefold()}
+        for index, text in enumerate(alternatives, 2):
+            if not isinstance(text, str) or not text.strip() or text.strip().casefold() in seen:
+                raise ValueError(f"Empty or duplicate alternative: {token}_{index}")
+            seen.add(text.strip().casefold())
+            lines[f"{token}_{index}"] = text
+    return lines
+
+
+def variant_data(manifest):
+    clip_lines(manifest)
+    output = ["", "-- Number of speech recordings per emote; base clip remains variant 1.",
+              "ns.EmoteVoiceVariants = {"]
+    for token, alternatives in manifest.get("variants", {}).items():
+        output.append(f"\t{token} = {len(alternatives) + 1},")
+    output.extend(["}", ""])
+    return "\n".join(output)
+
+
 def pending_clips(manifest, destination, only=None, overwrite=False, reference=None):
     """Preserve an approved reference clip, including explicit overwrite runs."""
     pinned = manifest.get("reference_token")
@@ -35,8 +62,8 @@ def pending_clips(manifest, destination, only=None, overwrite=False, reference=N
         if reference is not None and hashlib.sha256(Path(reference).read_bytes()).hexdigest() != expected:
             raise ValueError(f"Use the approved {pinned}.mp3 itself as --reference")
     return [
-        token for token in manifest["lines"]
-        if token != pinned and (not only or token in only)
+        token for token in clip_lines(manifest)
+        if token != pinned and (not only or token in only or token.rsplit("_", 1)[0] in only)
         and (overwrite or not (destination / f"{token}.mp3").exists())
     ]
 
@@ -126,7 +153,7 @@ def build_data(manifest, tables, constants):
         values = [row["Name"], *text_formats]
         output.append("\t{ " + ", ".join(json.dumps(value, ensure_ascii=False)
                                          for value in values) + " },")
-    output.extend(["}", ""])
+    output.extend(["}", variant_data(manifest)])
     (ROOT / "Data" / "EmoteVoice.lua").write_text("\n".join(output), encoding="utf-8")
     print(f"{len(emotes)} silent emotes, {len(voiced)} native voiced IDs excluded", flush=True)
 
@@ -145,6 +172,7 @@ def render(manifest, args):
     from mlx_audio.tts.utils import load_model
 
     model = load_model(str(args.model))
+    lines = clip_lines(manifest)
     voice_filter = manifest.get("voice_filter", "anull")
     with tempfile.TemporaryDirectory(prefix=".render-", dir=destination) as folder:
         source = Path(folder) / "speech.wav"
@@ -155,7 +183,7 @@ def render(manifest, args):
             # 12 seconds exceeds the 140-token limit at 12.5 frames/second.
             # Return one complete target-only chunk without decoding the reference again.
             results = model.batch_generate(
-                texts=[manifest["lines"][token] for token in batch],
+                texts=[lines[token] for token in batch],
                 ref_audio=str(args.reference), ref_text=manifest["reference_text"],
                 lang_code="German", max_tokens=140, temperature=manifest.get("temperature", 0.7),
                 repetition_penalty=1.05, verbose=False, stream=True, streaming_interval=12.0,
@@ -209,7 +237,7 @@ def main():
     if args.batch_size < 1:
         parser.error("--batch-size must be positive")
     manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
-    if args.only and not set(args.only) <= manifest["lines"].keys():
+    if args.only and not set(args.only) <= clip_lines(manifest).keys():
         parser.error("--only contains an unknown emote token")
     if args.tables:
         build_data(manifest, args.tables, args.constants)

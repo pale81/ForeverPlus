@@ -5,6 +5,7 @@ local ownGUID, otherGUID, secret = "Player-1-Mugrim", "Player-1-Other", {}
 local played, stopped, registered = {}, {}, {}
 local nativeCalls, nativeFunction = 0
 local available = true
+local missingClip
 local now, resting, onTaxi, flying, dead = 1000, false, false, false, false
 local mirrorProgress, channelName, channelSpellID, itemQualityOverride
 local playerAuras, aurasSecret = {}, false
@@ -59,7 +60,7 @@ env.LOOT_ITEM_PUSHED_SELF_MULTIPLE = "Ihr erhaltet Gegenstand: %sx%d."
 env.strtrim = function(s) return (tostring(s or ""):gsub("^%s+", ""):gsub("%s+$", "")) end
 env.PlaySoundFile = function(path, channel)
 	assert(channel == "Dialog", "emote and situational speech use the Dialog volume")
-	if not available then return false end
+	if not available or (missingClip and path:match(missingClip)) then return false end
 	played[#played + 1] = path
 	return true, #played
 end
@@ -125,7 +126,7 @@ local function Emit(text, guid)
 	voice:CHAT_MSG_TEXT_EMOTE("CHAT_MSG_TEXT_EMOTE", unpack(args, 1, 12))
 end
 
-local seen = {}
+local seen, catalogueLast = {}, {}
 for _, entry in ipairs(fixture.EmoteVoiceData) do
 	local token = entry[1]
 	assert(not seen[token], "one voice entry per emote")
@@ -137,8 +138,10 @@ for _, entry in ipairs(fixture.EmoteVoiceData) do
 		assert(#played == before, "text emotes wait for their confirmed native chat event")
 		Emit(text, ownGUID)
 		assert(#played == before + 1, token .. " plays for its own localized emote text")
-		local actual = played[#played]:match("([A-Z]+)%.mp3$")
+		local actual = played[#played]:match("([A-Z]+)_?%d*%.mp3$")
 		assert(actual == token or (token == "STARE" and actual == "GAZE"), token .. " selects " .. tostring(actual) .. " for " .. text)
+		assert(played[#played] ~= catalogueLast[actual], "no repeated variant across the full localized catalogue")
+		catalogueLast[actual] = played[#played]
 	end
 end
 assert(#fixture.EmoteVoiceData == 217, "complete silent-emote catalogue")
@@ -157,7 +160,7 @@ assert(#played == before, "other players, secret data and unrelated/native voice
 for _, token in ipairs({ "SIT", "STAND" }) do
 	assert(env.C_ChatInfo.PerformEmote(token:lower()))
 	before = before + 1
-	assert(#played == before and played[before]:find(token .. ".mp3", 1, true), "posture emotes work without a chat event")
+	assert(#played == before and played[before]:match(token .. "_?%d*%.mp3$"), "posture emotes work without a chat event")
 end
 local stoppedBefore = #stopped
 env.C_ChatInfo.PerformEmote("THANK")
@@ -194,6 +197,67 @@ available = false
 voice.Preview()
 assert(#notices == 1, "missing audio gives a restart message in the preview")
 assert(nativeCalls > 200, "the native entry point is exercised across the catalogue")
+
+-- Alternatives preserve the base files and avoid consecutive repeats per emote.
+;(function()
+	available = true
+	voice.db.enabled = true
+	voice:Apply()
+	local count = 0
+	for token, variants in pairs(fixture.EmoteVoiceVariants) do
+		assert(seen[token] and variants == 3, "each supported emote has three recordings")
+		for index = 1, variants do
+			local suffix = index > 1 and ("_" .. index) or ""
+			local path = root .. "/Media/EmoteVoice/deDE/DwarfMale/" .. token .. suffix .. ".mp3"
+			local file = assert(io.open(path, "rb"), "missing emote recording: " .. path)
+			assert(file:seek("end") > 1000, "non-empty emote recording")
+			file:close()
+			count = count + 1
+		end
+	end
+	assert(count == 651, "all 651 emote recordings exist")
+	-- A deterministic source exercises all selections without a probabilistic test.
+	local state = 47
+	env.math = setmetatable({ random = function(low, high)
+		state = (state * 16807) % 2147483647
+		return low + (state % (high - low + 1))
+	end }, { __index = math })
+	local last, used = {}, {}
+	for _ = 1, 80 do
+		for _, token in ipairs({ "WAVE", "BOW", "SIT", "STAND" }) do
+			local previousCount = #played
+			if token == "WAVE" then voice.Preview()
+			elseif token == "BOW" then Emit("Ihr verbeugt Euch huldvoll.", ownGUID)
+			else env.C_ChatInfo.PerformEmote(token) end
+			assert(#played == previousCount + 1, "one recording per invocation")
+			local clip = played[#played]:match("([^\\]+)%.mp3$")
+			assert(clip ~= last[token], "no immediate repeat even with other emotes between")
+			last[token] = clip
+			used[token] = used[token] or {}
+			used[token][clip] = true
+		end
+	end
+	for _, token in ipairs({ "WAVE", "BOW", "SIT", "STAND" }) do
+		assert(used[token][token] and used[token][token .. "_2"] and used[token][token .. "_3"], "all variants reachable")
+	end
+	missingClip = "_%d%.mp3$"
+	for _ = 1, 8 do
+		voice.Preview()
+		assert(played[#played]:match("WAVE%.mp3$"), "missing alternatives fall back to the existing base clip")
+	end
+	missingClip = nil
+	local oldCounts = fixture.EmoteVoiceVariants
+	fixture.EmoteVoiceVariants = nil
+	voice.Preview()
+	assert(played[#played]:match("WAVE%.mp3$"), "legacy data without variant counts still works")
+	fixture.EmoteVoiceVariants = oldCounts
+	before = #played
+	voice.db.enabled = false
+	voice:OnOptionChanged()
+	Emit("Ihr verbeugt Euch huldvoll.", ownGUID)
+	env.C_ChatInfo.PerformEmote("SIT")
+	assert(#played == before, "all alternatives respect the existing disable switch")
+end)()
 
 ---------------------------------------------------------------------------
 -- Situational voice tests (deDE & enUS, all 7 triggers, cooldowns, secrets)
@@ -671,4 +735,4 @@ for loc in pairs(voice.SITUATIONAL_LOCALES) do
 end
 assert(clipCount == 42, "all 42 situational MP3 clips (21 deDE + 21 enUS) exist and are non-empty")
 
-print("German male-dwarf emote speech + DE/EN situational voice OK: 217 emotes, 7 triggers, 42 clips, cooldowns, secrets and settings")
+print("German male-dwarf emote speech + DE/EN situational voice OK: 217 emotes, 651 emote clips, 7 triggers, 42 situational clips")

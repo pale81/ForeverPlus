@@ -18,6 +18,7 @@ tail -n 3 "$OUT"
 command -v luacheck >/dev/null 2>&1 || { echo "luacheck fehlt: sh tools/setup-local.sh"; exit 1; }
 luacheck . >"$OUT" 2>&1 || { tail -n 30 "$OUT"; echo "LUACHECK FEHLGESCHLAGEN"; exit 1; }
 tail -n 2 "$OUT"
+sh tools/test_autopull.sh >"$OUT" 2>&1 || { cat "$OUT"; echo "AUTOPULL-TEST FEHLGESCHLAGEN"; exit 1; }
 # Aufgeteilte Module (ns.<Name>Private): was die Tests nicht sicher bemerken, z. B. veraltete Kopien.
 command -v python3 >/dev/null 2>&1 || { echo "python3 fehlt"; exit 1; }
 python3 tools/test_split_module.py >"$OUT" 2>&1 || { tail -n 20 "$OUT"; echo "SPLIT-TESTS FEHLGESCHLAGEN"; exit 1; }

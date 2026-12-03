@@ -173,6 +173,7 @@ Enum.ItemBind = { None = 0, OnAcquire = 1, OnEquip = 2, OnUse = 3, Quest = 4 }
 Enum.BankType = { Character = 0, Account = 2 }
 Enum.BagIndex.CharacterBankTab_1, Enum.BagIndex.CharacterBankTab_9 = 6, 14
 Enum.BagIndex.Characterbanktab = -2
+Enum.BagSlotFlags = { DisableAutoSort = 1, ClassEquipment = 2, ClassConsumables = 4, ClassProfessionGoods = 8, ClassJunk = 16, ClassQuestItems = 32, ExcludeJunkSell = 64, ClassReagents = 128 }
 GetProfessions = function() return 1, 2 end
 GetProfessionInfo = function(i) return "Prof", 1, 150, 300, 0, 0, i == 1 and 171 or 185 end
 C_Item = Mock("C_Item"); C_Item.IsItemDataCachedByID = function() return true end
@@ -204,7 +205,7 @@ select = select
 Constants = { ChatFrameConstants = { MaxChatWindows = 10 } }
 DEFAULT_CHATFRAME_ALPHA = 0.25
 BACKPACK_CONTAINER, NUM_BAG_SLOTS, NUM_TOTAL_EQUIPPED_BAG_SLOTS = 0, 4, 5
-C_Container = { GetContainerNumFreeSlots = function() return 3, 0 end, GetContainerNumSlots = function() return 16 end, GetContainerItemInfo = function() return nil end, UseContainerItem = function() end, GetContainerItemLink = function() end, SortBags = function() end, GetBagSlotFlag = function() return false end, GetBackpackSellJunkDisabled = function() return false end, GetBackpackAutosortDisabled = function() return false end, PickupContainerItem = function() end }
+C_Container = { GetContainerNumFreeSlots = function() return 3, 0 end, GetContainerNumSlots = function() return 16 end, GetContainerItemInfo = function() return nil end, UseContainerItem = function() end, GetContainerItemLink = function() end, SortBags = function() end, GetBagSlotFlag = function() return false end, SetBagSlotFlag = function() end, GetBackpackSellJunkDisabled = function() return false end, GetBackpackAutosortDisabled = function() return false end, SetBackpackAutosortDisabled = function() end, GetSortBagsRightToLeft = function() return false end, SetSortBagsRightToLeft = function() end, PickupContainerItem = function() end }
 GetQuestLogSpecialItemInfo = function() end
 C_QuestLog = { GetQuestWatchType = function() return nil end, IsOnQuest = function() return false end, GetNumQuestWatches = function() return 0 end, GetInfo = function() return nil end, IsComplete = function() return false end, GetNumQuestLogEntries = function() return 9, 7 end, GetMaxNumQuestsCanAccept = function() return 25 end }
 C_QuestLog.IsQuestFlaggedCompleted = function() return false end

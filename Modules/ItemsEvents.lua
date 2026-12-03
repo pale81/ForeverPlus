@@ -155,11 +155,18 @@ function Items:OnLogin()
 	if C_Container.SortBags then
 		hooksecurefunc(C_Container, "SortBags", ns.Measured("Items: sort started", OnSortStarted))
 	end
+	local onSortSettingChanged = ns.Measured("Items: sort setting changed", InvalidateBagLayout)
+	for _, setter in ipairs({ "SetBagSlotFlag", "SetBackpackAutosortDisabled", "SetSortBagsRightToLeft" }) do
+		if C_Container[setter] then
+			hooksecurefunc(C_Container, setter, onSortSettingChanged)
+		end
+	end
 	UpdateSortOverlay()
 	local queueSort = ns.Measured("Items: open bag sort", QueueSort)
 	EventRegistry:RegisterCallback("ContainerFrame.OpenBag", queueSort, self)
 	EventRegistry:RegisterCallback("ContainerFrame.OpenAllBags", queueSort, self)
 	self:RegisterEvent("BAG_UPDATE", OnBagLayoutChanged)
+	self:RegisterEvent("BAG_SLOT_FLAGS_UPDATED", InvalidateBagLayout)
 	self:RegisterEvent("ITEM_LOCK_CHANGED", InvalidateBagLayout)
 	self:RegisterEvent("PLAYER_ENTERING_WORLD", InvalidateBagLayout)
 	hooksecurefunc("QuestInfo_Display", ns.Measured("Items: best reward", MarkBestReward))

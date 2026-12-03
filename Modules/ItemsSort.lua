@@ -58,7 +58,35 @@ local function OtherWindowOpen()
 	end
 end
 
--- Read locks and, when needed, the layout in a single pass over the bags.
+local SORT_BAG_FLAGS = {
+	"DisableAutoSort",
+	"ClassEquipment",
+	"ClassConsumables",
+	"ClassProfessionGoods",
+	"ClassJunk",
+	"ClassQuestItems",
+	"ClassReagents",
+}
+
+local function AppendSortSettings(parts)
+	parts[#parts + 1] = C_Container.GetSortBagsRightToLeft and C_Container.GetSortBagsRightToLeft() and "rtl" or "ltr"
+	parts[#parts + 1] = C_Container.GetBackpackAutosortDisabled and C_Container.GetBackpackAutosortDisabled() and "bp0" or "bp1"
+	local enumFlags = Enum and Enum.BagSlotFlags
+	if enumFlags and C_Container.GetBagSlotFlag then
+		for bag = BACKPACK_CONTAINER + 1, NUM_TOTAL_EQUIPPED_BAG_SLOTS do
+			local mask = 0
+			for index, key in ipairs(SORT_BAG_FLAGS) do
+				local flag = enumFlags[key]
+				if type(flag) == "number" and C_Container.GetBagSlotFlag(bag, flag) then
+					mask = mask + 2 ^ (index - 1)
+				end
+			end
+			parts[#parts + 1] = ("f%d=%d"):format(bag, mask)
+		end
+	end
+end
+
+-- Read locks and, when needed, the layout and sort settings in a single pass over the bags.
 local function ReadBagLayout(withSignature, stopWhenLocked)
 	local parts = withSignature and {} or nil
 	local locked = false
@@ -75,6 +103,9 @@ local function ReadBagLayout(withSignature, stopWhenLocked)
 				parts[#parts + 1] = info and (tostring(info.itemID) .. "x" .. tostring(info.stackCount)) or "-"
 			end
 		end
+	end
+	if parts then
+		AppendSortSettings(parts)
 	end
 	return parts and table.concat(parts, ","), locked
 end
@@ -115,11 +146,15 @@ local function WatchSort()
 		waited = waited + SORT_CHECK
 		local settled = LayoutSettled()
 		if settled or waited >= SORT_MAX then
-			Items.Trace(L.ITEMS_TRACE_SORT_END, waited, waited >= SORT_MAX and L.ITEMS_TRACE_SORT_TIMEOUT or L.ITEMS_TRACE_SORT_SETTLED)
+			Items.Trace(L.ITEMS_TRACE_SORT_END, waited, settled and L.ITEMS_TRACE_SORT_SETTLED or L.ITEMS_TRACE_SORT_TIMEOUT)
 			sorting = false
 			lastSort = GetTime()
 			ticker:Cancel()
-			RecordLayout(settle.signature)
+			if settled then
+				RecordLayout(settle.signature)
+			else
+				sortedLayout, sortedRevision = nil, nil
+			end
 		end
 	end)
 end
@@ -245,6 +280,9 @@ local function UpdateSortOverlay()
 			Items.sortSource = L.ITEMS_TRACE_SORT_BUTTON
 			C_Container.SortBags()
 			Items.sortSource = nil
+			if not sorting then
+				WatchSort()
+			end
 		end)
 		sortOverlay:SetScript("OnEnter", function(self)
 			GameTooltip:SetOwner(self)

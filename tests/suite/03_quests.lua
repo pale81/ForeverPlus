@@ -132,7 +132,7 @@ do
 	C_QuestLog.AddQuestWatch = savedAdd
 end
 -- On the open world map every watch change rebuilds Blizzard's quest log: automatic sorts wait
--- until it closes, the player's own tracking and a tab click sort at once.
+-- until it closes, also after the player's own tracking; a tab click sorts at once.
 ;(function()
 	q.db.trackerSort, q.db.classFirst, q.db.instanceTab, q.db.regionOnly, q.db.readyOnly = "level", false, false, false, false
 	q.cdb.watched = { [11] = true, [12] = true }
@@ -153,7 +153,9 @@ end
 	Track(11, 12); sort(true)
 	assert(table.concat(watches, ",") == "12,11", "a tab click sorts at once on the open world map")
 	Track(11, 12); ns.QuestsPrivate.OnWatchListChanged(nil, nil, 11, true)
-	assert(table.concat(watches, ",") == "12,11", "the player's own tracking sorts at once on the open world map")
+	assert(table.concat(watches, ",") == "11,12", "the player's own tracking waits for the open world map too")
+	CloseMap()
+	assert(table.concat(watches, ",") == "12,11", "and is sorted when the map closes")
 	Track(12, 11); CloseMap()
 	assert(table.concat(watches, ",") == "12,11", "nothing left to catch up after closing the map")
 	q.db.trackerSort = "default"

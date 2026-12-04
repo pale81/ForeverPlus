@@ -74,6 +74,7 @@ for _, part in ipairs({
 	"53_radar_world_budget.lua",
 	"54_dialog_close_parts.lua",
 	"55_buffs_advisor_cache.lua",
+	"57_consume_macros.lua",
 	"58_bag_sort_flags.lua",
 	"63_actionbar_ranks.lua",
 	"64_account_timers.lua",

@@ -110,6 +110,8 @@ read_globals = {
 	"PlaySoundFile", "MuteSoundFile", "UnmuteSoundFile", "StopSound", "UnitSex",
 	"ButtonFrameTemplate_HidePortrait", "CreateScrollBoxListLinearView", "CreateDataProvider", "ScrollBoxConstants",
 	"C_NamePlate",
+	"GetNumMacros", "GetMacroInfo", "CreateMacro", "EditMacro", "PickupMacro",
+	"MacroFrame", "MacroFrameText", "MacroDeleteButton", "MacroNewButton",
 	"PlayerSpellsFrame",
 	"ExportUtil",
 	"PlayerUtil",

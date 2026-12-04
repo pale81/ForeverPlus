@@ -309,6 +309,7 @@ local PAGES = {
 			"shamanRecommendations", "combatBuffRecommendation", "buffExceptions") },
 		{ "Visuals", header = L.VISUALS_SQUID_HEADER, keys = Keys("squid") },
 		{ "MacroIcons", header = L.MACROICONS_TITLE },
+		{ "ConsumeMacros", header = L.CONSUMEMACROS_TITLE },
 	},
 	{ group = 3, title = L.PAGE_COMBAT,
 		{ "QoL", header = L.QOL_NAMEPLATES_HEADER, keys = Keys("nameplatesCombat", "nameplatesFade", "nameplatesTargetFull", "nameplatesFadeCombat", "nameplatesFadeAmount") },

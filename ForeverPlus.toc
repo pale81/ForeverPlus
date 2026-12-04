@@ -179,6 +179,8 @@ Modules\EmoteVoice.lua
 Modules\Durability.lua
 Data\MacroIcons.lua
 Modules\MacroIcons.lua
+Modules\ConsumeMacros.lua
+Modules\ConsumeMacrosEval.lua
 Data\TalentPresets.lua
 Data\TrainerSpells.lua
 Modules\TalentSummary.lua

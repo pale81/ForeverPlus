@@ -60,8 +60,9 @@
 	local camera = Ids(Shown("Camera"))
 	assert(camera.taxi and not camera.enabled, "cinematic camera keeps its situations without the main switch")
 	local solo = Ids(Shown("SoloParty"))
-	assert(solo.enabled and solo.criticals and solo.critSound and not solo.bloody and not solo.sounds
-		and not solo.effects and not solo.bloodyPreview, "Solo Party keeps what the window does not switch")
+	assert(solo.enabled and solo.criticals and solo.critSound and not solo.bloody and not solo.critOwnTarget
+		and not solo.sounds and not solo.effects and not solo.bloodyPreview,
+		"Solo Party keeps what the window does not switch")
 	assert(Ids(Shown("Visuals", L.VISUALS_PORTRAIT_HEADER)).playerPortraitWheel, "the portrait switcher itself stays")
 
 	-- No header stands over nothing (the empty quest window header is gone).

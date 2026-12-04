@@ -5,7 +5,7 @@ local L = ns.L
 local SoloParty = ns:NewModule("SoloParty", {
 	title = L.SOLO_PARTY_TITLE,
 	order = 5.37,
-	defaults = { enabled = false, sounds = true, critSound = true, effects = true, criticals = true, bloody = false },
+	defaults = { enabled = false, sounds = true, critSound = true, effects = true, criticals = true, bloody = false, critOwnTarget = true },
 })
 
 local MEDIA = "Interface\\AddOns\\ForeverPlus\\Media\\"
@@ -610,6 +610,62 @@ function SoloParty:CHAT_MSG_SKILL(_, message)
 	end
 end
 
+local PARTY_UNITS, PARTY_TARGETS, PARTY_PET_TARGETS = {}, {}, {}
+for i = 1, 4 do
+	PARTY_UNITS[i] = "party" .. i
+	PARTY_TARGETS[i] = "party" .. i .. "target"
+	PARTY_PET_TARGETS[i] = "partypet" .. i .. "target"
+end
+local RAID_UNITS, RAID_TARGETS, RAID_PET_TARGETS = {}, {}, {}
+for i = 1, 40 do
+	RAID_UNITS[i] = "raid" .. i
+	RAID_TARGETS[i] = "raid" .. i .. "target"
+	RAID_PET_TARGETS[i] = "raidpet" .. i .. "target"
+end
+
+local function UnitMatchesCurrentTarget(unit)
+	local exists = UnitExists(unit)
+	if ns.Secret(exists) or not exists then
+		return false
+	end
+	local same = UnitIsUnit(unit, "target")
+	-- When unit comparisons are restricted in combat, err on the side of suppressing shared-target noise.
+	return ns.Secret(same) or same == true
+end
+
+local function GroupMemberSharesTarget(member, memberTarget, petTarget)
+	local dead = UnitIsDeadOrGhost(member)
+	if not ns.Secret(dead) and dead then
+		return false
+	end
+	return UnitMatchesCurrentTarget(memberTarget) or UnitMatchesCurrentTarget(petTarget)
+end
+
+local function GroupSharesTarget()
+	if not IsInGroup() then
+		return false
+	end
+	if IsInRaid() then
+		local count = math.min(ns.Number(GetNumGroupMembers(), 0), 40)
+		for i = 1, count do
+			local member = RAID_UNITS[i]
+			local isPlayer = UnitIsUnit(member, "player")
+			if not ns.Secret(isPlayer) and not isPlayer
+				and GroupMemberSharesTarget(member, RAID_TARGETS[i], RAID_PET_TARGETS[i]) then
+				return true
+			end
+		end
+		return false
+	end
+	local count = math.min(ns.Number(GetNumSubgroupMembers(), 0), 4)
+	for i = 1, count do
+		if GroupMemberSharesTarget(PARTY_UNITS[i], PARTY_TARGETS[i], PARTY_PET_TARGETS[i]) then
+			return true
+		end
+	end
+	return false
+end
+
 function SoloParty:UNIT_COMBAT(_, unit, event, flagText, amount)
 	if ns.Secret(unit) or ns.Secret(event) or ns.Secret(flagText)
 		or unit ~= "target" or event ~= "WOUND" or flagText ~= "CRITICAL" then
@@ -621,7 +677,8 @@ function SoloParty:UNIT_COMBAT(_, unit, event, flagText, amount)
 	end
 	local hostile = UnitCanAttack("player", "target")
 	if ns.Secret(hostile) or not hostile
-		or not ns:GetModule("CombatText").TargetInvolved() then
+		or not ns:GetModule("CombatText").TargetInvolved()
+		or (self.db.critOwnTarget and GroupSharesTarget()) then
 		return
 	end
 	local ok, text = pcall(string.format, "%d", amount)
@@ -637,7 +694,7 @@ function SoloParty:OnOptionChanged(key)
 		end
 		return
 	end
-	if key == "critSound" then
+	if key == "critSound" or key == "critOwnTarget" then
 		return
 	end
 	if key == "bloody" then
@@ -733,6 +790,7 @@ SoloParty.options = {
 	{ key = "effects", type = "toggle", name = L.SOLO_PARTY_EFFECTS, desc = L.SOLO_PARTY_EFFECTS_DESC, new = true },
 	{ key = "criticals", type = "toggle", name = L.SOLO_PARTY_CRITICALS, desc = L.SOLO_PARTY_CRITICALS_DESC, parent = "enabled", new = true },
 	{ key = "bloody", type = "toggle", name = L.SOLO_PARTY_BLOODY, desc = L.SOLO_PARTY_BLOODY_DESC, parent = "criticals", new = true },
+	{ key = "critOwnTarget", type = "toggle", name = L.SOLO_PARTY_CRIT_OWN_TARGET, desc = L.SOLO_PARTY_CRIT_OWN_TARGET_DESC, parent = "criticals", new = true },
 	{ type = "button", id = "bloodyPreview", name = L.SOLO_PARTY_BLOODY_PREVIEW, text = L.SOLO_PARTY_BLOODY_PREVIEW_BUTTON,
 		desc = L.SOLO_PARTY_BLOODY_PREVIEW_DESC, func = SoloParty.PreviewBloody },
 	{ type = "button", id = "skillPreview", name = L.SOLO_PARTY_SKILL_PREVIEW, text = L.SOLO_PARTY_SKILL_PREVIEW_BUTTON,

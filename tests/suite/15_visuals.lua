@@ -180,15 +180,16 @@
 	GameTooltip_AddColoredLine, GameTooltip_AddBlankLineToTooltip, GameTooltip_AddInstructionLine = oldAddColored, oldBlank,
 		oldInstr
 	GREEN_FONT_COLOR, GRAY_FONT_COLOR, HIGHLIGHT_FONT_COLOR = oldGreen, oldGray, oldWhite
-	local sawSubSound, sawSubEffect = false, false
+	local sawSubSound, sawSubEffect, sawSubOwnTarget = false, false, false
 	for _, line in ipairs(tooltipLines) do
 		assert(not line.text:find("\226\156\147") and not line.text:find("\226\151\139"), "tooltip avoids missing glyph symbols")
 		assert(line.color ~= green and line.wrap == false, "portrait tooltip feature lines are unwrapped and not green")
 		local indented = (line.offset or 0) > 0
 		if indented and line.text:find(ns.L.SOLO_PARTY_SOUNDS, 1, true) then sawSubSound = true end
 		if indented and line.text:find(ns.L.SOLO_PARTY_EFFECTS, 1, true) then sawSubEffect = true end
+		if indented and line.text:find(ns.L.SOLO_PARTY_CRIT_OWN_TARGET, 1, true) then sawSubOwnTarget = true end
 	end
-	assert(#tooltipLines == 5 and sawSubSound and sawSubEffect, "portrait tooltip includes indented sub-options")
+	assert(#tooltipLines == 6 and sawSubSound and sawSubEffect and sawSubOwnTarget, "portrait tooltip includes indented sub-options")
 	assert(table.concat(tipCalls, ",", #tipCalls - 3) == "blank,hint,hint,hint", "portrait tooltip separates unwrapped hints")
 	local landingRow
 	for _, row in ipairs(menuFrame.rows) do

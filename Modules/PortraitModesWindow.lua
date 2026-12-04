@@ -67,7 +67,7 @@ local function IsExpanded(feature, modeFeatureCount, childCount)
 	if saved ~= nil then
 		return saved
 	end
-	return modeFeatureCount == 1 or childCount <= 2
+	return modeFeatureCount == 1 or childCount <= 3
 end
 
 local function SelectWoWTab(tab, selected)

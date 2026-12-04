@@ -255,6 +255,7 @@ local FEATURES = {
 		subOptions = {
 			{ module = "SoloParty", key = "sounds", name = L.SOLO_PARTY_SOUNDS, desc = L.SOLO_PARTY_SOUNDS_DESC },
 			{ module = "SoloParty", key = "effects", name = L.SOLO_PARTY_EFFECTS, desc = L.SOLO_PARTY_EFFECTS_DESC },
+			{ module = "SoloParty", key = "critOwnTarget", name = L.SOLO_PARTY_CRIT_OWN_TARGET, desc = L.SOLO_PARTY_CRIT_OWN_TARGET_DESC },
 		},
 		action = {
 			text = L.SOLO_PARTY_BLOODY_PREVIEW,

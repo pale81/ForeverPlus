@@ -48,11 +48,20 @@ P.PlainString = PlainString
 ---------------------------------------------------------------------------
 -- Bag scanning
 ---------------------------------------------------------------------------
--- Reading and parsing an item tooltip is by far the most expensive part of a scan
--- (about 10 ms per run with a full bag). The result only depends on the item and on
--- the player context passed to AnalyzeItem, so it is reused until that context changes.
+-- Reading an item tooltip is by far the most expensive part of a scan (about 10 ms per run
+-- with a full bag). Its red lines (level, zone restriction) depend only on level and zone, so
+-- the lines are kept until one of those changes. The analysis also depends on subzone and
+-- maximum health/mana, which change often while riding or with buffs; it is redone from the
+-- kept lines without reading the tooltips again.
+local tooltipCache = {}
+local tooltipContext
 local analysisCache = {}
 local analysisContext
+
+local function TooltipKey(ctx)
+	local realZone = PlainString(GetRealZoneText and GetRealZoneText()) or ""
+	return table.concat({ ctx.playerLevel, ctx.zone.instanceType, realZone }, "#")
+end
 
 local function ContextKey(ctx)
 	return table.concat({
@@ -62,6 +71,8 @@ local function ContextKey(ctx)
 end
 
 local function ClearAnalysisCache()
+	wipe(tooltipCache)
+	tooltipContext = nil
 	wipe(analysisCache)
 	analysisContext = nil
 end
@@ -122,6 +133,11 @@ local function ScanBags(collectDiag)
 	local miscClass = Enum and Enum.ItemClass and Enum.ItemClass.Miscellaneous or 15
 	local items = {}
 
+	local tooltipKey = TooltipKey(ctx)
+	if tooltipKey ~= tooltipContext then
+		wipe(tooltipCache)
+		tooltipContext = tooltipKey
+	end
 	local contextKey = ContextKey(ctx)
 	if contextKey ~= analysisContext then
 		wipe(analysisCache)
@@ -141,17 +157,22 @@ local function ScanBags(collectDiag)
 			end
 		elseif P.KNOWN_ITEMS[rec.itemID] or classID == consumableClass
 			or (classID == miscClass and C_Item.GetItemSpell and C_Item.GetItemSpell(rec.itemID)) then
-			local tip = C_TooltipInfo and type(C_TooltipInfo.GetBagItem) == "function"
-				and C_TooltipInfo.GetBagItem(rec.bag, rec.slot)
+			local lines = not diag and tooltipCache[rec.itemID]
+			if not lines then
+				local tip = C_TooltipInfo and type(C_TooltipInfo.GetBagItem) == "function"
+					and C_TooltipInfo.GetBagItem(rec.bag, rec.slot)
+				lines = tip and tip.lines or nil
+				tooltipCache[rec.itemID] = lines
+			end
 			local parsed, reason = P.AnalyzeItem(rec.itemID, {
 				name = PlainString(name) or ("item:" .. rec.itemID),
 				reqLevel = reqLevel,
 				classID = classID,
 				subclassID = subclassID,
 				count = rec.count,
-			}, tip and tip.lines or nil, ctx)
+			}, lines, ctx)
 			-- Without tooltip lines the analysis is incomplete: try again next scan.
-			if tip and tip.lines then
+			if lines then
 				analysisCache[rec.itemID] = { parsed = parsed }
 			end
 			if parsed then

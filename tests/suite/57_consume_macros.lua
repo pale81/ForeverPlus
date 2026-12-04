@@ -568,6 +568,41 @@
 		Mod.UpdateNow(false)
 		assert(tooltipReads == 0, "stack count change reuses cached analysis")
 		assert(Mod.ScanBags()[2].count == 7 or Mod.ScanBags()[1].count == 7, "cached item carries current count")
+		-- Subzones and maximum health change often (riding, buffs): the tooltips stay cached,
+		-- but values given in percent follow the new maximum.
+		AddItem({
+			id = 990001, name = "Prozentbrot", subclassID = 5,
+			lines = {
+				{ leftText = "Prozentbrot" },
+				{ leftText = "Benutzen: Stellt im Verlauf von 20 Sek. 20% Eurer Gesundheit wieder her. Ihr müsst beim Essen sitzen bleiben." },
+			},
+		})
+		local function FoodOf(id)
+			for _, item in ipairs(Mod.ScanBags()) do
+				if item.itemID == id then
+					return item.food
+				end
+			end
+		end
+		Mod.UpdateNow(false)
+		local foodBefore = FoodOf(990001)
+		tooltipReads = 0
+		local savedSubZone2, savedMaxHealth2 = curSubZone, maxHealth
+		curSubZone = "Kloster von Nordhain"
+		maxHealth = maxHealth + 1000
+		Mod.UpdateNow(false)
+		local foodAfter = FoodOf(990001)
+		assert(tooltipReads == 0, "subzone and max health changes reuse the tooltips: " .. tooltipReads)
+		assert(foodBefore and foodAfter == foodBefore + 200,
+			"percent food follows the new max health: " .. tostring(foodBefore) .. " -> " .. tostring(foodAfter))
+		curSubZone, maxHealth = savedSubZone2, savedMaxHealth2
+		tooltipReads = 0
+		playerLevel = playerLevel + 1
+		Mod.UpdateNow(false)
+		assert(tooltipReads == #bags, "level change rereads every tooltip: " .. tooltipReads)
+		playerLevel = playerLevel - 1
+		Mod.UpdateNow(false)
+		tooltipReads = 0
 		curZone = "Dämmerwald"
 		Mod.UpdateNow(false)
 		assert(tooltipReads == #bags, "zone change rereads every tooltip: " .. tooltipReads)

@@ -232,13 +232,9 @@ end
 ---------------------------------------------------------------------------
 -- Graph builder & Dijkstra shortest-path solver
 ---------------------------------------------------------------------------
-local function WalkTime(a, b, groundSpeed)
-	local dist = WorldDistance(a, b)
-	if not dist then
-		return nil
-	end
-	local factor = dist < SHORT_WALK_YARDS and WALK_DETOUR_SHORT or WALK_DETOUR_LONG
-	return math.max(1, math.floor(dist * factor / groundSpeed + 0.5)), math.floor(dist + 0.5)
+local function WalkSeconds(distYards, groundSpeed)
+	local factor = distYards < SHORT_WALK_YARDS and WALK_DETOUR_SHORT or WALK_DETOUR_LONG
+	return math.max(1, math.floor(distYards * factor / groundSpeed + 0.5))
 end
 
 local function StepLabel(edge)
@@ -259,6 +255,107 @@ local function StepLabel(edge)
 		return L[key]:format(edge.to.name)
 	end
 	return edge.to.name or "?"
+end
+
+-- Flight and dock nodes with their flight, ship and walk links. None of it depends on start, goal,
+-- teleports or ground speed, so the network is built once and reused until P.Invalidate: building it
+-- on every move, bag or subzone change took 10-40 ms per route. Walk links keep only the distance;
+-- their time follows the ground speed of each route.
+local function BuildNetwork(flightList, dockList)
+	local nodes, adj = {}, {}
+	local function AddNode(point)
+		local id = #nodes + 1
+		nodes[id] = point
+		adj[id] = {}
+		return id
+	end
+	local function AddEdge(u, v, edge)
+		edge.from = nodes[u]
+		edge.to = nodes[v]
+		adj[u][#adj[u] + 1] = { to = v, cost = edge.cost or edge.seconds, edge = edge }
+	end
+
+	local flightNodeIDs = {}
+	for i, f in ipairs(flightList) do
+		flightNodeIDs[i] = AddNode(f.point)
+	end
+	for i = 1, #flightList do
+		for j = 1, #flightList do
+			if i ~= j then
+				local a, b = flightList[i], flightList[j]
+				if a.point.continent ~= nil and a.point.continent == b.point.continent then
+					local sec, measured = LookupFlightTime(a, b)
+					AddEdge(flightNodeIDs[i], flightNodeIDs[j], {
+						kind = "flight",
+						seconds = sec,
+						cost = sec + FLIGHT_BOARDING_OVERHEAD,
+						measured = measured,
+					})
+				end
+			end
+		end
+	end
+
+	if dockList then
+		local dockNodeIDs = {}
+		for i, d in ipairs(dockList) do
+			dockNodeIDs[i] = AddNode(d.point)
+		end
+		for i, d in ipairs(dockList) do
+			for _, edge in ipairs(d.edges or {}) do
+				local toNode = dockNodeIDs[edge.to]
+				if toNode then
+					AddEdge(dockNodeIDs[i], toNode, {
+						kind = "transport",
+						transportKind = edge.kind,
+						seconds = edge.seconds,
+						waitSeconds = edge.waitSeconds,
+						rideSeconds = edge.rideSeconds,
+						measured = edge.measured,
+						via = edge.via,
+					})
+				end
+			end
+		end
+	end
+
+	-- Walk links between any pair of nodes on the same landmass.
+	for u = 1, #nodes do
+		for v = 1, #nodes do
+			if u ~= v then
+				local yards = WorldDistance(nodes[u], nodes[v])
+				if yards then
+					adj[u][#adj[u] + 1] = { to = v, yards = yards }
+				end
+			end
+		end
+	end
+	return { nodes = nodes, adj = adj }
+end
+
+local function CountEntries(t)
+	local n = 0
+	if type(t) == "table" then
+		for _ in pairs(t) do
+			n = n + 1
+		end
+	end
+	return n
+end
+
+-- What the network is built from; any change builds it anew. Recorded flight times are counted,
+-- because a landing adds one to the same table.
+local function NetworkKey(onlyKnown, useTransports)
+	local cdb, db = RoutePlanner.cdb or {}, RoutePlanner.db or {}
+	local flight = ns:GetModule("Flight")
+	local times = flight and flight.db and flight.db.times
+	local transports = useTransports and ns:GetModule("Transports")
+	return table.concat({
+		tostring(PlayerFactionLetter()), tostring(onlyKnown), tostring(useTransports),
+		tostring(ns.Points and ns.Points.flights), tostring(cdb.discoveredFlights), tostring(cdb.unreachableFlights),
+		tostring(db.flightNames), tostring(times), CountEntries(times),
+		tostring(transports and transports.Docks and transports:Docks()),
+	}, "|")
 end
 
 -- Computes the fastest route between startPoint and goalPoint.
@@ -284,115 +381,76 @@ function RoutePlanner.ComputeRoute(startPoint, goalPoint, opts)
 		return nil
 	end
 
-	local nodes = {}
-	local adj = {}
-	local function AddNode(point)
-		local id = #nodes + 1
-		nodes[id] = point
-		adj[id] = {}
-		return id
-	end
-	local function AddEdge(u, v, edge)
-		edge.from = nodes[u]
-		edge.to = nodes[v]
-		adj[u][#adj[u] + 1] = { to = v, cost = edge.cost or edge.seconds, edge = edge }
-	end
-
-	local startID = AddNode(startPoint)
-	local goalID = AddNode(goalPoint)
-
 	-- Teleport nodes (only reachable from start).
-	local tpNodes = {}
-	if useTeleports then
-		local tps = opts.teleports or CollectTeleports()
-		for _, tp in ipairs(tps) do
-			local nid = AddNode(tp.point)
-			tpNodes[#tpNodes + 1] = nid
-			AddEdge(startID, nid, {
+	local tps = useTeleports and (opts.teleports or CollectTeleports()) or {}
+
+	local network
+	if opts.flights or opts.docks then
+		network = BuildNetwork(opts.flights or CollectFlights(onlyKnown),
+			useTransports and (opts.docks or CollectTransports()) or nil)
+	else
+		local key = NetworkKey(onlyKnown, useTransports)
+		-- A pending taxi map scan may still change which flights are known.
+		if not (P.network and P.networkKey == key) or (onlyKnown and not P.taxiMapScanned) then
+			P.network = BuildNetwork(CollectFlights(onlyKnown), useTransports and CollectTransports() or nil)
+			P.networkKey = key
+		end
+		network = P.network
+	end
+
+	-- Node numbers: 1 start, 2 goal, then teleports, then the network.
+	local startID, goalID = 1, 2
+	local static = network.nodes
+	local off = 2 + #tps
+	local n = off + #static
+	local function Point(i)
+		if i == startID then
+			return startPoint
+		elseif i == goalID then
+			return goalPoint
+		elseif i <= off then
+			return tps[i - 2].point
+		end
+		return static[i - off]
+	end
+
+	-- Links of start and teleports; teleports are destinations only (never walked to).
+	local own = { [startID] = {} }
+	for i, tp in ipairs(tps) do
+		own[startID][#own[startID] + 1] = {
+			to = 2 + i,
+			cost = tp.seconds,
+			edge = {
 				kind = tp.kind,
 				seconds = tp.seconds,
 				measured = true,
 				spellOrItem = tp.spellOrItem,
-			})
+				from = startPoint,
+				to = tp.point,
+			},
+		}
+		own[2 + i] = {}
+	end
+	for u, list in pairs(own) do
+		local from = Point(u)
+		local yards = WorldDistance(from, goalPoint)
+		if yards then
+			list[#list + 1] = { to = goalID, yards = yards }
 		end
-	end
-
-	-- Flight nodes.
-	local flightList = opts.flights or CollectFlights(onlyKnown)
-	local flightNodeIDs = {}
-	for i, f in ipairs(flightList) do
-		flightNodeIDs[i] = AddNode(f.point)
-	end
-	for i = 1, #flightList do
-		for j = 1, #flightList do
-			if i ~= j then
-				local a, b = flightList[i], flightList[j]
-				if a.point.continent ~= nil and a.point.continent == b.point.continent then
-					local sec, measured = LookupFlightTime(a, b)
-					AddEdge(flightNodeIDs[i], flightNodeIDs[j], {
-						kind = "flight",
-						seconds = sec,
-						cost = sec + FLIGHT_BOARDING_OVERHEAD,
-						measured = measured,
-					})
-				end
+		for s = 1, #static do
+			yards = WorldDistance(from, static[s])
+			if yards then
+				list[#list + 1] = { to = off + s, yards = yards }
 			end
 		end
 	end
-
-	-- Transport dock nodes.
-	local dockList
-	local dockNodeIDs = {}
-	if useTransports then
-		dockList = opts.docks or CollectTransports()
-		for i, d in ipairs(dockList) do
-			dockNodeIDs[i] = AddNode(d.point)
-		end
-		for i, d in ipairs(dockList) do
-			for _, edge in ipairs(d.edges or {}) do
-				local toNode = dockNodeIDs[edge.to]
-				if toNode then
-					AddEdge(dockNodeIDs[i], toNode, {
-						kind = "transport",
-						transportKind = edge.kind,
-						seconds = edge.seconds,
-						waitSeconds = edge.waitSeconds,
-						rideSeconds = edge.rideSeconds,
-						measured = edge.measured,
-						via = edge.via,
-					})
-				end
-			end
-		end
+	local toGoal = {}
+	for s = 1, #static do
+		toGoal[s] = WorldDistance(static[s], goalPoint) or false
 	end
 
-	-- Walk edges between any pair of nodes on the same landmass.
-	-- Teleports are destinations only (never walked TO).
-	local isTeleportNode = {}
-	for _, nid in ipairs(tpNodes) do
-		isTeleportNode[nid] = true
-	end
-	for u = 1, #nodes do
-		if u ~= goalID then
-			for v = 1, #nodes do
-				if u ~= v and v ~= startID and not isTeleportNode[v] then
-					local sec, distYards = WalkTime(nodes[u], nodes[v], groundSpeed)
-					if sec then
-						AddEdge(u, v, {
-							kind = "walk",
-							seconds = sec,
-							measured = false,
-							distanceYards = distYards,
-						})
-					end
-				end
-			end
-		end
-	end
-
-	-- Dijkstra (N <= ~75, simple array scan is faster and allocation-free).
-	local n = #nodes
-	local dist, prevEdge, visited = {}, {}, {}
+	-- Dijkstra (simple array scan, allocation-free).
+	local dist, prevFrom, prevLink, visited = {}, {}, {}, {}
 	for i = 1, n do
 		dist[i] = math.huge
 	end
@@ -409,19 +467,29 @@ function RoutePlanner.ComputeRoute(startPoint, goalPoint, opts)
 			break
 		end
 		visited[u] = true
-		for _, item in ipairs(adj[u]) do
-			local v = item.to
+		local links, shift = own[u], 0
+		if u > off then
+			links, shift = network.adj[u - off], off
+			local yards = toGoal[u - off]
+			if yards then
+				local cand = best + WalkSeconds(yards, groundSpeed)
+				if cand < dist[goalID] then
+					dist[goalID], prevFrom[goalID], prevLink[goalID] = cand, u, yards
+				end
+			end
+		end
+		for _, link in ipairs(links or {}) do
+			local v = link.to + shift
 			if not visited[v] then
-				local cand = best + item.cost
+				local cand = best + (link.cost or WalkSeconds(link.yards, groundSpeed))
 				if cand < dist[v] then
-					dist[v] = cand
-					prevEdge[v] = { from = u, edge = item.edge }
+					dist[v], prevFrom[v], prevLink[v] = cand, u, link
 				end
 			end
 		end
 	end
 
-	if not prevEdge[goalID] then
+	if not prevFrom[goalID] then
 		return {
 			start = startPoint,
 			goal = goalPoint,
@@ -432,11 +500,26 @@ function RoutePlanner.ComputeRoute(startPoint, goalPoint, opts)
 		}
 	end
 
+	-- Steps are copies: the network's links stay untouched and each route owns its steps.
 	local rev, cur = {}, goalID
 	while cur ~= startID do
-		local link = prevEdge[cur]
-		rev[#rev + 1] = link.edge
-		cur = link.from
+		local from, link = prevFrom[cur], prevLink[cur]
+		local yards = type(link) == "number" and link or link.yards
+		local edge = {}
+		if yards then
+			edge.kind = "walk"
+			edge.seconds = WalkSeconds(yards, groundSpeed)
+			edge.measured = false
+			edge.distanceYards = math.floor(yards + 0.5)
+			edge.from = Point(from)
+			edge.to = Point(cur)
+		else
+			for k, value in pairs(link.edge) do
+				edge[k] = value
+			end
+		end
+		rev[#rev + 1] = edge
+		cur = from
 	end
 	local steps, totalSeconds, allMeasured = {}, 0, true
 	for i = #rev, 1, -1 do
@@ -471,7 +554,9 @@ local function TargetSignature(goal)
 	return ("%d:%.4f:%.4f:%s"):format(goal.mapID or 0, goal.x or 0, goal.y or 0, goal.name or "")
 end
 
-function P.Invalidate()
+-- Drops the current route but keeps the flight network: moving, bags, subzones and cooldowns
+-- do not change it.
+function P.InvalidateRoute()
 	P.activeRoute = nil
 	P.lastCalcAt = nil
 	P.lastPlayerPt = nil
@@ -479,6 +564,12 @@ function P.Invalidate()
 	if P.RefreshUI then
 		P.RefreshUI()
 	end
+end
+
+-- Drops the route and the flight network (known flights, flight times, options, faction).
+function P.Invalidate()
+	P.network = nil
+	P.InvalidateRoute()
 end
 
 function RoutePlanner.OnWaypointChanged()
@@ -489,7 +580,7 @@ function RoutePlanner.OnWaypointChanged()
 		P.lastWaypointSig = sig
 		P.panelClosedForTarget = false
 	end
-	P.Invalidate()
+	P.InvalidateRoute()
 end
 
 function P.GetActiveRoute(forceRecalc)
@@ -682,7 +773,11 @@ end
 
 local function OnZoneOrBind(_, event)
 	P.RecordBindIfMatching(event == "HEARTHSTONE_BOUND")
-	P.Invalidate()
+	if event == "PLAYER_ENTERING_WORLD" or event == "ZONE_CHANGED_NEW_AREA" then
+		P.Invalidate()
+	else
+		P.InvalidateRoute()
+	end
 end
 
 local lastTeleportSig
@@ -695,7 +790,7 @@ local function OnCooldownUpdate()
 	local sig = P.TeleportReadySignature and P.TeleportReadySignature() or ""
 	if sig ~= lastTeleportSig then
 		lastTeleportSig = sig
-		P.Invalidate()
+		P.InvalidateRoute()
 	end
 end
 
@@ -714,9 +809,9 @@ function RoutePlanner:Apply()
 		P.Invalidate()
 	end)
 	self:ToggleEvent("SPELL_UPDATE_COOLDOWN", enabled, OnCooldownUpdate)
-	self:ToggleEvent("BAG_UPDATE_DELAYED", enabled, P.Invalidate)
+	self:ToggleEvent("BAG_UPDATE_DELAYED", enabled, P.InvalidateRoute)
 	self:ToggleEvent("PLAYER_CONTROL_GAINED", enabled, P.Invalidate)
-	self:ToggleEvent("PLAYER_MOUNT_DISPLAY_CHANGED", enabled, P.Invalidate)
+	self:ToggleEvent("PLAYER_MOUNT_DISPLAY_CHANGED", enabled, P.InvalidateRoute)
 	if P.RefreshUI then
 		P.RefreshUI()
 	end

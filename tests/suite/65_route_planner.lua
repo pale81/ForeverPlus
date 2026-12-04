@@ -507,6 +507,34 @@
 		end
 		assert(learnedFlight, "Booty Bay flight used once discovered via RecordTaxiMap")
 
+		-- 7b. The flight network is built once: later routes (moving, bags, subzones) ask the map for no
+		-- flight positions, keep the same result and still follow the current ground speed.
+		local worldPos = C_Map.GetWorldPosFromMapPos
+		local lookups = 0
+		C_Map.GetWorldPosFromMapPos = function(...)
+			lookups = lookups + 1
+			return worldPos(...)
+		end
+		local function Kinds(route)
+			local out = {}
+			for i, s in ipairs(route.steps) do
+				out[i] = s.kind .. ":" .. tostring(s.to.mapID) .. ":" .. tostring(s.seconds)
+			end
+			return table.concat(out, ",")
+		end
+		P.InvalidateRoute()
+		local cachedRoute = rp.ComputeRoute(swPt, bootyBay, { groundSpeed = 7, useTeleports = false, useTransports = false })
+		local fasterRoute = rp.ComputeRoute(swPt, bootyBay, { groundSpeed = 14, useTeleports = false, useTransports = false })
+		local cachedLookups = lookups
+		P.Invalidate()
+		rp.ComputeRoute(swPt, bootyBay, { groundSpeed = 7, useTeleports = false, useTransports = false })
+		C_Map.GetWorldPosFromMapPos = worldPos
+		assert(cachedLookups == 0 and Kinds(cachedRoute) == Kinds(afterDiscovery)
+			and cachedRoute.totalSeconds == afterDiscovery.totalSeconds, "later routes reuse the flight network")
+		assert(fasterRoute.totalSeconds < cachedRoute.totalSeconds, "cached walk legs follow the current ground speed")
+		assert(lookups > 0, "a full invalidation rebuilds the flight network")
+		assert(cachedRoute.steps[1] ~= afterDiscovery.steps[1], "each route gets its own step tables")
+
 		-- 8. Ships/Zeppelins & multi-stop loop 11167 (Menethil -> Southshore -> Auberdine) + faction guard
 		local docks = {}
 		local function MakeDock(area, mapID, x, y, kind, stop)

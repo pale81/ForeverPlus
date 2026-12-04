@@ -45,9 +45,11 @@ end
 local DB_VERSION = 1
 
 local function InitDatabase()
+	local newInstallation = ForeverPlusDB == nil and ForeverPlusCharDB == nil
 	ForeverPlusDB = ForeverPlusDB or {}
 	ForeverPlusCharDB = ForeverPlusCharDB or {}
 	local db, cdb = ForeverPlusDB, ForeverPlusCharDB
+	if newInstallation then db.onboardingPending = true end
 
 	db.version = db.version or DB_VERSION
 	db.modules = db.modules or {}
@@ -243,6 +245,8 @@ local function RunSlashCommand(msg)
 		ns:GetModule("Chat"):CopyChat()
 	elseif msg == "hilfe" or msg == "help" or msg == "?" then
 		ns.PrintAlways(ns.L.SLASH_HELP)
+	elseif msg == "setup" or msg == "einrichtung" then
+		ns:GetModule("Onboarding"):Open()
 	elseif msg:find("^radar zur") or msg == "radar reset" then
 		ns:GetModule("RecipeRadar").ResetCollected()
 	elseif msg == "radar" then

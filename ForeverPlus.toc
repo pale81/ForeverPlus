@@ -211,3 +211,4 @@ Modules\DPSSim.lua
 Modules\Fonts.lua
 
 Modules\RecipeRadar.lua
+Modules\Onboarding.lua

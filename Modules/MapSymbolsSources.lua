@@ -550,12 +550,26 @@ Symbols.AddSource(function(mapID, add)
 	end
 end)
 
--- Weapon masters of the player's faction on their city map (Data/WeaponMasters.lua); masters standing together
--- share one symbol. The tooltip lists the weapons each teaches, those the player's class can learn brighter.
-function Symbols.WeaponMasterGroups(mapID, faction)
+local function HasUnlearnedWeapons(master, classFile)
+	if not classFile then return true end
+	local isKnown = C_SpellBook and C_SpellBook.IsSpellKnown
+	for _, skill in ipairs(master[6]) do
+		local classes = ns.WeaponSkillClasses[skill]
+		if not classes then return true end
+		if classes[classFile] then
+			local spellID = ns.WeaponSkillSpells[skill]
+			local known = spellID and type(isKnown) == "function" and isKnown(spellID)
+			if ns.Secret(known) or known ~= true then return true end
+		end
+	end
+	return false
+end
+
+-- Weapon masters of the player's faction on their city map. Nearby masters with skills still to teach share a symbol.
+function Symbols.WeaponMasterGroups(mapID, faction, classFile)
 	local groups = {}
 	for _, master in ipairs(ns.WeaponMasters or {}) do
-		if master[1] == mapID and master[4] == faction then
+		if master[1] == mapID and master[4] == faction and HasUnlearnedWeapons(master, classFile) then
 			local group
 			for _, known in ipairs(groups) do
 				if math.abs(known.x - master[2]) < 1.5 and math.abs(known.y - master[3]) < 1.5 then
@@ -573,7 +587,7 @@ function Symbols.WeaponMasterGroups(mapID, faction)
 end
 
 local function WeaponMasterTooltip(tooltip, symbol)
-	local _, classFile = UnitClass("player")
+	local classFile = Text(select(2, UnitClass("player")))
 	for _, master in ipairs(symbol.data.masters) do
 		tooltip:AddLine(master[5], 1, 1, 1)
 		tooltip:AddLine(L.WORLDMAP_WEAPON_MASTER, NORMAL_FONT_COLOR.r, NORMAL_FONT_COLOR.g, NORMAL_FONT_COLOR.b)
@@ -592,7 +606,8 @@ Symbols.AddSource(function(mapID, add)
 	end
 	local faction = UnitFactionGroup("player")
 	local letter = faction == "Alliance" and "A" or faction == "Horde" and "H" or nil
-	for _, group in ipairs(Symbols.WeaponMasterGroups(mapID, letter)) do
+	local classFile = Text(select(2, UnitClass("player")))
+	for _, group in ipairs(Symbols.WeaponMasterGroups(mapID, letter, classFile)) do
 		add(group.x / 100, group.y / 100, { kind = "weapons", texture = [[Interface\Icons\INV_Sword_04]], round = true, size = INN_SIZE + 2, data = group,
 			tooltip = WeaponMasterTooltip })
 	end

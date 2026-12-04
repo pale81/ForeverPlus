@@ -14,6 +14,13 @@ ns.WeaponMasters = {
 	{ 1453, 64, 69, "A", "Woo Ping", { "CROSSBOWS", "DAGGERS", "SWORD1", "SWORD2", "STAVES", "POLEARMS" } },
 }
 
+-- Proficiency spells from Forever's SkillLineAbility table, build 1.60.1.71037.
+ns.WeaponSkillSpells = {
+	BOWS = 264, CROSSBOWS = 5011, DAGGERS = 1180, FIST = 15590, GUNS = 266,
+	AXE1 = 196, MACE1 = 198, SWORD1 = 201, POLEARMS = 200, STAVES = 227,
+	THROWN = 2567, AXE2 = 197, MACE2 = 199, SWORD2 = 202,
+}
+
 -- Who can learn a weapon skill (class files).
 ns.WeaponSkillClasses = {
 	BOWS = { HUNTER = true, ROGUE = true, WARRIOR = true },

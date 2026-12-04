@@ -1214,7 +1214,7 @@ L.WORLDMAP_FLIGHT_MASTERS = {
 }
 L.WORLDMAP_STATUS_SYMBOLS = "Symbole: %d Instanzeingänge, %d Flugpunkte, %d Gasthäuser, %d Ortsnamen, %d Rezepthändler, %d besondere Fundorte (Instanzliste Stand %s)."
 L.WORLDMAP_WEAPONS = "Waffenmeister zeigen"
-L.WORLDMAP_WEAPONS_DESC = "Symbole für die Waffenmeister deiner Fraktion auf den Hauptstadtkarten; die Maus darüber zeigt, welche Waffen sie lehren (für deine Klasse lernbare hell)."
+L.WORLDMAP_WEAPONS_DESC = "Zeigt Waffenmeister deiner Fraktion auf den Hauptstadtkarten, solange sie dir noch eine Waffenfertigkeit beibringen können. Der Tooltip hebt die für deine Klasse lernbaren Waffen hervor."
 L.WORLDMAP_WEAPON_MASTER = "Waffenmeister"
 L.WORLDMAP_WEAPON_COST = "Eine Waffenfertigkeit kostet 10 Silber, Stangenwaffen 1 Gold (ab Stufe 20)."
 L.WEAPON_BOWS = "Bögen"

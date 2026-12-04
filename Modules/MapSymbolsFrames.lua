@@ -290,10 +290,11 @@ function Symbols.Setup()
 	events:RegisterEvent("QUEST_POI_UPDATE")
 	events:RegisterEvent("CVAR_UPDATE")
 	events:RegisterEvent("SKILL_LINES_CHANGED")
+	events:RegisterEvent("SPELLS_CHANGED")
 	events:RegisterEvent("CALENDAR_UPDATE_EVENT_LIST")
-	-- The quest log changes in bursts: one refresh after the last change, not one per event.
+	-- Coalesce bursts of events into one refresh.
 	local queued = false
-	events:SetScript("OnEvent", ns.Measured("Map symbols: quest event", function(_, event, cvar)
+	events:SetScript("OnEvent", ns.Measured("Map symbols: refresh event", function(_, event, cvar)
 		if event == "CALENDAR_UPDATE_EVENT_LIST" or (event == "CVAR_UPDATE" and not ns.Secret(cvar) and calendarFilters[cvar]) then
 			QuestCalendar.Invalidate()
 			if not ShowsQuests() then return end
@@ -301,7 +302,8 @@ function Symbols.Setup()
 			and (not Options().questTurnIns or (event == "CVAR_UPDATE" and cvar ~= "questPOI")) then
 			return
 		end
-		if event == "SKILL_LINES_CHANGED" and not Options().questStarts then
+		if (event == "SKILL_LINES_CHANGED" and not Options().questStarts)
+			or (event == "SPELLS_CHANGED" and not Options().weaponMasters) then
 			return
 		end
 		if queued or not WorldMapFrame:IsShown() then

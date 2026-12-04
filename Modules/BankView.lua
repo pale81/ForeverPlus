@@ -4,17 +4,19 @@ local L = ns.L
 
 local BankView = ns:NewModule("BankView", {
 	title = L.BANKVIEW_TITLE,
-	defaults = { enabled = true, ownedCount = true },
+	defaults = { enabled = true, ownedCount = true, ownedMail = true },
 	charDefaults = {},
 	options = {
 		{ key = "enabled", type = "toggle", name = L.BANKVIEW_ENABLE, desc = L.BANKVIEW_ENABLE_DESC },
 		{ key = "ownedCount", type = "toggle", name = L.BANKVIEW_OWNED, desc = L.BANKVIEW_OWNED_DESC },
+		{ key = "ownedMail", type = "toggle", name = L.BANKVIEW_OWNED_MAIL_OPT, desc = L.BANKVIEW_OWNED_MAIL_DESC, parent = "ownedCount", new = true },
 	},
 })
 
 ---------------------------------------------------------------------------
--- Items owned by all characters of the account: each character saves its counts (bags with what it wears, and
--- the bank from its last visit) in ns.db.inventories["Name-Realm"]; item tooltips add them up.
+-- Items owned by all characters of the account: each character saves its counts (bags with what it wears,
+-- the bank from its last visit, and mailbox items from its last inbox visit) in ns.db.inventories["Name-Realm"];
+-- item tooltips add them up.
 ---------------------------------------------------------------------------
 local function Inventories()
 	if type(ns.db.inventories) ~= "table" then ns.db.inventories = {} end
@@ -139,20 +141,55 @@ function BankView.GetCraftingStock()
 	return bagCounts, stock, stock and snapshot.updated
 end
 
--- Total of an item over all characters and the characters that have it: { { key, name, class, bags, bank } }, most
+local function MailCount(entry, itemID, now)
+	if type(entry) ~= "table" then return 0 end
+	if type(entry.mailMails) == "table" and type(now) == "number" then
+		local sum = 0
+		for _, mail in ipairs(entry.mailMails) do
+			if type(mail) == "table" and type(mail.expiresAt) == "number" and mail.expiresAt > now
+				and type(mail.items) == "table" then
+				sum = sum + (ns.Number(mail.items[itemID], 0) or 0)
+			end
+		end
+		return sum
+	end
+	if type(entry.mail) == "table" then
+		return ns.Number(entry.mail[itemID], 0) or 0
+	end
+	return 0
+end
+
+local function FormatOwnedWhere(row)
+	local base
+	if row.bank > 0 then
+		base = row.bags > 0 and L.BANKVIEW_OWNED_BOTH:format(row.bags, row.bank) or L.BANKVIEW_OWNED_BANK:format(row.bank)
+	elseif row.bags > 0 then
+		base = tostring(row.bags)
+	end
+	if (row.mail or 0) > 0 then
+		local mailText = L.BANKVIEW_OWNED_MAIL:format(row.mail)
+		return base and (base .. " + " .. mailText) or mailText
+	end
+	return base or "0"
+end
+
+-- Total of an item over all characters and the characters that have it: { { key, name, class, bags, bank, mail } }, most
 -- first, the current character first among equals.
-function BankView.Owned(inventories, itemID, current)
+function BankView.Owned(inventories, itemID, current, includeMail, now)
 	local total, rows = 0, {}
+	local withMail = includeMail ~= false
 	for key, entry in pairs(inventories or {}) do
-		local bags = type(entry) == "table" and type(entry.bags) == "table" and entry.bags[itemID] or 0
-		local bank = type(entry) == "table" and type(entry.bank) == "table" and entry.bank[itemID] or 0
-		if bags + bank > 0 then
-			total = total + bags + bank
-			rows[#rows + 1] = { key = key, name = entry.name or key, class = entry.class, bags = bags, bank = bank }
+		local bags = type(entry) == "table" and type(entry.bags) == "table" and ns.Number(entry.bags[itemID], 0) or 0
+		local bank = type(entry) == "table" and type(entry.bank) == "table" and ns.Number(entry.bank[itemID], 0) or 0
+		local mail = withMail and MailCount(entry, itemID, now) or 0
+		if bags + bank + mail > 0 then
+			total = total + bags + bank + mail
+			rows[#rows + 1] = { key = key, name = entry.name or key, class = entry.class, bags = bags, bank = bank, mail = mail }
 		end
 	end
 	table.sort(rows, function(a, b)
-		if a.bags + a.bank ~= b.bags + b.bank then return a.bags + a.bank > b.bags + b.bank end
+		local ta, tb = a.bags + a.bank + a.mail, b.bags + b.bank + b.mail
+		if ta ~= tb then return ta > tb end
 		if (a.key == current) ~= (b.key == current) then return a.key == current end
 		return a.key < b.key
 	end)
@@ -166,16 +203,15 @@ ns.AddItemSection(12, function(data)
 	local itemID = data and ns.Number(data.id)
 	if not itemID then return end
 	if dirtyAllBags or dirtyGear or next(dirtyBags) then SaveBagCounts() end
-	local total, rows = BankView.Owned(ns.db.inventories, itemID, (CharacterKey()))
+	local now = ns.Number(type(GetServerTime) == "function" and GetServerTime() or time(), 0)
+	local total, rows = BankView.Owned(ns.db.inventories, itemID, (CharacterKey()), BankView.db.ownedMail, now)
 	if total == 0 then return end
 	local gold = { NORMAL_FONT_COLOR.r, NORMAL_FONT_COLOR.g, NORMAL_FONT_COLOR.b }
 	local lines = { { left = L.BANKVIEW_OWNED_LINE, right = tostring(total), lc = gold, rc = { 1, 1, 1 } } }
 	for index = 1, math.min(#rows, MAX_OWNER_LINES) do
 		local row = rows[index]
 		local color = row.class and C_ClassColor.GetClassColor(row.class)
-		local where = row.bank > 0 and (row.bags > 0 and L.BANKVIEW_OWNED_BOTH:format(row.bags, row.bank)
-			or L.BANKVIEW_OWNED_BANK:format(row.bank)) or tostring(row.bags)
-		lines[#lines + 1] = { left = "  " .. row.name, right = where,
+		lines[#lines + 1] = { left = "  " .. row.name, right = FormatOwnedWhere(row),
 			lc = color and { color.r, color.g, color.b } or { 1, 1, 1 }, rc = { 0.8, 0.8, 0.8 } }
 	end
 	return lines
@@ -606,9 +642,12 @@ function BankView:SetWorkshopListener(listener)
 	self:WatchBank()
 end
 
-function BankView:OnOptionChanged()
+function BankView:OnOptionChanged(key)
 	for _, button in ipairs(buttons) do
 		button:SetShown(self.db.enabled)
+	end
+	if key == "ownedMail" and ns.MinimapPrivate and ns.MinimapPrivate.ApplyMailInventory then
+		ns.MinimapPrivate.ApplyMailInventory()
 	end
 	self:WatchBank()
 end

@@ -411,4 +411,7 @@ read_globals = {
 	"GetMirrorTimerProgress", "ERR_FISH_ESCAPED", "ERR_FISH_NOT_HOOKED",
 	"LOOT_ITEM_PUSHED_SELF", "LOOT_ITEM_PUSHED_SELF_MULTIPLE",
 	"GameTimeFrame", "TEXTURE_ITEM_QUEST_BANG",
+	"GameTime_GetFormattedTime", "RequestRaidInfo", "GetNumSavedInstances", "GetSavedInstanceInfo",
+	"GetNumSavedWorldBosses", "GetSavedWorldBossInfo",
+	"GetInboxItem", "GetInboxItemLink", "HasInboxItem", "InboxItemCanDelete", "ATTACHMENTS_MAX_RECEIVE",
 }

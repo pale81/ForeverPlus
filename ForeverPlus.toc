@@ -41,6 +41,7 @@ Data\EmitterSounds.lua
 Modules\Minimap.lua
 Modules\MinimapEmitterSounds.lua
 Modules\MinimapMailMoney.lua
+Modules\MinimapMailInventory.lua
 Modules\Teleports.lua
 Modules\InstanceStats.lua
 Data\MapOverlays.lua
@@ -100,6 +101,8 @@ Modules\HelpersAngler.lua
 Modules\QoL.lua
 Modules\ActionBarRanks.lua
 Modules\Info.lua
+Modules\AccountTimers.lua
+Modules\AccountTimersTooltip.lua
 Modules\Quests.lua
 Modules\QuestsTracker.lua
 Modules\QuestsTabs.lua

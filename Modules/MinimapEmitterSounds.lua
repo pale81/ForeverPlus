@@ -765,6 +765,8 @@ end
 function MinimapCoords:OnLogin()
 	ns.OnAddOnLoaded("Blizzard_Minimap", UpdateMailIcon)
 	P.ApplyMailMoney()
+	P.ApplyMailInventory()
+	P.ScheduleMailExpiryWarning()
 	if CanMuteEmitters() then
 		for id, muted in pairs(self.db.mutedEmitters) do
 			if muted then MuteSoundFile(id) end
@@ -776,6 +778,7 @@ function MinimapCoords:OnLogin()
 		ns.CreateOptionCheckbox(displays, L.INFO_PERF, "Info", "performance", L.INFO_PERF_DESC)
 		ns.CreateOptionCheckbox(displays, L.MINIMAP_CAMPFIRES, "Minimap", "campfires", L.MINIMAP_CAMPFIRES_DESC)
 		ns.CreateOptionCheckbox(displays, L.MINIMAP_MAIL_MONEY_OPTION, "Minimap", "mailMoney", L.MINIMAP_MAIL_MONEY_DESC)
+		ns.CreateOptionCheckbox(displays, L.MINIMAP_MAIL_EXPIRY_OPT, "Minimap", "mailExpiryWarning", L.MINIMAP_MAIL_EXPIRY_DESC)
 		ns.CreateOptionCheckbox(displays, L.MINIMAP_ZOOM_RESET, "Minimap", "zoomReset", L.MINIMAP_ZOOM_RESET_DESC)
 	end)
 	zoomLast = Minimap:GetZoom()
@@ -868,6 +871,8 @@ function MinimapCoords:OnOptionChanged(key)
 		UpdateMailIcon()
 	elseif key == "mailMoney" then
 		P.ApplyMailMoney()
+	elseif key == "mailExpiryWarning" then
+		P.ApplyMailInventory()
 	elseif key == "emitterSoundMenu" then
 		ns.RunOutOfCombat(UpdateEmitterButton)
 	else
@@ -883,6 +888,7 @@ MinimapCoords.options = {
 	{ key = "emitterSoundMenu", type = "toggle", name = L.MINIMAP_EMITTER_TITLE, desc = L.MINIMAP_EMITTER_DESC },
 	{ key = "restoreMailIcon", type = "toggle", name = L.MINIMAP_RESTORE_MAIL_ICON, desc = L.MINIMAP_RESTORE_MAIL_ICON_DESC },
 	{ key = "mailMoney", type = "toggle", name = L.MINIMAP_MAIL_MONEY_OPTION, desc = L.MINIMAP_MAIL_MONEY_DESC, new = true },
+	{ key = "mailExpiryWarning", type = "toggle", name = L.MINIMAP_MAIL_EXPIRY_OPT, desc = L.MINIMAP_MAIL_EXPIRY_DESC, new = true },
 	{ key = "zoomReset", type = "toggle", name = L.MINIMAP_ZOOM_RESET, desc = L.MINIMAP_ZOOM_RESET_DESC },
 	{ key = "zoomDelay", type = "slider", name = L.MINIMAP_ZOOM_DELAY, desc = L.MINIMAP_ZOOM_DELAY_DESC, parent = "zoomReset", min = 5, max = 60, step = 5,
 		format = function(value)

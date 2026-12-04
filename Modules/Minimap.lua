@@ -25,6 +25,7 @@ local MinimapCoords = ns:NewModule("Minimap", {
 		zoomDelay = 10,
 		restoreMailIcon = true,
 		mailMoney = true, -- auction proceeds waiting in the mail, with coins in the tooltip of the minimap envelope
+		mailExpiryWarning = true, -- warn on login when any character has mail expiring in less than 3 days
 	},
 	charDefaults = {
 		-- MinimapMailMoney.lua: gold in auction sale mail at the last look into the mailbox, auctions and sales since

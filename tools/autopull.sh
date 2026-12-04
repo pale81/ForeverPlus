@@ -23,6 +23,7 @@ set -eu
 DIR="$(cd "$(dirname "$0")/.." && pwd)"
 LABEL="com.foreverplus.autopull"
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
+DOMAIN="gui/$(id -u)"
 LOG="${FP_AUTOPULL_LOG:-$HOME/Library/Logs/ForeverPlus-autopull.log}"
 BRANCH="${FP_BRANCH:-main}"
 REMOTE="${FP_REMOTE:-origin}"
@@ -181,17 +182,20 @@ install)
 </dict>
 </plist>
 EOF
-	launchctl unload "$PLIST" 2>/dev/null || true
-	launchctl load "$PLIST"
+	# Ausdruecklich im Bereich der angemeldeten Sitzung (gui/<uid>): "launchctl load" aus einer anderen
+	# Prozessumgebung (z. B. einer App) kann dort landen und mit ihr verschwinden.
+	launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null || true
+	launchctl bootstrap "$DOMAIN" "$PLIST"
+	launchctl enable "$DOMAIN/$LABEL"
 	echo "Eingerichtet: alle 30 s wird $BRANCH in $DIR nachgezogen. Protokoll: $LOG"
 	;;
 uninstall)
-	launchctl unload "$PLIST" 2>/dev/null || true
+	launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null || true
 	rm -f "$PLIST"
 	echo "Entfernt."
 	;;
 status)
-	if launchctl list | grep -q "$LABEL"; then echo "Laeuft ($LABEL)."; else echo "Nicht eingerichtet."; fi
+	if launchctl print "$DOMAIN/$LABEL" >/dev/null 2>&1; then echo "Laeuft ($DOMAIN/$LABEL)."; else echo "Nicht eingerichtet."; fi
 	[ -f "$LOG" ] && tail -n 5 "$LOG" || true
 	;;
 *)

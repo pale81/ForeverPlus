@@ -10,6 +10,7 @@ local Flight = ns:NewModule("Flight", {
 	defaults = {
 		enabled = true,
 		routePopup = true,
+		questTurnIns = true,
 		times = {}, -- "From -> To" -> seconds
 	},
 })
@@ -68,19 +69,21 @@ end
 -- time, in the look of the quest preview. The hovered one is highlighted.
 ---------------------------------------------------------------------------
 local POPUP_ROWS = 20
-local COLUMN_NAME, COLUMN_COST, COLUMN_TIME = 170, 90, 44
+local COLUMN_NAME, COLUMN_COST, COLUMN_TIME, COLUMN_TURNIN = 170, 90, 44, 34
 local ROW_HEIGHT = 14
 local popup
 
--- Reachable destinations from the current node: { name, cost, time, hovered }
+-- Reachable destinations from the current node: { name, cost, time, hovered, turnIns }
 -- sorted by price, then name; at most `limit` entries (hovered one always in).
 local function Destinations(hoveredIndex, limit)
+	local turnIns = ns.FlightTurnIns
 	local list = {}
 	for index = 1, NumTaxiNodes() do
 		if TaxiNodeGetType(index) == "REACHABLE" then
 			list[#list + 1] = {
 				name = TaxiNodeName(index), cost = ns.Number(TaxiNodeCost(index), 0),
 				time = KnownTime(index), hovered = index == hoveredIndex,
+				turnIns = turnIns and turnIns.Count(index) or 0,
 			}
 		end
 	end
@@ -111,16 +114,23 @@ local function PopupRow(index)
 		row.name = popup:CreateFontString(nil, "OVERLAY", "GameTooltipText")
 		row.cost = popup:CreateFontString(nil, "OVERLAY", "GameTooltipText")
 		row.time = popup:CreateFontString(nil, "OVERLAY", "GameTooltipText")
+		row.turnIns = popup:CreateFontString(nil, "OVERLAY", "GameTooltipText")
 		local y = -(pad + 24 + (index - 1) * ROW_HEIGHT)
 		row.name:SetPoint("TOPLEFT", pad, y)
 		row.name:SetSize(COLUMN_NAME, ROW_HEIGHT)
 		row.name:SetJustifyH("LEFT")
+		if row.name.SetWordWrap then
+			row.name:SetWordWrap(false)
+		end
 		row.cost:SetPoint("TOPLEFT", pad + COLUMN_NAME, y)
 		row.cost:SetSize(COLUMN_COST, ROW_HEIGHT)
 		row.cost:SetJustifyH("RIGHT")
 		row.time:SetPoint("TOPLEFT", pad + COLUMN_NAME + COLUMN_COST, y)
 		row.time:SetSize(COLUMN_TIME, ROW_HEIGHT)
 		row.time:SetJustifyH("RIGHT")
+		row.turnIns:SetPoint("TOPLEFT", pad + COLUMN_NAME + COLUMN_COST + COLUMN_TIME, y)
+		row.turnIns:SetSize(COLUMN_TURNIN, ROW_HEIGHT)
+		row.turnIns:SetJustifyH("RIGHT")
 		popup.rows[index] = row
 	end
 	return row
@@ -130,8 +140,9 @@ local function ShowRoutes(hoveredIndex)
 	if not Flight.db.routePopup then
 		return
 	end
-	local anchor = FlightMapFrame or TaxiFrame
-	if not anchor or not anchor:IsShown() then
+	local anchor = (FlightMapFrame and FlightMapFrame:IsShown() and FlightMapFrame)
+		or (TaxiFrame and TaxiFrame:IsShown() and TaxiFrame)
+	if not anchor then
 		return
 	end
 	if not popup then
@@ -145,6 +156,14 @@ local function ShowRoutes(hoveredIndex)
 		return
 	end
 	local pad = ns.PANEL_PADDING
+	local turnIns = ns.FlightTurnIns
+	local hasTurnIns = false
+	for _, entry in ipairs(list) do
+		if entry.turnIns and entry.turnIns > 0 then
+			hasTurnIns = true
+			break
+		end
+	end
 	popup.Title:SetText(L.FLIGHT_POPUP_TITLE:format(CurrentNode() or "?"))
 	for index, entry in ipairs(list) do
 		local row = PopupRow(index)
@@ -155,20 +174,28 @@ local function ShowRoutes(hoveredIndex)
 		row.time:SetText(entry.time and FormatTime(entry.time) or "–")
 		row.time:SetTextColor((entry.time and HIGHLIGHT_FONT_COLOR or GRAY_FONT_COLOR):GetRGB())
 		row.name:Show(); row.cost:Show(); row.time:Show()
+		if entry.turnIns and entry.turnIns > 0 and turnIns then
+			row.turnIns:SetText(("%s %d"):format(turnIns.IconMarkup(12), entry.turnIns))
+			row.turnIns:SetTextColor(NORMAL_FONT_COLOR:GetRGB())
+			row.turnIns:Show()
+		else
+			row.turnIns:Hide()
+		end
 	end
 	for index = #list + 1, #popup.rows do
 		local row = popup.rows[index]
-		row.name:Hide(); row.cost:Hide(); row.time:Hide()
+		row.name:Hide(); row.cost:Hide(); row.time:Hide(); row.turnIns:Hide()
 	end
 	local rows = #list
 	if hidden > 0 then
 		local row = PopupRow(rows + 1)
 		row.name:SetText(L.FLIGHT_POPUP_MORE:format(hidden))
 		row.name:SetTextColor(GRAY_FONT_COLOR:GetRGB())
-		row.name:Show(); row.cost:Hide(); row.time:Hide()
+		row.name:Show(); row.cost:Hide(); row.time:Hide(); row.turnIns:Hide()
 		rows = rows + 1
 	end
-	popup:SetSize(COLUMN_NAME + COLUMN_COST + COLUMN_TIME + 2 * pad, 24 + rows * ROW_HEIGHT + 2 * pad)
+	local extraWidth = hasTurnIns and COLUMN_TURNIN or 0
+	popup:SetSize(COLUMN_NAME + COLUMN_COST + COLUMN_TIME + extraWidth + 2 * pad, 24 + rows * ROW_HEIGHT + 2 * pad)
 	popup:ClearAllPoints()
 	popup:SetPoint("TOPLEFT", anchor, "TOPRIGHT", 4, 0)
 	popup:Show()
@@ -350,32 +377,94 @@ end
 ---------------------------------------------------------------------------
 -- Lifecycle
 ---------------------------------------------------------------------------
+local function OnTaxiClosed()
+	if ns.FlightTurnIns then
+		ns.FlightTurnIns.Invalidate()
+		ns.FlightTurnIns.ClearFlightMapBadges()
+	end
+	HideRoutes()
+end
+
+local function OnQuestLogUpdate()
+	if ns.FlightTurnIns and ns.FlightTurnIns.IsMapShown() then
+		ns.FlightTurnIns.RefreshBadges()
+	end
+end
+
 function Flight:OnLogin()
 	hooksecurefunc("TakeTaxiNode", OnTakeTaxi)
+	if TaxiFrame then
+		TaxiFrame:HookScript("OnShow", ns.Measured("Flight: taxi show", function()
+			if ns.FlightTurnIns then
+				ns.FlightTurnIns.EnsureMenuButton(TaxiFrame, TaxiFrame.CloseButton)
+				ns.FlightTurnIns.RefreshBadges()
+			end
+		end))
+	end
 	if TaxiNodeOnButtonEnter then
-		hooksecurefunc("TaxiNodeOnButtonEnter", function(button)
-			AddTimeLine(button:GetID())
-			ShowRoutes(button:GetID())
-		end)
+		hooksecurefunc("TaxiNodeOnButtonEnter", ns.Measured("Flight: taxi enter", function(button)
+			local index = button and button:GetID()
+			AddTimeLine(index)
+			if ns.FlightTurnIns then
+				ns.FlightTurnIns.AddTooltipLine(index)
+			end
+			ShowRoutes(index)
+		end))
 	end
 	if TaxiNodeOnButtonLeave then
-		hooksecurefunc("TaxiNodeOnButtonLeave", HideRoutes)
+		hooksecurefunc("TaxiNodeOnButtonLeave", ns.Measured("Flight: taxi leave", HideRoutes))
 	end
 	ns.OnAddOnLoaded("Blizzard_FlightMap", function()
+		if FlightMapFrame then
+			FlightMapFrame:HookScript("OnShow", ns.Measured("Flight: map show", function()
+				if ns.FlightTurnIns and FlightMapFrame.BorderFrame then
+					ns.FlightTurnIns.EnsureMenuButton(FlightMapFrame.BorderFrame, FlightMapFrame.BorderFrame.CloseButton)
+				end
+			end))
+		end
+		if FlightMap_FlightPathDataProviderMixin then
+			if FlightMap_FlightPathDataProviderMixin.RefreshAllData then
+				hooksecurefunc(FlightMap_FlightPathDataProviderMixin, "RefreshAllData", ns.Measured("Flight: map refresh", function()
+					if ns.FlightTurnIns then
+						ns.FlightTurnIns.Invalidate()
+					end
+				end))
+			end
+			if FlightMap_FlightPathDataProviderMixin.RemoveAllData then
+				hooksecurefunc(FlightMap_FlightPathDataProviderMixin, "RemoveAllData", ns.Measured("Flight: map clear", function()
+					if ns.FlightTurnIns then
+						ns.FlightTurnIns.ClearFlightMapBadges()
+					end
+				end))
+			end
+			if FlightMap_FlightPathDataProviderMixin.AddFlightNode then
+				hooksecurefunc(FlightMap_FlightPathDataProviderMixin, "AddFlightNode", ns.Measured("Flight: map node", function(provider, taxiNodeData)
+					local slotIndex = taxiNodeData and ns.Number(taxiNodeData.slotIndex)
+					local pin = slotIndex and provider.slotIndexToPin and provider.slotIndexToPin[slotIndex]
+					if pin and ns.FlightTurnIns then
+						ns.FlightTurnIns.TrackFlightMapPin(pin, slotIndex)
+					end
+				end))
+			end
+		end
 		if FlightMap_FlightPointPinMixin and FlightMap_FlightPointPinMixin.OnMouseEnter then
-			hooksecurefunc(FlightMap_FlightPointPinMixin, "OnMouseEnter", function(pin)
+			hooksecurefunc(FlightMap_FlightPointPinMixin, "OnMouseEnter", ns.Measured("Flight: pin enter", function(pin)
 				local index = pin.taxiNodeData and pin.taxiNodeData.slotIndex
 				AddTimeLine(index)
+				if ns.FlightTurnIns then
+					ns.FlightTurnIns.AddTooltipLine(index)
+				end
 				ShowRoutes(index)
-			end)
+			end))
 			if FlightMap_FlightPointPinMixin.OnMouseLeave then
-				hooksecurefunc(FlightMap_FlightPointPinMixin, "OnMouseLeave", HideRoutes)
+				hooksecurefunc(FlightMap_FlightPointPinMixin, "OnMouseLeave", ns.Measured("Flight: pin leave", HideRoutes))
 			end
 		end
 	end)
 	self:RegisterEvent("PLAYER_CONTROL_LOST")
 	self:RegisterEvent("PLAYER_CONTROL_GAINED")
-	self:RegisterEvent("TAXIMAP_CLOSED", HideRoutes)
+	self:RegisterEvent("TAXIMAP_CLOSED", OnTaxiClosed)
+	self:RegisterEvent("QUEST_LOG_UPDATE", OnQuestLogUpdate)
 end
 
 function Flight:OnOptionChanged()
@@ -385,11 +474,15 @@ function Flight:OnOptionChanged()
 	if not self.db.routePopup then
 		HideRoutes()
 	end
+	if ns.FlightTurnIns then
+		ns.FlightTurnIns.RefreshBadges()
+	end
 end
 
 Flight.options = {
 	{ key = "enabled", type = "toggle", name = L.FLIGHT_ENABLE, desc = L.FLIGHT_ENABLE_DESC },
 	{ key = "routePopup", type = "toggle", name = L.FLIGHT_POPUP, desc = L.FLIGHT_POPUP_DESC },
+	{ key = "questTurnIns", type = "toggle", name = L.FLIGHT_QUEST_TURNINS, desc = L.FLIGHT_QUEST_TURNINS_DESC, new = true },
 	{ type = "button", name = L.FLIGHT_RESET, text = L.RESET, desc = L.FLIGHT_RESET_DESC, func = function()
 		wipe(Flight.db.times)
 	end },

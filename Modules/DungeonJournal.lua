@@ -6,7 +6,7 @@ local L = ns.L
 local Journal = ns:NewModule("DungeonJournal", {
 	title = L.JOURNAL_TITLE, order = 12,
 	defaults = { enabled = true, bookButton = true, dungeonMapKey = true, questWaypoint = true, mapZoom = true, bossDetails = true, bossLoot = true,
-		lootUpgradesOnly = false, lootWishlist = true, questRequirements = true },
+		lootUpgradesOnly = false, lootWishlist = true, hideCompletedQuests = false },
 	charDefaults = { lootWishlist = {} },
 })
 
@@ -120,6 +120,7 @@ local function QuestRows(id, forCharacter)
 	local faction = UnitFactionGroup("player")
 	local _, _, class = UnitClass("player")
 	local bundled = ns.QuestieDB.Bundled()
+	local hideCompleted = Journal.db.hideCompletedQuests
 	local list, unique = {}, {}
 	for _, quest in ipairs(P.data[id].quests or {}) do
 		unique[quest[1]] = quest
@@ -133,9 +134,10 @@ local function QuestRows(id, forCharacter)
 		local matchesSide = not side or side == "-" or side == "A" and faction == "Alliance"
 			or side == "H" and faction == "Horde"
 		if not forCharacter or matchesSide and matchesClass then
-			list[#list + 1] = {
-				id = questID, name = QuestTitle(questID, bundled, quest[5]), state = QuestState(questID), level = quest[3], side = side,
-			}
+			local state = QuestState(questID)
+			if not (hideCompleted and state == "done") then
+				list[#list + 1] = { id = questID, name = QuestTitle(questID, bundled, quest[5]), state = state, level = quest[3], side = side }
+			end
 		end
 	end
 	local order = { ready = 1, active = 2, missing = 3, done = 4 }
@@ -339,10 +341,8 @@ local function QuestTooltip(row)
 		local text = Text(objective.text)
 		if text then GameTooltip:AddLine(text, 0.85, 0.85, 0.85, true) end
 	end
-	if Journal.db.questRequirements then
-		local bundled = ns.QuestieDB.Bundled()
-		if bundled then AddQuestRequirements(quest.id, quest.name, bundled, {}, 0) end
-	end
+	local bundled = ns.QuestieDB.Bundled()
+	if bundled then AddQuestRequirements(quest.id, quest.name, bundled, {}, 0) end
 	local point, canSet = PickupPoint(quest.id)
 	if point then
 		local map = C_Map.GetMapInfo(point[1])
@@ -361,20 +361,20 @@ end
 function P.RefreshQuestRows()
 	local owner = GameTooltip:IsShown() and GameTooltip:GetOwner()
 	P.Render(false)
-	if owner and owner:GetParent() == P.frame.entries.content and owner.quest and owner:IsShown() then
-		QuestTooltip(owner)
+	if owner and owner:GetParent() == P.frame.entries.content then
+		if owner.quest and owner:IsShown() then QuestTooltip(owner) else GameTooltip:Hide() end
 	end
 end
 
-function P.CreateQuestRequirementsOption(detail)
+function P.CreateHideCompletedOption(detail)
 	local checkbox = CreateFrame("CheckButton", nil, detail, "UICheckButtonTemplate")
 	checkbox:SetSize(26, 26)
-	checkbox.Text:SetText(L.JOURNAL_QUEST_REQUIREMENTS_OPTION)
+	checkbox.Text:SetText(L.JOURNAL_HIDE_COMPLETED)
 	local width = checkbox.Text:GetStringWidth()
 	checkbox:SetPoint("TOPLEFT", DETAIL_WIDTH - 205 - width - 26, -5)
 	checkbox:SetHitRectInsets(0, -width, 0, 0)
-	checkbox:SetScript("OnClick", ns.Measured("DungeonJournal: quest requirements option", function(button)
-		ns.SetOption("DungeonJournal", "questRequirements", button:GetChecked() and true or false)
+	checkbox:SetScript("OnClick", ns.Measured("DungeonJournal: hide completed quests", function(button)
+		ns.SetOption("DungeonJournal", "hideCompletedQuests", button:GetChecked() and true or false)
 	end))
 	return checkbox
 end

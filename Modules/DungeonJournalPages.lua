@@ -373,8 +373,8 @@ P.Render = function(reset)
 	P.frame.listTitle:SetShown(not (map or bossDetails))
 	P.frame.listNote:SetShown(not (map or bossDetails))
 	P.frame.character:SetShown(quests)
-	P.frame.questRequirements:SetShown(quests)
-	P.frame.questRequirements:SetChecked(Journal.db.questRequirements)
+	P.frame.hideCompleted:SetShown(quests)
+	P.frame.hideCompleted:SetChecked(Journal.db.hideCompletedQuests)
 	P.frame.upgradesOnly:SetShown(loot and UpgradesAvailable() and true or false)
 	P.frame.wishlist:SetShown(loot)
 	P.frame.wishlist:SetChecked(Journal.db.lootWishlist)
@@ -472,7 +472,8 @@ P.Render = function(reset)
 	ShowRows(P.frame.entries, #rows, reset)
 	if #rows == 0 then
 		P.frame.empty:SetText(upgradesOnly and L.JOURNAL_NO_UPGRADES or loot and L.JOURNAL_NO_LOOT
-			or quests and (P.characterOnly and L.JOURNAL_NO_FILTERED_QUESTS or L.JOURNAL_NO_QUESTS)
+			or quests and (Journal.db.hideCompletedQuests and L.JOURNAL_NO_OPEN_QUESTS
+				or P.characterOnly and L.JOURNAL_NO_FILTERED_QUESTS or L.JOURNAL_NO_QUESTS)
 			or L.JOURNAL_NO_BOSSES)
 		P.frame.empty:Show()
 	end
@@ -718,7 +719,7 @@ local function CreateJournal()
 	end
 	panel.map = CreateMap(panel, detail)
 	panel.bossDetails = CreateBossDetails(detail)
-	panel.questRequirements = P.CreateQuestRequirementsOption(detail)
+	panel.hideCompleted = P.CreateHideCompletedOption(detail)
 	panel.character = CreateFrame("CheckButton", nil, detail, "UICheckButtonTemplate")
 	panel.character:SetPoint("TOPLEFT", DETAIL_WIDTH - 185, -5)
 	panel.character:SetSize(26, 26)
@@ -965,14 +966,12 @@ function Journal:OnLogin()
 end
 
 function Journal:OnOptionChanged(key)
-	if key == "questRequirements" and P.frame then P.frame.questRequirements:SetChecked(self.db.questRequirements) end
-	if key == "questRequirements" then return end
 	if key == "enabled" or key == "dungeonMapKey" then RefreshDungeonMapBinding() end
 	if P.frame and P.frame:IsShown() then
-		if self.db.enabled then P.Render(false) else P.frame:Hide() end
+		if self.db.enabled then P.Render(key == "hideCompletedQuests") else P.frame:Hide() end
 	end
 	if key == "enabled" or key == "bossLoot" or key == "lootWishlist" then RefreshGroupWishes() end
-	if key == "lootWishlist" then return end
+	if key == "lootWishlist" or key == "hideCompletedQuests" then return end
 	UpdateBookButton()
 	local finder = ns:GetModule("GroupFinder")
 	if finder and finder.RefreshJournalButtons then finder.RefreshJournalButtons() end
@@ -991,7 +990,7 @@ Journal.options = {
 	{ key = "bookButton", type = "toggle", name = L.JOURNAL_BOOK_OPTION, parent = "enabled", new = true },
 	{ key = "dungeonMapKey", type = "toggle", name = L.JOURNAL_DUNGEON_MAP_KEY, desc = L.JOURNAL_DUNGEON_MAP_KEY_DESC, parent = "enabled" },
 	{ key = "questWaypoint", type = "toggle", name = L.JOURNAL_PICKUP_OPTION, parent = "enabled", new = true },
-	{ key = "questRequirements", type = "toggle", name = L.JOURNAL_QUEST_REQUIREMENTS_OPTION, parent = "enabled" },
+	{ key = "hideCompletedQuests", type = "toggle", name = L.JOURNAL_HIDE_COMPLETED, parent = "enabled" },
 	{ key = "mapZoom", type = "toggle", name = L.JOURNAL_ZOOM_OPTION, parent = "enabled", new = true },
 	{ key = "bossDetails", type = "toggle", name = L.JOURNAL_BOSS_OPTION, parent = "enabled", new = true },
 	{ key = "bossLoot", type = "toggle", name = L.JOURNAL_LOOT_OPTION, desc = L.JOURNAL_LOOT_OPTION_DESC, parent = "enabled" },

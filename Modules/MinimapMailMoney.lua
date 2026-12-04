@@ -10,7 +10,11 @@ local MinimapCoords = ns:GetModule("Minimap")
 local P = ns.MinimapPrivate
 
 local CUT = 0.05 -- auction house cut, as in Auction.lua
-local SOLD_TIMEOUT = 2 * 60 * 60 -- a sale the mailbox has not shown by then is taken as delivered under another name
+-- The auction house sends the gold of a sale after a delay (the client knows "seller_temp_invoice" with moneyDelay
+-- and etaHour/etaMin in MailFrame.lua). Assumption, from players: about an hour.
+local MAIL_DELAY = 60 * 60
+-- A sale the mailbox has not shown by then is taken as delivered under another name.
+local SOLD_TIMEOUT = MAIL_DELAY + 60 * 60
 local MAX_DURATION = 48 * 60 * 60 -- the longest auction: end of an auction whose duration is not known
 local KEEP_ENDED = 30 * 24 * 60 * 60 -- mail is kept that long: an ended auction is forgotten after it
 -- Seconds between posting (or confirming the post) and the server's AUCTION_HOUSE_AUCTION_CREATED.
@@ -119,8 +123,9 @@ function MailMoney.Owned(s, rows, now)
 end
 
 -- mails: the auction sale mail with gold in the mailbox, { key, name, money }; partial: the mailbox shows not all
--- mail. Only mail not seen at an earlier look ends a sale or an auction of the same item; auctions whose time has run
--- out are settled (their gold is in the mailbox or they expired). A sale is also taken as arrived after SOLD_TIMEOUT.
+-- mail. Only mail not seen at an earlier look ends a sale or an auction of the same item, the oldest first; auctions
+-- whose time ran out more than MAIL_DELAY ago are settled (their gold is in the mailbox or they expired), younger ones
+-- may still bring gold. A sale is also taken as arrived after SOLD_TIMEOUT.
 function MailMoney.Scan(s, mails, partial, now)
 	local inbox, seen, arrived = 0, {}, {}
 	for _, mail in ipairs(mails) do
@@ -149,7 +154,7 @@ function MailMoney.Scan(s, mails, partial, now)
 		end
 	end
 	for id, auction in pairs(s.auctions) do
-		if auction.ends <= now then
+		if auction.ends + MAIL_DELAY <= now then
 			s.auctions[id] = nil
 		end
 	end

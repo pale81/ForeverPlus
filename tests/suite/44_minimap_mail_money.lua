@@ -77,6 +77,27 @@
 	M.Scan(s, { mail("Silk Cloth", 5700, "silk") }, false, 9000 + 31 * H)
 	assert(next(s.auctions) == nil and s.inbox == 5700, "a sale mail ends a running auction of that item")
 
+	-- The auction house sends the gold about an hour after the sale. Taking gold in between neither loses nor
+	-- doubles a sale whose mail is still on the way.
+	local E = 20 * 24 * H
+	M.Scan(s, {}, false, E - 1)
+	M.Record(s, 19, "Iron Bar", 2000, E - 24 * H, E)
+	M.Scan(s, {}, false, E + 20 * 60)
+	total, estimated, unknown, ended = M.Total(s, E + 20 * 60)
+	assert(s.auctions[19] and ended == 1900, "an auction ended less than an hour ago may still bring gold")
+	M.Scan(s, {}, false, E + 61 * 60)
+	assert(s.auctions[19] == nil, "an hour after its end without a sale mail it is settled")
+	M.Record(s, 20, "Gold Bar", 10000, E, E + 24 * H)
+	M.Sold(s, 20, nil, E + H)
+	M.Scan(s, { mail("Other", 500) }, false, E + H + 10 * 60)
+	assert(M.Total(s, E + H + 10 * 60) == 500 + 9500, "mail not yet there: mailbox plus the sale")
+	M.Scan(s, {}, false, E + H + 11 * 60) -- gold taken
+	assert(M.Total(s, E + H + 11 * 60) == 9500, "after taking the gold only the sale on its way is left")
+	M.Scan(s, { mail("Gold Bar", 9500) }, false, E + 2 * H + 5 * 60)
+	assert(M.Total(s, E + 2 * H + 5 * 60) == 9500 and #s.sold == 0, "the sale mail arrives: counted once")
+	M.Scan(s, {}, false, E + 2 * H + 6 * 60)
+	assert(M.Total(s, E + 2 * H + 6 * 60) == 0, "taken: nothing left")
+
 	-- The "Auctions" tab: sold rows end their auction, a missing one has ended, times left set the end.
 	M.Record(s, 21, "Silk Cloth", 5000, 9000, 9000 + 48 * H)
 	M.Record(s, 22, "Wool Cloth", 1000, 9000, 9000 + 48 * H)

@@ -32,22 +32,9 @@ log() {
 	echo "$(date '+%Y-%m-%d %H:%M:%S') $*" >> "$LOG"
 }
 
-# Blob-ID einer Datei in einem Commit, leer wenn es sie dort nicht gibt.
-blob_in() {
-	git rev-parse -q --verify "$1:$2" 2>/dev/null || true
-}
-
 # Blob-ID der Datei im Ordner, leer wenn sie fehlt (oder ein Ordner ist).
 blob_here() {
 	if [ -f "$1" ] && [ ! -L "$1" ]; then git hash-object -- "$1"; fi
-}
-
-# Ob Blob $3 ein committeter Stand der Datei $4 zwischen $1 (ausschliesslich) und $2 ist.
-committed_between() {
-	for commit in $(git rev-list "$1..$2" -- "$4"); do
-		[ "$(blob_in "$commit" "$4")" = "$3" ] && return 0
-	done
-	return 1
 }
 
 # Ob der letzte Lauf denselben Stand schon bearbeitet hat und die damals offenen Dateien unveraendert sind.
@@ -99,21 +86,43 @@ run() {
 
 	work="$(mktemp -d)"
 	trap 'rm -rf "$work"' EXIT
+	# Alles in Sammelabfragen (ein Stand kann Tausende Dateien aendern, etwa die Sprachausgabe):
+	# geaenderte Pfade, Blobs in old und new, committete Zwischenstaende, Blobs im Ordner.
 	git -c core.quotepath=off diff --name-only --no-renames "$old" "$new" > "$work/paths"
-	updated=0 merged=0 skipped=""
+	git -c core.quotepath=off ls-tree -r "$old" > "$work/old"
+	git -c core.quotepath=off ls-tree -r "$new" > "$work/new"
+	git -c core.quotepath=off log --raw --no-abbrev --no-renames --format= "$old..$new" \
+		| awk -F '\t' '{ split($1, f, " "); print f[4] "\t" $2 }' > "$work/committed"
 	while IFS= read -r path; do
-		oldb="$(blob_in "$old" "$path")"
-		newb="$(blob_in "$new" "$path")"
-		here="$(blob_here "$path")"
-		[ "$here" = "$newb" ] && continue
-		mode="$(git ls-tree "$new" -- "$path" | cut -c1-6)"
-		if [ "$here" = "$oldb" ] || { [ -n "$here" ] && committed_between "$old" "$new" "$here" "$path"; }; then
+		if [ -f "$path" ] && [ ! -L "$path" ]; then echo "$path"; fi
+	done < "$work/paths" > "$work/present"
+	git hash-object --stdin-paths < "$work/present" | paste - "$work/present" > "$work/here"
+	# Plan je Pfad: take (neuer Stand oder entfernen), merge (offene Arbeit) oder nichts. "-" steht fuer leer.
+	awk -F '\t' '
+		FILENAME == ARGV[1] { split($1, f, " "); oldb[$2] = f[3]; next }
+		FILENAME == ARGV[2] { split($1, f, " "); newb[$2] = f[3]; mode[$2] = f[1]; next }
+		FILENAME == ARGV[3] { committed[$1 "\t" $2] = 1; next }
+		FILENAME == ARGV[4] { here[$2] = $1; next }
+		{
+			p = $0; o = oldb[p]; n = newb[p]; h = here[p]
+			if (h == n) next
+			action = (h == o || (h != "" && ((h "\t" p) in committed))) ? "take" : "merge"
+			printf "%s\t%s\t%s\t%s\t%s\t%s\n", action, (o == "" ? "-" : o), (n == "" ? "-" : n), \
+				(mode[p] == "" ? "-" : mode[p]), (h == "" ? "-" : h), p
+		}' "$work/old" "$work/new" "$work/committed" "$work/here" "$work/paths" > "$work/plan"
+	updated=0 merged=0 skipped=""
+	tab="$(printf '\t')"
+	while IFS="$tab" read -r action oldb newb mode here path; do
+		[ "$oldb" = "-" ] && oldb=""
+		[ "$newb" = "-" ] && newb=""
+		[ "$here" = "-" ] && here=""
+		if [ "$action" = "take" ]; then
 			# Keine eigene Aenderung: neuer Stand oder entfernen.
 			if [ -z "$newb" ]; then
 				rm -f "$path"
 			else
-				git cat-file blob "$newb" > "$work/new"
-				replace "$path" "$work/new" "$here" "$mode" || { skipped="$skipped $path"; continue; }
+				git cat-file blob "$newb" > "$work/blob"
+				replace "$path" "$work/blob" "$here" "$mode" || { skipped="$skipped $path"; continue; }
 			fi
 			updated=$((updated + 1))
 			continue
@@ -132,7 +141,7 @@ run() {
 		else
 			skipped="$skipped $path"
 		fi
-	done < "$work/paths"
+	done < "$work/plan"
 
 	short="$(git rev-parse --short "$new")"
 	echo "$old $new" > "$marker"

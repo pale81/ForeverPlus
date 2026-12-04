@@ -3,17 +3,24 @@
 	local savedFrame, savedHook, savedStock = CreateFrame, hooksecurefunc, bankView.GetCraftingStock
 	local savedProfessionsFrame, savedProfessions = ProfessionsFrame, Professions
 	local savedRecipeTypes, savedItemInfo = Enum.TradeskillRecipeType, C_Item.GetItemInfo
-	local savedTradeSkill = C_TradeSkillUI
+	local savedTradeSkill, savedTracker, savedMenu = C_TradeSkillUI, ObjectiveTrackerFrame, Menu
+	local savedQuestMap = QuestMapFrame
 	local oldDate, oldGetName = rawget(_G, "date"), rawget(_G, "ForeverPlusWorkshop")
 	local bags, bank, recorded = { [0] = { [11] = 2 }, [1] = { [11] = 1 } }, nil, nil
+	local oldTrackerPanel = rawget(_G, "ForeverPlusWorkshopTracker")
 	local listeners = upvalue(ns.RegisterEvent, "listeners")
 	local saves = workshop.cdb.recipes
 	bankView.GetCraftingStock = function() return bags, bank, recorded end
 	date = os.date
+	local linkButton, shortcut
 	CreateFrame = function(kind, name, parent)
 		local frame = savedFrame(kind, name, parent)
 		frame.GetParent = function() return parent end
 		frame.SetSize = function(self, width, height) self.w, self.h = width, height end
+		frame.SetHeight = function(self, height) self.h = height end
+		frame.SetPoint = function(self, ...) self.anchor = { ... } end
+		frame.SetChecked = function(self, checked) self.checked = checked end
+		if parent and parent == linkButton then shortcut = frame end
 		frame.SetText = function(self, value) self.text = value end
 		frame.SetNumber = frame.SetText
 		frame.GetText = function(self) return self.text end
@@ -29,7 +36,8 @@
 		return frame
 	end
 	local page, form = CreateFrame("Frame"), CreateFrame("Frame")
-	page.SchematicForm = form
+	linkButton = CreateFrame("Button", nil, page)
+	page.LinkButton, page.SchematicForm = linkButton, form
 	form.isRecraft = false
 	ProfessionsFrame = { CraftingPage = page }
 	Professions = { InLocalCraftingMode = function() return true end }
@@ -64,8 +72,23 @@
 		assert(id == recipe.recipeID and not recraft and rank == level)
 		return schematic
 	end }
+	local tracker = CreateFrame("Frame")
+	tracker.NineSlice = CreateFrame("Frame", nil, tracker)
+	local bottom, left, collapsed = 400, 900, false
+	tracker.GetLeft = function() return left end
+	tracker.NineSlice.GetBottom = function() return bottom end
+	tracker.Update = function() end
+	tracker.IsCollapsed = function() return collapsed end
+	ObjectiveTrackerFrame = tracker
+	local questMenu, settings = nil, {}
+	QuestMapFrame = { QuestsFrame = { ScrollFrame = { SettingsDropdown = settings } } }
+	Menu = { ModifyMenu = function(tag, callback)
+		assert(tag == "MENU_QUEST_MAP_FRAME_SETTINGS")
+		questMenu = callback
+	end }
 	hooksecurefunc = function(frame, method, callback)
-		assert(frame == form and method == "Init", "workshop only post-hooks the schematic form")
+		assert((frame == form and method == "Init") or (frame == tracker and (method == "Update" or method == "SetAlpha")),
+			"workshop only post-hooks native recipe selection and tracker layout")
 		local underlying = frame[method]
 		frame[method] = function(self, ...)
 			underlying(self, ...)
@@ -104,8 +127,9 @@
 			return { SetEnabled = function(_, enabled) filterEnabled = enabled end }
 		end,
 	})
-	assert(filterEnabled(), "the profession filter offers the workshop action")
-	openFromFilter()
+	assert(filterEnabled() and openFromFilter, "the profession filter offers the workshop action")
+	assert(shortcut and shortcut.anchor[2] == linkButton and shortcut.anchor[3] == "RIGHT")
+	Click(shortcut)
 	local window = _G.ForeverPlusWorkshop
 	assert(window:IsShown() and window.noRecipes:IsShown() and not window.apply.enabled)
 	local cloth = Slot(11, 2, true)
@@ -142,6 +166,61 @@
 	Fire("BAG_UPDATE_DELAYED")
 	assert(Ingredient(window, 11).values[4].text == 0, "bag updates recompute shortages")
 
+	Click(window.track)
+	local panel = _G.ForeverPlusWorkshopTracker
+	assert(workshop.cdb.trackMissing and window.track.checked and panel:IsShown())
+	assert(panel.lines[1].text == ns.L.WORKSHOP_TRACK_LINE:format(2, "Thread")
+		and panel.lines[2].text == ns.L.WORKSHOP_TRACK_LINE:format(9, "Wool")
+		and not panel.lines[3]:IsShown(), "tracker shows only positive shortages")
+	assert(panel.anchor[2] == tracker.NineSlice, "tracker docks below native objectives")
+	bottom = 65
+	tracker.NineSlice:GetScript("OnSizeChanged")(tracker.NineSlice)
+	assert(panel.anchor[3] == "TOPLEFT", "tracker follows native content resizing without an Update callback")
+	left = 10
+	tracker:Update()
+	assert(panel.anchor[1] == "TOPLEFT" and panel.anchor[3] == "TOPRIGHT", "tracker avoids left screen edge")
+	collapsed = true
+	tracker:Update()
+	assert(not panel:IsShown(), "native collapse hides the shopping tracker")
+	collapsed = false
+	tracker:Update()
+	tracker:Hide()
+	assert(panel:IsShown() and panel.anchor[3] == "TOPRIGHT", "show tracked materials with no tracked quests")
+	tracker:SetAlpha(0)
+	assert(not panel:IsShown(), "native tracker fades hide the workshop section")
+	tracker:SetAlpha(0.5)
+	assert(panel:IsShown() and panel.content:GetAlpha() == 0.5, "intermediate opacity follows the native tracker")
+	tracker:SetAlpha(1)
+
+	Click(shortcut)
+	assert(not window:IsShown() and listeners.BAG_UPDATE_DELAYED[workshop])
+	bags[0][13] = 2
+	bank[15] = 9
+	snapshotListener()
+	assert(not panel:IsShown(), "hidden worksheet still updates from bags and bank and hides completed shortages")
+	bank[15] = nil
+	Fire("BAG_UPDATE_DELAYED")
+	assert(panel:IsShown() and panel.lines[1].text == ns.L.WORKSHOP_TRACK_LINE:format(9, "Wool"),
+		"the tracker reappears when an ingredient runs short")
+	local questToggle, logLines = nil, {}
+	local menu = {
+		CreateDivider = function() end,
+		CreateButton = function() end,
+		CreateTitle = function(_, line) logLines[#logLines + 1] = line end,
+		CreateCheckbox = function(_, label, checked, toggle)
+			assert(label == ns.L.WORKSHOP_TRACK and checked())
+			questToggle = toggle
+			return { SetResponse = function() end }
+		end,
+	}
+	local questRoot = { CreateDivider = function() end, CreateButton = function() return menu end }
+	questMenu({}, questRoot)
+	assert(not questToggle and #logLines == 0, "other menus sharing the same tag stay unchanged")
+	questMenu(settings, questRoot)
+	assert(logLines[1] == panel.lines[1].text and questToggle, "the quest log exposes the tracking switch and shortages")
+	questToggle()
+	assert(not workshop.cdb.trackMissing and not panel:IsShown() and not listeners.BAG_UPDATE_DELAYED[workshop])
+	Click(shortcut)
 	page:Hide()
 	Click(window.recipes.rows[1])
 	assert(window.quantity.text == 5 and window.apply.enabled)
@@ -157,14 +236,16 @@
 	assert(not saves["1"] and Ingredient(window, 11).values[1].text == 4 and not Ingredient(window, 15),
 		"removing a pin removes only its ingredients and share of demand")
 	ns.SetOption("Workshop", "enabled", false)
-	assert(not filterEnabled() and not window:IsShown() and not listeners.BAG_UPDATE_DELAYED[workshop] and saves["2:2"],
+	assert(not filterEnabled() and not shortcut:IsShown() and not window:IsShown()
+		and not listeners.BAG_UPDATE_DELAYED[workshop] and saves["2:2"],
 		"disable closes the window and retains character plans")
 
 	wipe(saves)
 	CreateFrame, bankView.GetCraftingStock, date = savedFrame, savedStock, oldDate
 	ProfessionsFrame, Professions = savedProfessionsFrame, savedProfessions
+	ObjectiveTrackerFrame, Menu, QuestMapFrame = savedTracker, savedMenu, savedQuestMap
 	Enum.TradeskillRecipeType, C_Item.GetItemInfo, C_TradeSkillUI = savedRecipeTypes, savedItemInfo, savedTradeSkill
-	_G.ForeverPlusWorkshop = oldGetName
+	_G.ForeverPlusWorkshop, _G.ForeverPlusWorkshopTracker = oldGetName, oldTrackerPanel
 	ns.SetOption("Workshop", "enabled", true)
 	print("workshop selection, quantities and stock OK")
 end)()

@@ -192,6 +192,7 @@ Modules\TalentsTrainerSpells.lua
 Modules\ProfessionPlan.lua
 Modules\ProfessionPlanPreview.lua
 Modules\Workshop.lua
+Modules\WorkshopTracker.lua
 Modules\BuffAdvisor.lua
 Modules\BuffGlow.lua
 Modules\Visuals.lua

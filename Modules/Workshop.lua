@@ -5,7 +5,7 @@ local BankView = ns:GetModule("BankView")
 local Workshop = ns:NewModule("Workshop", {
 	title = L.WORKSHOP_TITLE,
 	defaults = { enabled = true },
-	charDefaults = { recipes = {} },
+	charDefaults = { recipes = {}, trackMissing = false },
 	options = {
 		{ key = "enabled", type = "toggle", name = L.WORKSHOP_TITLE, desc = L.WORKSHOP_DESC },
 	},
@@ -129,9 +129,9 @@ local WIDTH, HEIGHT, ROW = 530, 510, 24
 local LIST_WIDTH = WIDTH - 55
 local MAX_QUANTITY = 9999
 local COLUMNS = { 56, 58, 61, 61 }
-local window, page, form, formKey, editorRecipe, editorFromForm, pending
+local window, page, form, shortcut, formKey, editorRecipe, editorFromForm, pending
 local waitingForItems = {}
-local RefreshLists
+local Refresh, UpdateWatches
 
 local function RecipeName(recipe)
 	return recipe.level and L.WORKSHOP_RANK:format(recipe.name, recipe.level) or recipe.name
@@ -245,14 +245,14 @@ local function Apply()
 	recipe.quantity = quantity
 	Workshop.cdb.recipes[recipe.key] = recipe
 	SetEditor(recipe, editorFromForm)
-	RefreshLists()
+	Refresh()
 end
 
 local function Remove(row)
 	local key = row:GetParent().key
 	Workshop.cdb.recipes[key] = nil
 	if editorRecipe and editorRecipe.key == key then SelectCurrent(true) end
-	RefreshLists()
+	Refresh()
 end
 
 local function RecipeRow(scroll, index, recipe)
@@ -278,6 +278,11 @@ end
 
 local function HideTooltip(row)
 	if GameTooltip:IsOwned(row) then GameTooltip:Hide() end
+end
+
+function Workshop.FormatMissing(material)
+	if not material.bank and material.missing > 0 then return ("~%d"):format(material.missing) end
+	return material.missing
 end
 
 local function IngredientRow(scroll, index, material)
@@ -306,12 +311,12 @@ local function IngredientRow(scroll, index, material)
 	row.values[1]:SetText(material.required)
 	row.values[2]:SetText(material.bags)
 	row.values[3]:SetText(material.bank or "—")
-	row.values[4]:SetText(not material.bank and material.missing > 0 and ("~%d"):format(material.missing) or material.missing)
+	row.values[4]:SetText(Workshop.FormatMissing(material))
 	row.values[4]:SetTextColor(1, material.missing > 0 and 0.38 or 1, material.missing > 0 and 0.38 or 1)
 	row:Show()
 end
 
-RefreshLists = function()
+local function RenderLists(materials, stock, recorded)
 	local recipes = {}
 	for _, recipe in pairs(Workshop.cdb.recipes) do recipes[#recipes + 1] = recipe end
 	table.sort(recipes, function(a, b)
@@ -321,22 +326,8 @@ RefreshLists = function()
 	for index, recipe in ipairs(recipes) do RecipeRow(window.recipes, index, recipe) end
 	ShowRows(window.recipes, #recipes)
 	window.noRecipes:SetShown(#recipes == 0)
+	window.track:SetChecked(Workshop.IsTracking())
 
-	local bags, stock, recorded = BankView.GetCraftingStock()
-	local materials = BuildShoppingList(recipes, bags, stock)
-	wipe(waitingForItems)
-	for _, material in ipairs(materials) do
-		local name, _, _, _, _, _, _, _, _, icon = C_Item.GetItemInfo(material.id)
-		name = PlainText(name)
-		material.name = name or L.WORKSHOP_ITEM:format(material.id)
-		material.icon = ns.Number(icon)
-		if not name then waitingForItems[material.id] = true end
-	end
-	table.sort(materials, function(a, b)
-		if (a.missing > 0) ~= (b.missing > 0) then return a.missing > 0 end
-		if a.name ~= b.name then return a.name < b.name end
-		return a.id < b.id
-	end)
 	for index, material in ipairs(materials) do IngredientRow(window.materials, index, material) end
 	ShowRows(window.materials, #materials)
 	window.noMaterials:SetShown(#materials == 0 and #recipes > 0)
@@ -344,12 +335,52 @@ RefreshLists = function()
 		or L.WORKSHOP_BANK_UNKNOWN)
 end
 
+function Workshop.IsTracking()
+	return Workshop.db.enabled and Workshop.cdb.trackMissing
+end
+
+local function NeedsMaterials()
+	return Workshop.db.enabled and ((window and window:IsShown())
+		or (Workshop.IsTracking() and next(Workshop.cdb.recipes) ~= nil))
+end
+
+Refresh = function()
+	UpdateWatches()
+	if not NeedsMaterials() then
+		Workshop.UpdateTracker()
+		return
+	end
+	local bags, stock, recorded = BankView.GetCraftingStock()
+	local tracking = Workshop.IsTracking()
+	local showList = window and window:IsShown()
+	local materials = BuildShoppingList(Workshop.cdb.recipes, bags, stock)
+	local shown = {}
+	wipe(waitingForItems)
+	for _, material in ipairs(materials) do
+		if showList or material.missing > 0 then
+			local name, _, _, _, _, _, _, _, _, icon = C_Item.GetItemInfo(material.id)
+			name = PlainText(name)
+			material.name = name or L.WORKSHOP_ITEM:format(material.id)
+			material.icon = ns.Number(icon)
+			if not name then waitingForItems[material.id] = true end
+			shown[#shown + 1] = material
+		end
+	end
+	table.sort(shown, function(a, b)
+		if (a.missing > 0) ~= (b.missing > 0) then return a.missing > 0 end
+		if a.name ~= b.name then return a.name < b.name end
+		return a.id < b.id
+	end)
+	if showList then RenderLists(shown, stock, recorded) end
+	Workshop.UpdateTracker(tracking and shown or nil)
+end
+
 local function QueueRefresh()
-	if pending or not (window and window:IsShown()) then return end
+	if pending or not NeedsMaterials() then return end
 	pending = true
 	ns.After("Workshop: update inventory", 0, function()
 		pending = nil
-		if window:IsShown() then RefreshLists() end
+		if NeedsMaterials() then Refresh() end
 	end)
 end
 
@@ -358,9 +389,20 @@ local function OnItem(_, _, itemID, success)
 	if itemID and waitingForItems[itemID] and not ns.Secret(success) and success then QueueRefresh() end
 end
 
-local function WatchList(watch)
+local watching
+UpdateWatches = function()
+	local watch = not not NeedsMaterials()
+	if watching == watch then return end
+	watching = watch
 	Workshop:ToggleEvent("BAG_UPDATE_DELAYED", watch, QueueRefresh)
 	Workshop:ToggleEvent("GET_ITEM_INFO_RECEIVED", watch, OnItem)
+	if not watch then wipe(waitingForItems) end
+end
+
+function Workshop.ToggleTracking()
+	if not Workshop.db.enabled then return end
+	Workshop.cdb.trackMissing = not Workshop.cdb.trackMissing
+	Refresh()
 end
 
 local function BuildWindow()
@@ -396,6 +438,13 @@ local function BuildWindow()
 	window.quantity = quantity
 	window.apply = Button(window, L.WORKSHOP_PIN, 115, Apply)
 	window.apply:SetPoint("LEFT", quantity, "RIGHT", 8, 0)
+	window.track = CreateFrame("CheckButton", nil, window, "UICheckButtonTemplate")
+	window.track:SetSize(24, 24)
+	window.track:SetPoint("TOPLEFT", 322, -51)
+	local trackLabel = Text(window.track, "GameFontNormalSmall", L.WORKSHOP_TRACK)
+	trackLabel:SetPoint("LEFT", window.track, "RIGHT", 2, 0)
+	window.track:SetHitRectInsets(0, -trackLabel:GetStringWidth() - 2, 0, 0)
+	window.track:SetScript("OnClick", ns.Measured("Workshop: track missing ingredients", Workshop.ToggleTracking))
 
 	Text(window, "GameFontNormal", L.WORKSHOP_RECIPES):SetPoint("TOPLEFT", 16, -95)
 	window.recipes = List(window, -113, 106)
@@ -418,8 +467,7 @@ local function BuildWindow()
 	window.bank:SetPoint("BOTTOMLEFT", 16, 15)
 
 	window:SetScript("OnHide", ns.Measured("Workshop: stop watching", function()
-		WatchList(false)
-		wipe(waitingForItems)
+		UpdateWatches()
 		editorRecipe, editorFromForm = nil, nil
 	end))
 end
@@ -432,8 +480,7 @@ function Workshop.Open()
 	if not window then BuildWindow() end
 	SelectCurrent(true)
 	window:Show()
-	WatchList(true)
-	RefreshLists()
+	Refresh()
 end
 
 function Workshop.AddMenuEntries(menu)
@@ -441,20 +488,51 @@ function Workshop.AddMenuEntries(menu)
 	menu:CreateButton(L.WORKSHOP_OPEN, Workshop.Open):SetEnabled(function() return Workshop.db.enabled end)
 end
 
+local function CreateShortcut(link)
+	local button = CreateFrame("Button", nil, link)
+	button:SetSize(23, 23)
+	button:SetPoint("LEFT", link, "RIGHT", 3, 0)
+	button:SetNormalAtlas("common-button-tertiary-square-normal")
+	button:SetPushedAtlas("common-button-tertiary-square-pressed")
+	button:SetHighlightAtlas("common-button-tertiary-square-hover")
+	local icon = button:CreateTexture(nil, "ARTWORK")
+	icon:SetPoint("CENTER")
+	icon:SetSize(14, 14)
+	icon:SetAtlas("Campaign-QuestLog-LoreBook")
+	button:SetScript("OnClick", ns.Measured("Workshop: profession shortcut", function()
+		if window and window:IsShown() then window:Hide() else Workshop.Open() end
+	end))
+	button:SetScript("OnEnter", ns.Measured("Workshop: shortcut tooltip", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_TOPLEFT")
+		GameTooltip:SetText(L.WORKSHOP_OPEN)
+		GameTooltip:Show()
+	end))
+	button:SetScript("OnLeave", ns.Measured("Workshop: hide shortcut tooltip", HideTooltip))
+	button:SetScript("OnHide", ns.Measured("Workshop: hide shortcut tooltip", HideTooltip))
+	button:SetShown(Workshop.db.enabled)
+	return button
+end
+
 function Workshop:OnOptionChanged()
 	BankView:SetWorkshopListener(self.db.enabled and QueueRefresh or nil)
+	if shortcut then shortcut:SetShown(self.db.enabled) end
 	if not self.db.enabled and window then window:Hide() end
+	Refresh()
 end
 
 function Workshop:OnLogin()
+	self.InitTracker()
 	self:OnOptionChanged()
 	ns.OnAddOnLoaded("Blizzard_Professions", function()
 		page = ProfessionsFrame and ProfessionsFrame.CraftingPage
 		form = page and page.SchematicForm
 		if not form then return end
-		hooksecurefunc(form, "Init", ns.Measured("Workshop: selected recipe", function()
+		if page.LinkButton then shortcut = CreateShortcut(page.LinkButton) end
+		local selectCurrent = ns.Measured("Workshop: selected recipe", function()
 			if window and window:IsShown() then SelectCurrent(false) end
-		end))
+		end)
+		hooksecurefunc(form, "Init", selectCurrent)
+		page:HookScript("OnShow", selectCurrent)
 		page:HookScript("OnHide", ns.Measured("Workshop: leave profession", function()
 			formKey = nil
 			if window and window:IsShown() and editorFromForm then SetEditor(nil) end

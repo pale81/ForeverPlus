@@ -1,6 +1,6 @@
--- German and English speech for both dwarf voices, plus rare German and English
--- situational voice lines triggered by genuine gameplay moments.
--- Playback follows confirmed chat/game events with zero idle OnUpdate polling.
+-- German and English emote speech for dwarves and night elves, plus rare
+-- situational voice lines for male dwarves triggered by genuine gameplay moments.
+-- Playback follows chat/game events or a secure emote post-hook.
 -- Native commands, targets and animations are handled by the game.
 local _, ns = ...
 local L = ns.L
@@ -17,6 +17,10 @@ local Voice = ns:NewModule("EmoteVoice", {
 
 local MEDIA = [[Interface\AddOns\ForeverPlus\Media\EmoteVoice\]]
 local EMOTE_LOCALES = { deDE = true, enUS = true }
+local EMOTE_VOICES = {
+	Dwarf = { [2] = "DwarfMale", [3] = "DwarfFemale" },
+	NightElf = { [2] = "NightElfMale", [3] = "NightElfFemale" },
+}
 local SITUATIONAL_MEDIA = [[Interface\AddOns\ForeverPlus\Media\SituationalVoice\]]
 local SITUATIONAL_LOCALES = { deDE = true, enUS = true }
 local LOGIN_GRACE = 5
@@ -121,7 +125,7 @@ local SITUATIONAL_EVENTS = {
 Voice.SITUATIONAL_CATEGORIES = SITUATIONAL_CATEGORIES
 Voice.SITUATIONAL_LOCALES = SITUATIONAL_LOCALES
 
-local exact, patterns, noChat = {}, {}, {}
+local exact, patterns, playOnPerform = {}, {}, {}
 local known = {}
 local lastEmoteVariant = {}
 local soundHandle
@@ -139,20 +143,22 @@ local lastVariant = {}
 local lootPatternCache = {}
 local previewIndex = 0
 
-local function DwarfVoice()
+local function PlayerVoice()
 	local _, race = UnitRace("player")
 	local sex = UnitSex("player")
-	if not ns.Secret(race) and not ns.Secret(sex) and race == "Dwarf" then
-		return sex == 2 and "DwarfMale" or (sex == 3 and "DwarfFemale" or nil)
+	if ns.Secret(race) or ns.Secret(sex) or not race or not sex then
+		return
 	end
+	local voices = EMOTE_VOICES[race]
+	return voices and voices[sex]
 end
 
 function Voice.IsSupported()
-	return EMOTE_LOCALES[GetLocale()] == true and DwarfVoice() ~= nil
+	return EMOTE_LOCALES[GetLocale()] == true and PlayerVoice() ~= nil
 end
 
 function Voice.IsSituationalSupported()
-	return SITUATIONAL_LOCALES[GetLocale()] == true and DwarfVoice() == "DwarfMale"
+	return SITUATIONAL_LOCALES[GetLocale()] == true and PlayerVoice() == "DwarfMale"
 end
 
 local function SafeBool(value)
@@ -248,13 +254,15 @@ end
 local function Build()
 	wipe(exact)
 	wipe(patterns)
-	wipe(noChat)
+	wipe(playOnPerform)
 	wipe(known)
 	local catalogues = { deDE = ns.EmoteVoiceData, enUS = ns.EmoteVoiceDataEN }
 	for _, entry in ipairs(catalogues[GetLocale()] or {}) do
 		local token = entry[1]
 		known[token] = true
-		noChat[token] = #entry == 1 or nil
+		-- RUDE shares both chat lines with the native-voiced RASP.
+		-- The secure post-hook distinguishes them by their actual token.
+		playOnPerform[token] = #entry == 1 or token == "RUDE" or nil
 		for index = 2, #entry do
 			local text = entry[index]
 			if text:find("%%s") then
@@ -294,7 +302,7 @@ local function Stop()
 end
 
 local function Play(token)
-	local voice, locale = DwarfVoice(), GetLocale()
+	local voice, locale = PlayerVoice(), GetLocale()
 	if not voice or not EMOTE_LOCALES[locale] or not known[token] then
 		return false
 	end
@@ -543,7 +551,9 @@ function Voice:CHAT_MSG_TEXT_EMOTE(_, text, ...)
 		return
 	end
 	local token = self.Match(text)
-	if token then
+	if token and playOnPerform[token] then
+		return
+	elseif token then
 		Play(token)
 	else
 		Stop()
@@ -794,7 +804,7 @@ end
 function Voice.OnPerformed(token)
 	if Voice.db.enabled and Voice.IsSupported() and type(token) == "string" and not ns.Secret(token) then
 		token = token:upper()
-		if noChat[token] then
+		if playOnPerform[token] then
 			Play(token)
 		elseif not known[token] then
 			Stop()

@@ -142,15 +142,21 @@ class ReferenceClipTests(unittest.TestCase):
         clip = root / "Media/EmoteVoice/deDE/DwarfMale/BOW.mp3"
         self.assertEqual(hashlib.sha256(clip.read_bytes()).hexdigest(), manifest["reference_sha256"])
 
-    def test_all_four_voice_manifests_match_their_catalogue_and_gender(self):
+    def test_voice_manifests_match_their_catalogue_race_and_sex(self):
         root = Path(__file__).resolve().parents[1]
         base = json.loads((root / "tools/emote_voice_deDE.json").read_text())
         references = set()
-        for locale, voice, sex in [("deDE", "DwarfMale", 0), ("deDE", "DwarfFemale", 1),
-                                   ("enUS", "DwarfMale", 0), ("enUS", "DwarfFemale", 1)]:
-            name = "emote_voice_deDE.json" if (locale, sex) == ("deDE", 0) else f"emote_voice_{locale}_{voice}.json"
+        profiles = (
+            (locale, race_id, sex_id, race + sex)
+            for locale in ("deDE", "enUS")
+            for race_id, race in ((3, "Dwarf"), (4, "NightElf"))
+            for sex_id, sex in ((0, "Male"), (1, "Female"))
+        )
+        for locale, race_id, sex_id, voice in profiles:
+            name = "emote_voice_deDE.json" if (locale, voice) == ("deDE", "DwarfMale") else f"emote_voice_{locale}_{voice}.json"
             manifest = json.loads((root / "tools" / name).read_text())
-            self.assertEqual((manifest["locale"], manifest["sex_id"]), (locale, sex))
+            self.assertEqual((manifest["locale"], manifest["race_id"], manifest["sex_id"]),
+                             (locale, race_id, sex_id))
             self.assertEqual(manifest.get("voice", "DwarfMale"), voice)
             self.assertEqual(set(manifest["lines"]), set(base["lines"]))
             self.assertEqual(set(manifest["variants"]), set(base["lines"]))
@@ -158,7 +164,7 @@ class ReferenceClipTests(unittest.TestCase):
             data = root / "Data" / ("EmoteVoiceEN.lua" if locale == "enUS" else "EmoteVoice.lua")
             self.assertTrue(data.read_text().endswith(builder.variant_data(manifest)))
             references.add(manifest["reference_sha256"])
-        self.assertEqual(len(references), 4, "each profile has its own reference")
+        self.assertEqual(len(references), 8, "each profile has its own reference")
 
     def test_external_profile_reference_is_checked_without_pinning_a_runtime_clip(self):
         with tempfile.TemporaryDirectory() as folder:

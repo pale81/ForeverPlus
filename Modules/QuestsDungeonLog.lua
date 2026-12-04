@@ -3,6 +3,7 @@
 local _, ns = ...
 local L = ns.L
 local Quests = ns:GetModule("Quests")
+local Journal = ns:GetModule("DungeonJournal")
 local P = ns.QuestsPrivate
 
 local ROW_HEIGHT = 20
@@ -15,6 +16,9 @@ local ROW_HIGHLIGHT = [[Interface\QuestFrame\UI-QuestTitleHighlight]]
 
 local rowPool = {}
 local activeCount = 0
+local activeQuests = {}
+local questInstances = {}
+local indexedInstances
 local requested = {}
 local hooked = false
 local menuHooked = false
@@ -84,6 +88,7 @@ local function OnRowEnter(self)
 	else
 		GameTooltip:AddLine(L.QUESTS_DUNGEON_LOG_AVAILABLE:format(quest.instanceName), GRAY_FONT_COLOR:GetRGB())
 	end
+	Journal.AddQuestRequirements(quest.id, quest.name, QuestTitle)
 	local point, canSet = PickupPoint(quest.id)
 	if point then
 		local map = C_Map.GetMapInfo(point[1])
@@ -109,7 +114,22 @@ local function OnRowLeave(self)
 	if self.HighlightTexture then
 		self.HighlightTexture:Hide()
 	end
-	GameTooltip:Hide()
+	if GameTooltip:IsOwned(self) then
+		GameTooltip:Hide()
+	end
+end
+
+local function OnTitleEnter(_, button, questID)
+	questID = ns.Number(questID)
+	if not (Quests.db.dungeonLogQuests and questID and activeQuests[questID]) or GameTooltip:IsForbidden()
+		or not GameTooltip:IsOwned(button) then
+		return
+	end
+	local info = button.info
+	local title = not ns.Secret(info) and info and Text(info.title)
+	if title and Journal.AddQuestRequirements(questID, title, QuestTitle) then
+		GameTooltip:Show()
+	end
 end
 
 local function OnRowClick(self, button)
@@ -188,17 +208,15 @@ local function AcquireRow(contents, index)
 	return row
 end
 
-local function HideRows()
-	local hadShown = activeCount > 0
-	for i = 1, #rowPool do
+local function HideRows(first, last)
+	for i = first, last do
 		local row = rowPool[i]
+		OnRowLeave(row)
 		row.quest = nil
 		row.layoutIndex = nil
 		row.ignoreInLayout = true
 		row:Hide()
 	end
-	activeCount = 0
-	return hadShown
 end
 
 local function SearchFilter()
@@ -225,133 +243,120 @@ local function MatchesFilter(filter, name, instanceName)
 		or instanceName:lower():find(filter, 1, true) ~= nil
 end
 
+local function GetInstanceAnchors(titlePool, info)
+	local instances = ns.DungeonJournalData and ns.DungeonJournalData.instances
+	if not instances then
+		return {}
+	end
+	if instances ~= indexedInstances then
+		indexedInstances = instances
+		wipe(questInstances)
+		for instanceID, entry in pairs(instances) do
+			for _, quest in ipairs(entry.quests or {}) do
+				questInstances[quest[1]] = instanceID
+			end
+		end
+	end
+
+	local anchors, byInstance, byHeader = {}, {}, {}
+	for button in titlePool:EnumerateActive() do
+		local questID = ns.Number(button.questID)
+		local layoutIndex = ns.Number(button.layoutIndex)
+		if questID and questID > 0 and layoutIndex and button:IsShown() then
+			-- A known quest may be listed under an outdoor zone. The header is
+			-- still useful for live dungeon quests absent from the catalog.
+			local displayInfo = button.info
+			local header = not ns.Secret(displayInfo) and displayInfo and displayInfo.header
+			local headerTitle = not ns.Secret(header) and header and Text(header.title)
+			local instanceID = questInstances[questID]
+			if not instanceID and headerTitle then
+				if byHeader[headerTitle] == nil then
+					byHeader[headerTitle] = info.FindInstanceByName(headerTitle) or false
+				end
+				instanceID = byHeader[headerTitle]
+			end
+			if instanceID then
+				activeQuests[questID] = true
+				local anchor = byInstance[instanceID]
+				if not anchor then
+					anchor = { id = instanceID }
+					byInstance[instanceID] = anchor
+					anchors[#anchors + 1] = anchor
+				end
+				if not anchor.layoutIndex or layoutIndex > anchor.layoutIndex then
+					anchor.layoutIndex = layoutIndex
+					anchor.leftPadding = ns.Number(button.leftPadding, DEFAULT_LEFT_PADDING)
+				end
+			end
+		end
+	end
+	table.sort(anchors, function(a, b) return a.layoutIndex < b.layoutIndex end)
+	return anchors
+end
+
 local function UpdateDungeonQuests()
 	local contents = QuestScrollFrame and QuestScrollFrame.Contents
-	local headerPool = QuestScrollFrame and QuestScrollFrame.headerFramePool
 	local titlePool = QuestScrollFrame and QuestScrollFrame.titleFramePool
-	if not (contents and headerPool and titlePool) then
+	wipe(activeQuests)
+	if not (contents and titlePool) then
 		return
 	end
 
-	local hadShown = HideRows()
+	local previousCount = activeCount
+	activeCount = 0
 	local info = ns.MapEntranceInfo
-	if not (Quests.db.dungeonLogQuests and info and info.FindInstanceByName and info.AvailableQuests) then
-		if hadShown and type(contents.Layout) == "function" then
-			contents:Layout()
-		end
-		return
-	end
-
-	local headers = {}
-	for button in headerPool:EnumerateActive() do
-		local layoutIndex = ns.Number(button.layoutIndex)
-		if layoutIndex and button:IsShown() then
-			headers[#headers + 1] = {
-				layoutIndex = layoutIndex,
-				title = Text(button:GetText()),
-				logIndex = ns.Number(button.questLogIndex),
-			}
-		end
-	end
-	if #headers == 0 then
-		if hadShown and type(contents.Layout) == "function" then
-			contents:Layout()
-		end
-		return
-	end
-	table.sort(headers, function(a, b)
-		return a.layoutIndex < b.layoutIndex
-	end)
-
-	local titles = {}
-	local leftPadding = DEFAULT_LEFT_PADDING
-	for button in titlePool:EnumerateActive() do
-		local layoutIndex = ns.Number(button.layoutIndex)
-		if layoutIndex and button:IsShown() then
-			titles[#titles + 1] = layoutIndex
-			if type(button.leftPadding) == "number" then
-				leftPadding = button.leftPadding
+	local hoveredRow
+	if Quests.db.dungeonLogQuests and info then
+		local anchors = GetInstanceAnchors(titlePool, info)
+		local bundled = ns.QuestieDB.Bundled()
+		local filter = SearchFilter()
+		for _, anchor in ipairs(anchors) do
+			local entry = indexedInstances[anchor.id]
+			local instanceName = Text(GetRealZoneText(anchor.id)) or entry.name[GetLocale() == "deDE" and 2 or 1] or entry.name[1]
+			local rows = {}
+			for _, quest in ipairs(info.AvailableQuests(anchor.id)) do
+				local name = QuestTitle(quest.id, bundled, quest.fallbackName)
+				if MatchesFilter(filter, name, instanceName) then
+					rows[#rows + 1] = { id = quest.id, name = name, level = quest.level, instanceName = instanceName }
+				end
 			end
-		end
-	end
-	if #titles == 0 then
-		if hadShown and type(contents.Layout) == "function" then
-			contents:Layout()
-		end
-		return
-	end
-
-	local bundled = ns.QuestieDB and ns.QuestieDB.Bundled and ns.QuestieDB.Bundled()
-	local filter = SearchFilter()
-	local usedInstances = {}
-
-	for i, header in ipairs(headers) do
-		local logInfo = header.logIndex and C_QuestLog.GetInfo(header.logIndex)
-		local collapsed = logInfo and not ns.Secret(logInfo.isCollapsed) and logInfo.isCollapsed
-		local headerTitle = header.title or (logInfo and Text(logInfo.title))
-		if not collapsed and headerTitle then
-			local instanceID = info.FindInstanceByName(headerTitle)
-			if instanceID and not usedInstances[instanceID] then
-				local nextLayout = headers[i + 1] and headers[i + 1].layoutIndex or math.huge
-				local lastTitleLayout
-				for _, titleLayout in ipairs(titles) do
-					if titleLayout > header.layoutIndex and titleLayout < nextLayout then
-						if not lastTitleLayout or titleLayout > lastTitleLayout then
-							lastTitleLayout = titleLayout
-						end
-					end
+			table.sort(rows, function(a, b)
+				local levelA, levelB = a.level or 0, b.level or 0
+				if levelA ~= levelB then
+					return levelA < levelB
 				end
-				if lastTitleLayout then
-					usedInstances[instanceID] = true
-					local available = info.AvailableQuests(instanceID)
-					local rows = {}
-					for _, quest in ipairs(available) do
-						local name = QuestTitle(quest.id, bundled, quest.fallbackName)
-						if MatchesFilter(filter, name, headerTitle) then
-							rows[#rows + 1] = {
-								id = quest.id,
-								name = name,
-								level = quest.level,
-								instanceID = instanceID,
-								instanceName = headerTitle,
-							}
-						end
-					end
-					table.sort(rows, function(a, b)
-						local levelA, levelB = a.level or 0, b.level or 0
-						if levelA ~= levelB then
-							return levelA < levelB
-						end
-						if a.name ~= b.name then
-							return Less(a.name, b.name)
-						end
-						return a.id < b.id
-					end)
-					for idx, quest in ipairs(rows) do
-						if idx >= 999 then
-							break
-						end
-						activeCount = activeCount + 1
-						local row = AcquireRow(contents, activeCount)
-						row.quest = quest
-						row.ignoreInLayout = nil
-						row.layoutIndex = lastTitleLayout + idx * 0.001
-						row.leftPadding = leftPadding
-						row.topPadding = idx == 1 and 4 or 1
-						row.Text:SetText(quest.name)
-						row.Text:SetTextColor(NORMAL_R, NORMAL_G, NORMAL_B)
-						if row.HighlightTexture then
-							row.HighlightTexture:Hide()
-						end
-						row:Show()
-					end
+				if a.name ~= b.name then
+					return Less(a.name, b.name)
 				end
+				return a.id < b.id
+			end)
+			for idx, quest in ipairs(rows) do
+				activeCount = activeCount + 1
+				local row = AcquireRow(contents, activeCount)
+				if GameTooltip:IsOwned(row) then
+					hoveredRow = row
+				end
+				row.quest = quest
+				row.ignoreInLayout = nil
+				row.layoutIndex = anchor.layoutIndex + idx / (#rows + 1)
+				row.leftPadding = anchor.leftPadding
+				row.topPadding = idx == 1 and 4 or 1
+				row.Text:SetText(quest.name)
+				row:Show()
 			end
 		end
 	end
 
-	if (activeCount > 0 or hadShown) and type(contents.Layout) == "function" then
+	HideRows(activeCount + 1, previousCount)
+	if activeCount > 0 or previousCount > 0 then
 		contents:Layout()
+	end
+	if hoveredRow and GameTooltip:IsOwned(hoveredRow) then
+		if hoveredRow:IsMouseOver() then
+			OnRowEnter(hoveredRow)
+		else
+			OnRowLeave(hoveredRow)
+		end
 	end
 end
 
@@ -382,10 +387,12 @@ function P.InitDungeonLog()
 	if not hooked and QuestLogQuests_Update then
 		hooked = true
 		hooksecurefunc("QuestLogQuests_Update", ns.Measured("Quests: dungeon log quests", UpdateDungeonQuests))
+		EventRegistry:RegisterCallback("QuestMapLogTitleButton.OnEnter", ns.Measured("Quests: dungeon log title hover", OnTitleEnter))
 	end
 	Quests.HookDungeonLogMenu()
 	Quests:RegisterEvent("QUEST_DATA_LOAD_RESULT", function(_, _, questID, success)
-		if success and requested[questID] then
+		questID = ns.Number(questID)
+		if questID and requested[questID] and not ns.Secret(success) and success then
 			requested[questID] = nil
 			if IsLogVisible() then
 				UpdateDungeonQuests()

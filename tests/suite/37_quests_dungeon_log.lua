@@ -6,6 +6,9 @@ do
 	local info = ns.MapEntranceInfo
 
 	local saved = {
+		GameTooltip = GameTooltip,
+		GRAY_FONT_COLOR = GRAY_FONT_COLOR,
+		NORMAL_FONT_COLOR = NORMAL_FONT_COLOR,
 		QuestScrollFrame = rawget(_G, "QuestScrollFrame"),
 		WorldMapFrame = rawget(_G, "WorldMapFrame"),
 		C_QuestLog = C_QuestLog,
@@ -26,13 +29,14 @@ do
 		instances = ns.DungeonJournalData.instances,
 	}
 
-	-- Minimal fake instance (9999) with 4 quests:
+	-- Minimal fake instance (9999) with character eligibility and prerequisites:
 	-- 9001: active in quest log
 	-- 9002: available Alliance quest (level 18), startPoint on map 1436 (Westfall)
 	-- 9003: available Alliance quest (level 20), startPoint on map 1453 (Stormwind)
 	-- 9004: Horde-only quest (must be filtered out for Alliance)
 	-- 9005: completed quest (must be filtered out)
 	-- 9006: requires level 30 (must be filtered out for level 22)
+	-- 9007: locked until the currently active quest is turned in
 	local fakeInstances = {
 		[9999] = {
 			name = { "Test Deadmines", "Test-Todesminen" },
@@ -46,14 +50,23 @@ do
 				{ 9004, "H", 18, nil, "Horde Only Quest" },
 				{ 9005, "A", 18, nil, "Already Completed" },
 				{ 9006, "A", 30, nil, "Too High Level" },
+				{ 9007, "A", 18, nil, "Locked Follow-up" },
 			},
+		},
+		[9998] = {
+			name = { "Test Stockade", "Test-Verlies" },
+			quests = { { 9010, "A", 18, nil, "Stockade Pickup" } },
 		},
 	}
 	ns.DungeonJournalData.instances = fakeInstances
 
 	local questMeta = {
-		[9002] = { name = "Oh Brother...", startPoints = { { 1436, 42.5, 71.2 } } },
+		[8999] = { name = "First Prerequisite" },
+		[9001] = { name = "Active Dungeon Quest", startRequiresAll = { 9005 } },
+		[9002] = { name = "Oh Brother...", startPoints = { { 1436, 42.5, 71.2 } }, startRequiresAll = { 9005 } },
 		[9003] = { name = "Collecting Memories", startPoints = { { 1453, 60.1, 30.4 } } },
+		[9005] = { name = "Direct Prerequisite", startRequiresAll = { 8999 } },
+		[9007] = { startRequiresAll = { 9001 } },
 	}
 	ns.QuestieDB.Bundled = function()
 		return {
@@ -61,6 +74,13 @@ do
 				Exists = function(id) return questMeta[id] ~= nil end,
 				Get = function(id, field)
 					return questMeta[id] and questMeta[id][field]
+				end,
+				GetAll = function(id, fields)
+					local values = {}
+					for i, field in ipairs(fields) do
+						values[i] = questMeta[id] and questMeta[id][field]
+					end
+					return values
 				end,
 			},
 		}
@@ -75,22 +95,23 @@ do
 	end
 	GetProfessions = function() return nil end
 
-	local headerCollapsed = false
+	local header = { isHeader = true, title = "Westfall" }
+	local active = { isHeader = false, questID = 9001, title = "Active Dungeon Quest", header = header }
+	local stockadeHeader = { isHeader = true, title = "Test-Verlies" }
+	local stockadeQuest = { isHeader = false, questID = 9011, title = "Live Quest", header = stockadeHeader }
+	local log = { header, active, stockadeHeader, stockadeQuest }
+	local activeInLog, stockadeInLog = false, false
+	local localizedTitles, requests = {}, {}
 	C_QuestLog = {
-		GetNumQuestLogEntries = function() return 2 end,
-		GetInfo = function(index)
-			if index == 1 then
-				return { isHeader = true, title = "Test Deadmines", isCollapsed = headerCollapsed }
-			elseif index == 2 then
-				return { isHeader = false, questID = 9001, title = "Active Dungeon Quest" }
-			end
-		end,
+		GetNumQuestLogEntries = function() return stockadeInLog and 4 or activeInLog and 2 or 0 end,
+		GetInfo = function(index) return log[index] end,
 		IsQuestFlaggedCompleted = function(id) return id == 9005 end,
-		GetLogIndexForQuestID = function(id) return id == 9001 and 2 or nil end,
-		GetTitleForQuestID = function(id)
-			return questMeta[id] and questMeta[id].name
+		GetLogIndexForQuestID = function(id)
+			if activeInLog and id == 9001 then return 2 end
+			if stockadeInLog and id == 9011 then return 4 end
 		end,
-		RequestLoadQuestByID = function() end,
+		GetTitleForQuestID = function(id) return localizedTitles[id] end,
+		RequestLoadQuestByID = function(id) requests[id] = (requests[id] or 0) + 1 end,
 	}
 
 	local userWp, superTracked, canSetMap = nil, false, true
@@ -134,13 +155,13 @@ do
 	function contents:Layout() layoutCalls = layoutCalls + 1 end
 
 	local headerBtn = NewFrame("Button", nil, contents)
-	function headerBtn:GetText() return "Test Deadmines" end
+	function headerBtn:GetText() return header.title end
 	headerBtn.layoutIndex = 1
 	headerBtn.questLogIndex = 1
 	headerBtn:Show()
 
 	local otherHeader = NewFrame("Button", nil, contents)
-	function otherHeader:GetText() return "Elwynn Forest" end
+	function otherHeader:GetText() return stockadeHeader.title end
 	otherHeader.layoutIndex = 3
 	otherHeader.questLogIndex = 3
 	otherHeader:Show()
@@ -148,7 +169,22 @@ do
 	local titleBtn = NewFrame("Button", nil, contents)
 	titleBtn.layoutIndex = 2
 	titleBtn.leftPadding = 4
-	titleBtn:Show()
+	titleBtn.questID, titleBtn.info = active.questID, active
+	titleBtn:Hide()
+
+	local otherTitle = NewFrame("Button", nil, contents)
+	otherTitle.layoutIndex = 4
+	otherTitle.questID, otherTitle.info = stockadeQuest.questID, stockadeQuest
+	otherTitle:Hide()
+
+	local tooltip = NewFrame("GameTooltip")
+	function tooltip:SetOwner(owner) self.owner, self.lines = owner, {} end
+	function tooltip:IsOwned(owner) return self.owner == owner end
+	function tooltip:AddLine(line) self.lines[#self.lines + 1] = line end
+	function tooltip:Hide() self.owner, self.shown = nil, false end
+	GameTooltip = tooltip
+	GRAY_FONT_COLOR = { GetRGB = function() return 0.5, 0.5, 0.5 end }
+	NORMAL_FONT_COLOR = { GetRGB = function() return 1, 0.82, 0 end }
 
 	local searchText = ""
 	local searchBox = NewFrame("EditBox")
@@ -169,7 +205,7 @@ do
 	_G.QuestScrollFrame = NewFrame("ScrollFrame")
 	_G.QuestScrollFrame.Contents = contents
 	_G.QuestScrollFrame.headerFramePool = MakePool({ headerBtn, otherHeader })
-	_G.QuestScrollFrame.titleFramePool = MakePool({ titleBtn })
+	_G.QuestScrollFrame.titleFramePool = MakePool({ otherTitle, titleBtn })
 	_G.QuestScrollFrame.SearchBox = searchBox
 	_G.QuestScrollFrame:Show()
 
@@ -189,6 +225,10 @@ do
 	quests.db.wowheadLink = true
 	assert(info.FindInstanceByName("Test Deadmines") == 9999, "FindInstanceByName resolves instance")
 	P.UpdateDungeonLogQuests()
+	assert(#ShownRows() == 0, "no suggestions before a dungeon quest is accepted")
+	activeInLog = true
+	titleBtn:Show()
+	P.UpdateDungeonLogQuests()
 
 	local shown = ShownRows()
 	assert(#shown == 2, "only the 2 available Alliance quests are shown, got " .. #shown)
@@ -196,6 +236,46 @@ do
 	assert(shown[1].layoutIndex > 2 and shown[1].layoutIndex < 3, "placed between active quest and next header")
 	assert(shown[2].layoutIndex > shown[1].layoutIndex and shown[2].layoutIndex < 3, "strictly increasing layoutIndex")
 	assert(layoutCalls == 1, "Contents:Layout called after adding rows")
+
+	-- Both the native title and suggestions use the journal's recursive prerequisites.
+	local cursorOverRow = true
+	shown[1].IsMouseOver = function() return cursorOverRow end
+	shown[1]:GetScript("OnEnter")(shown[1])
+	local tip = table.concat(tooltip.lines, "\n")
+	assert(tip:find(ns.L.JOURNAL_QUEST_REQUIREMENTS, 1, true)
+		and tip:find("Direct Prerequisite  ·  " .. ns.L.JOURNAL_DONE, 1, true)
+		and tip:find("    • First Prerequisite", 1, true), "suggestion tooltip shows the full known chain with completion")
+	assert(requests[8999] == 1, "unknown prerequisite title is requested once")
+	local listeners = uv(ns.RegisterEvent, "listeners")
+	local titleLoaded = listeners.QUEST_DATA_LOAD_RESULT[quests]
+	localizedTitles[8999] = "Localized Prerequisite"
+	titleLoaded(quests, "QUEST_DATA_LOAD_RESULT", 8999, true)
+	assert(table.concat(tooltip.lines, "\n"):find("Localized Prerequisite", 1, true),
+		"hovered suggestion refreshes when the prerequisite name arrives")
+	shown[1]:GetScript("OnLeave")(shown[1])
+
+	tooltip:SetOwner(titleBtn)
+	tooltip:AddLine("Blizzard quest tooltip")
+	local onTitleEnter = uv(P.InitDungeonLog, "OnTitleEnter")
+	onTitleEnter(nil, titleBtn, titleBtn.questID)
+	assert(tooltip.lines[1] == "Blizzard quest tooltip"
+		and table.concat(tooltip.lines, "\n"):find("Localized Prerequisite", 1, true),
+		"native quest hover keeps existing lines and appends the known prerequisites")
+
+	stockadeInLog = true
+	otherTitle:Show()
+	P.UpdateDungeonLogQuests()
+	shown = ShownRows()
+	assert(#shown == 3 and shown[3].quest.id == 9010 and shown[3].layoutIndex > 4,
+		"a live quest under a localized dungeon header activates only that dungeon's suggestions")
+	tooltip:SetOwner(otherTitle)
+	tooltip:AddLine("Stockade native tooltip")
+	onTitleEnter(nil, otherTitle, otherTitle.questID)
+	assert(#tooltip.lines == 1, "a quest without known prerequisites keeps its original tooltip")
+	tooltip:Hide()
+	stockadeInLog = false
+	otherTitle:Hide()
+	P.UpdateDungeonLogQuests()
 
 	-- 2. Left-click sets waypoint + super-track AND switches world map to pickup zone.
 	local clickHandler = shown[1]:GetScript("OnClick")
@@ -220,20 +300,38 @@ do
 	clickHandler(shown[1], "RightButton")
 	assert(editShown and editShown.url:find("9002", 1, true), "right-click opens Wowhead link")
 
-	-- 5. Search box filters available dungeon quests.
+	-- 5. Search filters suggestions and refreshes a pooled row under the cursor.
+	shown[1]:GetScript("OnEnter")(shown[1])
 	searchText = "memories"
 	P.UpdateDungeonLogQuests()
 	shown = ShownRows()
 	assert(#shown == 1 and shown[1].quest.id == 9003, "search filter narrows available dungeon quests")
+	assert(tooltip:IsOwned(shown[1]) and tooltip.lines[1] == "Collecting Memories",
+		"a reused row under the cursor shows its new quest tooltip")
+	cursorOverRow = false
 	searchText = ""
+	P.UpdateDungeonLogQuests()
+	assert(not tooltip:IsShown(), "moving a refreshed row off the cursor closes its tooltip")
+	cursorOverRow = true
 
 	-- 6. Collapsed dungeon header hides available quests.
-	headerCollapsed = true
+	shown[1]:GetScript("OnEnter")(shown[1])
+	header.isCollapsed = true
+	titleBtn:Hide()
 	P.UpdateDungeonLogQuests()
-	assert(#ShownRows() == 0, "collapsed header shows no available dungeon quests")
-	headerCollapsed = false
+	assert(#ShownRows() == 0 and not tooltip:IsShown(), "collapsed header hides its suggestions and hovered tooltip")
+	header.isCollapsed = false
+	titleBtn:Show()
 	P.UpdateDungeonLogQuests()
 	assert(#ShownRows() == 2, "expanding header restores available dungeon quests")
+
+	activeInLog = false
+	titleBtn:Hide()
+	P.UpdateDungeonLogQuests()
+	assert(#ShownRows() == 0, "removing the last active dungeon quest removes its suggestions")
+	activeInLog = true
+	titleBtn:Show()
+	P.UpdateDungeonLogQuests()
 
 	-- 7. Turning the option off hides all rows and re-layouts.
 	local beforeLayout = layoutCalls
@@ -256,6 +354,8 @@ do
 	ns.DungeonJournalData.instances = saved.instances
 	quests.db.dungeonLogQuests = saved.dungeonLogQuests
 	quests.db.wowheadLink = saved.wowheadLink
+	GameTooltip = saved.GameTooltip
+	GRAY_FONT_COLOR, NORMAL_FONT_COLOR = saved.GRAY_FONT_COLOR, saved.NORMAL_FONT_COLOR
 	_G.QuestScrollFrame = saved.QuestScrollFrame
 	_G.WorldMapFrame = saved.WorldMapFrame
 	C_QuestLog = saved.C_QuestLog

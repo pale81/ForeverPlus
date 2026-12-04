@@ -292,7 +292,7 @@ local function IsRequirementMet(id, needsActive)
 	return not ns.Secret(completed) and completed
 end
 
-local function AddQuestRequirements(id, name, bundled, path, depth)
+local function AddQuestRequirements(id, name, bundled, resolveTitle, path, depth)
 	local requirements = bundled.Quest.GetAll(id, REQUIREMENT_FIELDS)
 	if not requirements then return end
 	local all, any, parent = unpack(requirements, 1, 3)
@@ -311,7 +311,7 @@ local function AddQuestRequirements(id, name, bundled, path, depth)
 		end
 		for _, requiredID in ipairs(group) do
 			if not path[requiredID] then
-				local requiredName = QuestTitle(requiredID, bundled)
+				local requiredName = resolveTitle(requiredID, bundled)
 				local title = requiredName
 				if (requiredName == name or label == L.JOURNAL_QUEST_REQUIREMENTS_ANY) and requiredName ~= L.JOURNAL_QUEST_ID:format(requiredID) then
 					title = title .. (" |cffaaaaaa#%d|r"):format(requiredID)
@@ -322,7 +322,7 @@ local function AddQuestRequirements(id, name, bundled, path, depth)
 					if not needsActive then title = title .. "  ·  " .. STATUS.done end
 				end
 				GameTooltip:AddLine(prefix .. "• " .. title, r, g, b, true)
-				AddQuestRequirements(requiredID, requiredName, bundled, path, depth + (label and 2 or 1))
+				AddQuestRequirements(requiredID, requiredName, bundled, resolveTitle, path, depth + (label and 2 or 1))
 			end
 		end
 	end
@@ -330,6 +330,14 @@ local function AddQuestRequirements(id, name, bundled, path, depth)
 	AddGroup(any, any and #any > 1 and L.JOURNAL_QUEST_REQUIREMENTS_ANY)
 	if parent then AddGroup({ parent }, L.JOURNAL_QUEST_REQUIREMENTS_ACTIVE, true) end
 	path[id] = nil
+	return true
+end
+
+function Journal.AddQuestRequirements(id, name, resolveTitle)
+	local bundled = ns.QuestieDB.Bundled()
+	if bundled and bundled.Quest and bundled.Quest.GetAll then
+		return AddQuestRequirements(id, name, bundled, resolveTitle or QuestTitle, {}, 0)
+	end
 end
 
 local function QuestTooltip(row)
@@ -341,8 +349,7 @@ local function QuestTooltip(row)
 		local text = Text(objective.text)
 		if text then GameTooltip:AddLine(text, 0.85, 0.85, 0.85, true) end
 	end
-	local bundled = ns.QuestieDB.Bundled()
-	if bundled then AddQuestRequirements(quest.id, quest.name, bundled, {}, 0) end
+	Journal.AddQuestRequirements(quest.id, quest.name)
 	local point, canSet = PickupPoint(quest.id)
 	if point then
 		local map = C_Map.GetMapInfo(point[1])

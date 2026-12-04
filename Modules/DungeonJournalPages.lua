@@ -15,6 +15,50 @@ local german, requested, requestedItems, tabs = P.german, P.requested, P.request
 local dungeonMapButton, shortcutInstance, bindingUpdatePending
 local emptyKeys = {}
 local boundMapKeys = emptyKeys
+local WISHLIST_STAR = "PetJournal-FavoritesIcon"
+
+local function RefreshGroupWishes()
+	local finder = ns:GetModule("GroupFinder")
+	if finder and finder.RefreshLootWishes then finder.RefreshLootWishes() end
+end
+
+local function WishlistTooltip(button)
+	local wanted = P.WantedLoot(P.selection)
+	Tooltip(button, wanted and wanted[button:GetParent().item.id] and L.JOURNAL_UNWISH or L.JOURNAL_WISH)
+	GameTooltip:Show()
+end
+
+local function UpdateWishlistStar(row, shown, wish)
+	if shown and not row.wishlistStar then
+		local button = CreateFrame("Button", nil, row)
+		button:SetSize(24, 24)
+		button:SetPoint("RIGHT", -6, 0)
+		button:SetHighlightTexture([[Interface\Buttons\UI-Common-MouseHilight]], "ADD")
+		local icon = button:CreateTexture(nil, "ARTWORK")
+		icon:SetAtlas(WISHLIST_STAR)
+		icon:SetSize(17, 17)
+		icon:SetPoint("CENTER")
+		button.icon = icon
+		button:SetScript("OnEnter", ns.Measured("DungeonJournal: wishlist tooltip", WishlistTooltip))
+		button:SetScript("OnLeave", GameTooltip_Hide)
+		button:SetScript("OnClick", ns.Measured("DungeonJournal: toggle wish", function(self)
+			P.ToggleWantedLoot(P.selection, self:GetParent().item.id)
+			P.Render(false)
+			RefreshGroupWishes()
+			if self:IsVisible() then WishlistTooltip(self) else GameTooltip:Hide() end
+		end))
+		row.wishlistStar = button
+	end
+	local button = row.wishlistStar
+	if not button then return end
+	button:SetShown(shown)
+	row.text:SetPoint("RIGHT", shown and -34 or -8, 0)
+	row.sub:SetPoint("RIGHT", shown and -34 or -8, 0)
+	if shown then
+		button.icon:SetDesaturated(not wish)
+		button.icon:SetAlpha(wish and 1 or 0.48)
+	end
+end
 
 -- Same comparison as in the bags. The list refreshes when pending item data arrives.
 local function UpgradeState(id)
@@ -133,6 +177,16 @@ local function BossPin(image, index)
 		pin = CreateFrame("Button", nil, image.viewport)
 		pin:SetSize(20, 20)
 		pin:SetNormalTexture(ICON.boss)
+		pin.wishlistGlow = pin:CreateTexture(nil, "BACKGROUND")
+		pin.wishlistGlow:SetTexture([[Interface\Buttons\UI-Common-MouseHilight]])
+		pin.wishlistGlow:SetBlendMode("ADD")
+		pin.wishlistGlow:SetVertexColor(1, 0.72, 0.22)
+		pin.wishlistGlow:SetPoint("CENTER")
+		pin.wishlistGlow:SetSize(34, 34)
+		pin.wishlistStar = pin:CreateTexture(nil, "OVERLAY")
+		pin.wishlistStar:SetAtlas(WISHLIST_STAR)
+		pin.wishlistStar:SetPoint("CENTER", pin, "TOPRIGHT", -1, -1)
+		pin.wishlistStar:SetSize(12, 12)
 		pin:SetHighlightTexture([[Interface\Buttons\UI-Common-MouseHilight]], "ADD")
 		pin:SetScript("OnClick", ns.Measured("DungeonJournal: open boss", OpenBoss))
 		pin:SetScript("OnEnter", ns.Measured("DungeonJournal: boss tooltip", BossTooltip))
@@ -146,6 +200,7 @@ end
 
 local function DrawBossPins(image, entry)
 	local count, locations = 0, {}
+	local wanted = P.WantedLoot(P.selection)
 	if P.mapPage ~= 0 and image.hasArt and Journal.db.bossDetails then
 		for index, boss in ipairs(entry.bosses) do
 			local info = bossData[boss[1]]
@@ -162,8 +217,14 @@ local function DrawBossPins(image, entry)
 					pin = BossPin(image, count)
 					pin.boss, pin.bossIndex, pin.x, pin.y, pin.overlaps = boss, index, x, y, false
 					locations[key] = pin
+					pin.wishlistGlow:Hide()
+					pin.wishlistStar:Hide()
 					pin:UnlockHighlight()
 					pin:SetFrameLevel(image.viewport:GetFrameLevel() + 2)
+				end
+				if P.BossHasWantedLoot(wanted, boss) then
+					pin.wishlistGlow:Show()
+					pin.wishlistStar:Show()
 				end
 				if P.selectedBoss == index then
 					pin:LockHighlight()
@@ -313,6 +374,8 @@ P.Render = function(reset)
 	P.frame.listNote:SetShown(not (map or bossDetails))
 	P.frame.character:SetShown(quests)
 	P.frame.upgradesOnly:SetShown(loot and UpgradesAvailable() and true or false)
+	P.frame.wishlist:SetShown(loot)
+	P.frame.wishlist:SetChecked(Journal.db.lootWishlist)
 	P.frame.empty:Hide()
 	P.frame.art:SetTexture(entry.art ~= 0 and entry.art or nil)
 	P.frame.name:SetText(Name(P.selection, entry))
@@ -350,11 +413,14 @@ P.Render = function(reset)
 			or Journal.db.bossDetails and L.JOURNAL_BOSS_CLICK or L.JOURNAL_BOSS_NOTE)
 	end
 	local sources = ns:GetModule("LootSources")
+	local wanted = P.WantedLoot(P.selection)
 	for index, record in ipairs(rows) do
 		local row = Row(P.frame.entries, index, OpenEntry)
 		row.item = loot and record
 		row.quest = quests and record
 		row.boss, row.bossIndex, row.overlaps = not (quests or loot) and record, index, false
+		UpdateWishlistStar(row, loot and Journal.LootWishlistEnabled(), loot and wanted and wanted[record.id])
+		row.selectedArt:SetShown(row.boss and P.BossHasWantedLoot(wanted, row.boss))
 		if not row:GetScript("OnEnter") then
 			row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 			row:HookScript("OnEnter", ns.Measured("DungeonJournal: entry tooltip", EntryTooltip))
@@ -377,7 +443,8 @@ P.Render = function(reset)
 			row.icon:SetDesaturated(false)
 			row.text:SetText(name)
 			if color then row.text:SetTextColor(color.r, color.g, color.b) end
-			row.sub:SetText(BossName(record.boss) .. "  ·  " .. sources.DropRate(record.drops, record.windows))
+			row.sub:SetText(record.boss and (BossName(record.boss) .. "  ·  " .. sources.DropRate(record.drops, record.windows))
+				or L.JOURNAL_WISH_NO_SOURCE)
 			row.sub:SetTextColor(GRAY_FONT_COLOR:GetRGB())
 		elseif quests then
 			row.icon:SetTexture(record.state == "done" and ICON.done or ICON.quest)
@@ -674,6 +741,20 @@ local function CreateJournal()
 		GameTooltip:Show()
 	end))
 	panel.upgradesOnly:SetScript("OnLeave", GameTooltip_Hide)
+	panel.wishlist = CreateFrame("CheckButton", nil, detail, "UICheckButtonTemplate")
+	panel.wishlist:SetSize(26, 26)
+	panel.wishlist.Text:SetText(L.JOURNAL_WISHLIST)
+	local wishlistTextWidth = panel.wishlist.Text:GetStringWidth()
+	panel.wishlist:SetPoint("BOTTOMRIGHT", detail, "TOPRIGHT", -12 - wishlistTextWidth, 1)
+	panel.wishlist:SetHitRectInsets(0, -wishlistTextWidth, 0, 0)
+	panel.wishlist:SetScript("OnClick", ns.Measured("DungeonJournal: wishlist option", function(button)
+		ns.SetOption("DungeonJournal", "lootWishlist", button:GetChecked() and true or false)
+	end))
+	panel.wishlist:SetScript("OnEnter", ns.Measured("DungeonJournal: wishlist option tooltip", function(button)
+		Tooltip(button, L.JOURNAL_WISHLIST, L.JOURNAL_WISHLIST_DESC)
+		GameTooltip:Show()
+	end))
+	panel.wishlist:SetScript("OnLeave", GameTooltip_Hide)
 	panel.entries = List(detail, DETAIL_WIDTH - 33, 326)
 	panel.entries:SetPoint("TOPLEFT", 8, -41)
 	panel.listTitle = Label(detail, "GameFontNormal", "TOPLEFT", 12, -15)
@@ -885,6 +966,8 @@ function Journal:OnOptionChanged(key)
 	if P.frame and P.frame:IsShown() then
 		if self.db.enabled then P.Render(false) else P.frame:Hide() end
 	end
+	if key == "enabled" or key == "bossLoot" or key == "lootWishlist" then RefreshGroupWishes() end
+	if key == "lootWishlist" then return end
 	UpdateBookButton()
 	local finder = ns:GetModule("GroupFinder")
 	if finder and finder.RefreshJournalButtons then finder.RefreshJournalButtons() end
@@ -906,5 +989,6 @@ Journal.options = {
 	{ key = "mapZoom", type = "toggle", name = L.JOURNAL_ZOOM_OPTION, parent = "enabled", new = true },
 	{ key = "bossDetails", type = "toggle", name = L.JOURNAL_BOSS_OPTION, parent = "enabled", new = true },
 	{ key = "bossLoot", type = "toggle", name = L.JOURNAL_LOOT_OPTION, desc = L.JOURNAL_LOOT_OPTION_DESC, parent = "enabled" },
+	{ key = "lootWishlist", type = "toggle", name = L.JOURNAL_WISHLIST, desc = L.JOURNAL_WISHLIST_DESC, parent = "bossLoot" },
 	{ type = "button", name = L.JOURNAL_TITLE, text = L.JOURNAL_OPEN, func = function() Journal.Open() end },
 }

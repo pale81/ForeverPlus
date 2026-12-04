@@ -23,6 +23,7 @@ for _, part in ipairs({
 	"10_world_map.lua",
 	"60_inn_rumors.lua",
 	"38_dungeon_map_key.lua",
+	"61_loot_wishlist.lua",
 	"11_visuals.lua",
 	"12_auction.lua",
 	"13_observations.lua",

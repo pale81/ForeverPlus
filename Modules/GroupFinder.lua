@@ -31,15 +31,12 @@ local DUNGEON_CATEGORY, RAID_CATEGORY, QUEST_CATEGORY = 2, 114, 116
 local ICON_SIZE = 20
 local MAX_CLASS_ICONS_WIDTH = 160
 local displays = {} -- search entry -> our display
-local levelLabels = setmetatable({}, { __mode = "k" })
+local activityLabels = setmetatable({}, { __mode = "k" })
 
 local function DungeonLevels(activity)
-	if not activity or activity.categoryID ~= DUNGEON_CATEGORY then
-		return
-	end
-	local low, high = activity.minLevelSuggestion or 0, activity.maxLevelSuggestion or 0
+	local low, high = ns.Number(activity.minLevelSuggestion, 0), ns.Number(activity.maxLevelSuggestion, 0)
 	if low <= 0 then
-		low = activity.minLevel or 0
+		low = ns.Number(activity.minLevel, 0)
 	end
 	if low <= 0 or high < low then
 		return
@@ -47,70 +44,115 @@ local function DungeonLevels(activity)
 	return low == high and ("(%d)"):format(low) or ("(%d–%d)"):format(low, high)
 end
 
-local function SetLevelText(label, name, levels)
-	label:SetFontObject(name:GetFontObject())
-	label:SetTextColor(NORMAL_FONT_COLOR:GetRGB())
-	label:SetText(levels)
+local function WishlistJournal()
+	local journal = ns:GetModule("DungeonJournal")
+	return journal and journal.LootWishlistEnabled() and journal or nil
 end
 
-local function InitActivityLevel(button, description)
-	if not GroupFinder.db.dungeonLevels or not button.fontString then
+local function ActivityHints(activity, journal)
+	local levels = GroupFinder.db.dungeonLevels and DungeonLevels(activity)
+	local mapID = journal and ns.Number(activity.mapID)
+	local count = mapID and journal.WantedLootCount(mapID)
+	return levels, count and count > 0 and count or nil
+end
+
+local function HintText(levels, count)
+	local wishes = count and (count == 1 and L.JOURNAL_WISH_COUNT_ONE or L.JOURNAL_WISH_COUNT):format(count)
+	return levels and wishes and levels .. "  ·  " .. wishes or levels or wishes
+end
+
+local function SetHintText(label, name, text)
+	label:SetFontObject(name:GetFontObject())
+	label:SetTextColor(NORMAL_FONT_COLOR:GetRGB())
+	label:SetText(text)
+end
+
+local function DungeonActivity(activityID)
+	local activity = activityID and C_LFGList.GetActivityInfoTable(activityID)
+	if not ns.Secret(activity) and activity and ns.Number(activity.categoryID) == DUNGEON_CATEGORY then
+		return activity
+	end
+end
+
+local function ActivityName(activity)
+	if ns.Secret(activity.shortName) or ns.Secret(activity.fullName) then return end
+	local name = LFGUtil_GetActivityInfoName(activity)
+	if type(name) == "string" and name ~= "" then return name end
+end
+
+local function InitActivityHint(button, description)
+	local journal = WishlistJournal()
+	if not (GroupFinder.db.dungeonLevels or journal) or not button.fontString then
 		return
 	end
-	local activityID = ns.Number(description:GetData())
-	local levels = activityID and DungeonLevels(C_LFGList.GetActivityInfoTable(activityID))
-	if levels then
+	local activity = DungeonActivity(ns.Number(description:GetData()))
+	local name = activity and ActivityName(activity)
+	local labelText = button.fontString:GetText()
+	-- Activity group checkboxes can carry a group ID in the same field.
+	if not name or ns.Secret(labelText) or not labelText or labelText:match("^%s*(.-)%s*$") ~= name then return end
+	local text = HintText(ActivityHints(activity, journal))
+	if text then
 		local label = button:AttachFontString()
 		label:SetPoint("LEFT", button.fontString, "RIGHT", 5, 0)
 		label:SetSize(0, button.fontString:GetHeight())
-		SetLevelText(label, button.fontString, levels)
+		SetHintText(label, button.fontString, text)
 	end
 end
 
-local initActivityLevel = ns.Measured("GroupFinder: dungeon selection row", InitActivityLevel)
+local initActivityHint = ns.Measured("GroupFinder: dungeon selection row", InitActivityHint)
 
-local function AddActivityLevels(_, menu)
+local function AddActivityHints(_, menu)
 	for _, description in menu:EnumerateElementDescriptions() do
-		if description:IsCheckbox() then
-			description:AddInitializer(initActivityLevel)
+		if description:IsCheckbox() and not description:HasElements() then
+			description:AddInitializer(initActivityHint)
 		end
-		AddActivityLevels(nil, description)
+		AddActivityHints(nil, description)
 	end
 end
 
-local function ResultDungeonLevels(info, text)
-	if not info or info.hasSelf or ns.Secret(text) or not text then
-		return
-	end
+local function ResultDungeonActivity(info, text)
+	if not info or info.hasSelf or ns.Secret(text) or not text then return end
 	-- Blizzard can show one matching activity even when a listing covers several.
+	local match, mapID
 	for _, id in ipairs(info.activityIDs or {}) do
-		local activityID = ns.Number(id)
-		local activity = activityID and C_LFGList.GetActivityInfoTable(activityID)
-		if activity and text == LFGUtil_GetActivityInfoName(activity) then
-			return DungeonLevels(activity)
+		local activity = DungeonActivity(ns.Number(id))
+		if activity and text == ActivityName(activity) then
+			local candidateMap = ns.Number(activity.mapID)
+			if match and (not mapID or mapID ~= candidateMap) then return end
+			match, mapID = activity, candidateMap
 		end
 	end
+	return match
 end
 
-local function UpdateResultLevel(entry, info)
-	local label = levelLabels[entry]
+local function UpdateResultHint(entry, info, journal)
+	local label = activityLabels[entry]
 	local name = entry.ActivityName
-	local levels = GroupFinder.db.dungeonLevels and name and ResultDungeonLevels(info, name:GetText())
-	if not levels then
-		if label then
-			label:Hide()
-		end
+	local activity = (GroupFinder.db.dungeonLevels or journal) and name and ResultDungeonActivity(info, name:GetText())
+	local levels, count
+	if activity then levels, count = ActivityHints(activity, journal) end
+	local text = HintText(levels, count)
+	if not text then
+		if label then label:Hide() end
 		return
 	end
 	if not label then
 		label = entry:CreateFontString(nil, "OVERLAY")
 		label:SetPoint("LEFT", name, "RIGHT", 5, 0)
-		levelLabels[entry] = label
+		activityLabels[entry] = label
 	end
-	SetLevelText(label, name, levels)
-	local nameRight = name:GetRight()
-	local limit = entry.DataDisplay and entry.DataDisplay:GetLeft()
-	label:SetShown(not nameRight or not limit or nameRight + 5 + label:GetStringWidth() <= limit)
+	SetHintText(label, name, text)
+	local nameRight = ns.Number(name:GetRight())
+	local limit = entry.DataDisplay and ns.Number(entry.DataDisplay:GetLeft())
+	local room = nameRight and limit and limit - nameRight - 5
+	if count and room and label:GetStringWidth() > room then
+		local compact = CreateAtlasMarkup("PetJournal-FavoritesIcon", 11, 11) .. " " .. count
+		if levels then label:SetText(levels .. "  ·  " .. compact) end
+		if label:GetStringWidth() > room then label:SetText(HintText(nil, count)) end
+		if label:GetStringWidth() > room then label:SetText(compact) end
+		if levels and label:GetStringWidth() > room then label:SetText(levels) end
+	end
+	label:SetShown(not room or label:GetStringWidth() <= room)
 end
 
 local function GroupSize(activityIDs)
@@ -168,23 +210,30 @@ end
 
 local seen = setmetatable({}, { __mode = "k" }) -- every list entry that was built, also with the option off
 
+local function SearchResultInfo(entry)
+	local resultID = ns.Number(entry.resultID)
+	local info = resultID and C_LFGList.GetSearchResultInfo(resultID)
+	-- Results can be protected while chat messaging is locked down.
+	if not ns.Secret(info) and info and not (ns.Secret(info.hasSelf) or ns.Secret(info.activityIDs)) then
+		return info
+	end
+end
+
 local function UpdateEntry(entry)
 	seen[entry] = true
 	local db = GroupFinder.db
-	local info = (db.composition or db.dungeonLevels) and entry.resultID and C_LFGList.GetSearchResultInfo(entry.resultID)
-	-- Results can be protected while chat messaging is locked down.
-	if ns.Secret(info) or (info and (ns.Secret(info.numMembers) or ns.Secret(info.hasSelf) or ns.Secret(info.activityIDs))) then
-		info = nil
-	end
-	UpdateResultLevel(entry, info)
-	local expected = db.composition and info and not info.hasSelf and info.numMembers > 1 and Expected(GroupSize(info.activityIDs))
+	local journal = WishlistJournal()
+	local info = (db.composition or db.dungeonLevels or journal) and SearchResultInfo(entry)
+	UpdateResultHint(entry, info, journal)
+	local memberCount = db.composition and info and not info.hasSelf and ns.Number(info.numMembers)
+	local expected = memberCount and memberCount > 1 and Expected(GroupSize(info.activityIDs))
 	if not expected then
 		Hide(entry)
 		return
 	end
 
 	local members, counts = {}, { TANK = 0, HEALER = 0, DAMAGER = 0 }
-	for i = 1, info.numMembers do
+	for i = 1, memberCount do
 		local member = C_LFGList.GetSearchResultPlayerInfo(entry.resultID, i)
 		if member and member.classFilename and not ns.Secret(member.classFilename)
 			and not ns.Secret(member.assignedRole) then
@@ -236,6 +285,16 @@ local function RefreshAll()
 	for entry in pairs(seen) do
 		if entry:IsShown() then
 			UpdateEntry(entry)
+		end
+	end
+end
+
+function GroupFinder.RefreshLootWishes()
+	local journal = WishlistJournal()
+	for entry in pairs(seen) do
+		if entry:IsShown() then
+			local info = (GroupFinder.db.dungeonLevels or journal) and SearchResultInfo(entry)
+			UpdateResultHint(entry, info, journal)
 		end
 	end
 end
@@ -715,7 +774,7 @@ function GroupFinder:OnLogin()
 	ns.OnAddOnLoaded("Blizzard_GroupFinder_VanillaStyle", function()
 		SetupJournalButtons()
 		if Menu and Menu.ModifyMenu then
-			Menu.ModifyMenu("MENU_LFG_BROWSE_ACTIVITY", ns.Measured("GroupFinder: dungeon selection", AddActivityLevels))
+			Menu.ModifyMenu("MENU_LFG_BROWSE_ACTIVITY", ns.Measured("GroupFinder: dungeon selection", AddActivityHints))
 		end
 		if LFGBrowseSearchEntry_Update then
 			hooksecurefunc("LFGBrowseSearchEntry_Update", ns.Measured("GroupFinder: search results", UpdateEntry))

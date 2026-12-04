@@ -6,7 +6,8 @@ local L = ns.L
 local Journal = ns:NewModule("DungeonJournal", {
 	title = L.JOURNAL_TITLE, order = 12,
 	defaults = { enabled = true, bookButton = true, dungeonMapKey = true, questWaypoint = true, mapZoom = true, bossDetails = true, bossLoot = true,
-		lootUpgradesOnly = false },
+		lootUpgradesOnly = false, lootWishlist = true },
+	charDefaults = { lootWishlist = {} },
 })
 
 P.data = ns.DungeonJournalData.instances
@@ -470,15 +471,63 @@ function Journal.BossLoot(boss)
 	return list
 end
 
+function Journal.LootWishlistEnabled()
+	return Journal.db and Journal.db.enabled and Journal.db.bossLoot and Journal.db.lootWishlist
+end
+
+local function WantedLoot(mapID)
+	return Journal.LootWishlistEnabled() and Journal.cdb and Journal.cdb.lootWishlist[mapID]
+end
+
+function Journal.WantedLootCount(mapID)
+	local count = 0
+	for _ in pairs(WantedLoot(mapID) or {}) do count = count + 1 end
+	return count
+end
+
+local function BossHasWantedLoot(wanted, boss)
+	if not wanted then return false end
+	for _, item in ipairs(Journal.BossLoot(boss)) do
+		if wanted[item.id] then return true end
+	end
+	return false
+end
+
+local function ToggleWantedLoot(mapID, itemID)
+	if not Journal.LootWishlistEnabled() or not Journal.cdb then return end
+	local wishlist = Journal.cdb.lootWishlist
+	local wanted = wishlist[mapID]
+	if wanted and wanted[itemID] then
+		wanted[itemID] = nil
+		if not next(wanted) then wishlist[mapID] = nil end
+	else
+		wanted = wanted or {}
+		wanted[itemID] = true
+		wishlist[mapID] = wanted
+	end
+end
+
 local function LootRows(entry)
 	local rows = {}
+	local wanted = not P.lootBoss and WantedLoot(P.selection)
+	local found = wanted and {}
 	for index, boss in ipairs(entry.bosses) do
 		if not P.lootBoss or P.lootBoss == index then
 			for _, item in ipairs(Journal.BossLoot(boss)) do
 				item.boss = boss
 				rows[#rows + 1] = item
+				if found and wanted[item.id] then found[item.id] = true end
 			end
 		end
+	end
+	if wanted then
+		-- Keep wishes removable if the loot observations used to mark them were cleared.
+		local missing = {}
+		for id in pairs(wanted) do
+			if not found[id] then missing[#missing + 1] = id end
+		end
+		table.sort(missing)
+		for _, id in ipairs(missing) do rows[#rows + 1] = { id = id } end
 	end
 	return rows
 end
@@ -516,6 +565,9 @@ P.ItemInfo = ItemInfo
 P.Label = Label
 P.List = List
 P.LootRows = LootRows
+P.WantedLoot = WantedLoot
+P.BossHasWantedLoot = BossHasWantedLoot
+P.ToggleWantedLoot = ToggleWantedLoot
 P.Name = Name
 P.OpenQuest = OpenQuest
 P.PORTRAIT = PORTRAIT

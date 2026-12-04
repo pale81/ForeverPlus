@@ -108,6 +108,7 @@ Modules\DataCapture.lua
 Modules\Transports.lua
 Modules\Library.lua
 Modules\Innkeepers.lua
+Modules\InnRumors.lua
 Modules\Companion.lua
 Modules\Wanderlust.lua
 Modules\WanderlustSoftHide.lua

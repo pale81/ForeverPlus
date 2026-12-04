@@ -282,8 +282,15 @@ local function DiscoveryMarks()
 end
 
 local function DiscoveryQuestReached(id, onAccept, event, questID)
-	return C_QuestLog.IsQuestFlaggedCompleted(id) or (event == "QUEST_TURNED_IN" and questID == id)
-		or (onAccept and (C_QuestLog.IsOnQuest(id) or (event == "QUEST_ACCEPTED" and questID == id)))
+	local completed = C_QuestLog.IsQuestFlaggedCompleted(id)
+	if (not ns.Secret(completed) and completed) or (event == "QUEST_TURNED_IN" and questID == id) then
+		return true
+	end
+	if onAccept then
+		local active = C_QuestLog.IsOnQuest(id)
+		return (not ns.Secret(active) and active) or (event == "QUEST_ACCEPTED" and questID == id)
+	end
+	return false
 end
 
 local function DiscoveryFound(discovery, faction, event, questID)
@@ -306,6 +313,12 @@ local function DiscoveryFound(discovery, faction, event, questID)
 		if DiscoveryQuestReached(id, discovery.onAccept, event, questID) then return true end
 	end
 	return false
+end
+
+-- A live read also covers discoveries made since the last map scan.
+function Symbols.IsUnfoundDiscovery(discovery, faction)
+	return (not discovery.faction or discovery.faction == faction)
+		and not DiscoveryMarks()[discovery.id] and not DiscoveryFound(discovery, faction)
 end
 
 function Symbols.ScanDiscoveries(_, event, questID)

@@ -68,6 +68,8 @@ The [Alien Egg](https://www.wowhead.com/forever/quest=4821/alien-egg) and [Webwo
 
 The four Westfall stops for Captain Sander's Hidden Treasure use the coordinates reported by a Forever player. Each pin tracks the turn-in for its quest (136, 138, 139 or 140). The treasure map's item record lists the coastal murloc drops. [Item record and player walkthrough](https://www.wowhead.com/forever/item=1357/captain-sanders-treasure-map#comments).
 
+**Inn rumors.** Original English and German flavor text refers to the discoveries above and uses their existing positions and completion criteria. No separate coordinates or progress records are maintained.
+
 **Group finder dungeon levels.** The dungeon filter and search results read the recommended levels from the Forever client's `C_LFGList.GetActivityInfoTable`. Each wing uses its own activity ID.
 
 **Paladin buff recommendations.** The PvE defaults are based on the role and the spell effects documented in [Blizzard’s Paladin class overview](https://news.blizzard.com/en-us/article/24302099/world-of-warcraft-forever-class-deep-dives-paladin), [Blizzard’s game manual](https://us.media.blizzard.com/manuals/wow/wow-classic-manual-enUS.pdf) and the [Forever client spellbook](https://www.60.tools/spellbook/paladin). The spellbook also supplies the IDs for utility blessings that count as active. The client supplies spell names, active buffs, the talent tree and the spells assigned to the bars.

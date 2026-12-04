@@ -14,6 +14,7 @@ local Innkeepers = ns:NewModule("Innkeepers", {
 	defaults = {
 		record = true,
 		autoBind = true,
+		rumors = true,
 	},
 })
 
@@ -58,12 +59,22 @@ local function Record()
 	ns.MapSymbols.Refresh()
 end
 
-local function OnGossipShow()
+local function HasBinderOption()
 	for _, option in ipairs(C_GossipInfo.GetOptions() or {}) do
 		if ns.Number(option.icon) == BINDER_ICON then
-			Record()
-			return
+			return true
 		end
+	end
+	return false
+end
+
+local function OnGossipShow()
+	local binder = HasBinderOption()
+	if binder and Innkeepers.db.record then
+		Record()
+	end
+	if Innkeepers.db.rumors then
+		Innkeepers.OnRumorGossip(binder)
 	end
 end
 
@@ -124,7 +135,8 @@ function Innkeepers.Command(msg)
 end
 
 function Innkeepers:Apply()
-	self:ToggleEvent("GOSSIP_SHOW", self.db.record, OnGossipShow)
+	self:ToggleEvent("GOSSIP_SHOW", self.db.record or self.db.rumors, OnGossipShow)
+	self.ApplyRumors()
 	self:ToggleEvent("CONFIRM_BINDER", self.db.record or self.db.autoBind, OnConfirmBinder)
 end
 
@@ -141,6 +153,7 @@ function Innkeepers:OnOptionChanged()
 end
 
 Innkeepers.options = {
+	{ key = "rumors", type = "toggle", name = L.INNS_RUMORS, desc = L.INNS_RUMORS_DESC },
 	{ key = "record", type = "toggle", name = L.INNS_RECORD, desc = L.INNS_RECORD_DESC },
 	{ key = "autoBind", type = "toggle", name = L.INNS_AUTO_BIND, desc = L.INNS_AUTO_BIND_DESC },
 }

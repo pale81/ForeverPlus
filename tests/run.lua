@@ -21,6 +21,7 @@ for _, part in ipairs({
 	"08_dialog.lua",
 	"09_solo_party.lua",
 	"10_world_map.lua",
+	"60_inn_rumors.lua",
 	"38_dungeon_map_key.lua",
 	"11_visuals.lua",
 	"12_auction.lua",

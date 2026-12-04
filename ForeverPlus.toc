@@ -139,6 +139,9 @@ Modules\GuidingWindSilk.lua
 Modules\GuidingWindCrane.lua
 Modules\GuidingWindWisp.lua
 Modules\GuidingWindDragon.lua
+Modules\RoutePlanner.lua
+Modules\RoutePlannerGraph.lua
+Modules\RoutePlannerUI.lua
 Modules\Moments.lua
 Modules\Chronicle.lua
 Modules\Landing.lua

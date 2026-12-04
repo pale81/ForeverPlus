@@ -103,6 +103,11 @@ function Waypoint.SetOnMap(mapID, x, y, name)
 	return SetPoint(mapID, x, y, name, false)
 end
 
+-- Sets a waypoint for route planning even on maps where Blizzard's user pin is disabled.
+function Waypoint.SetRouteTarget(mapID, x, y, name)
+	return SetPoint(mapID, x, y, name, true)
+end
+
 -- Sets the waypoint on the map the player is on: our own (for the arrow) and the game's, where the map allows it.
 -- Returns whether it worked.
 function Waypoint.Set(x, y, name)
@@ -180,13 +185,51 @@ local function BearingOnMap(mapID, x, y)
 	return Waypoint.Bearing(px, py, x, y, width, height, ns.Number(GetPlayerFacing(), 0))
 end
 
--- Distance and direction to the waypoint, or nil when the player is not on its map (another zone, an instance).
+local function SameContinentBearing(goal, facing)
+	if not (CreateVector2D and C_Map.GetWorldPosFromMapPos) then
+		return nil
+	end
+	local playerMap = ns.Number(C_Map.GetBestMapForUnit("player"))
+	local playerPos = playerMap and C_Map.GetPlayerMapPosition(playerMap, "player")
+	if not playerPos or ns.Secret(playerPos) then
+		return nil
+	end
+	local playerContinent, playerWorld = C_Map.GetWorldPosFromMapPos(playerMap, playerPos)
+	local goalContinent, goalWorld = C_Map.GetWorldPosFromMapPos(goal.mapID, CreateVector2D(goal.x, goal.y))
+	if playerContinent and goalContinent and not ns.Secret(playerContinent) and not ns.Secret(goalContinent)
+		and playerContinent == goalContinent and playerWorld and goalWorld
+		and not ns.Secret(playerWorld) and not ns.Secret(goalWorld) then
+		local px, py = playerWorld:GetXY()
+		local gx, gy = goalWorld:GetXY()
+		px, py, gx, gy = ns.Number(px), ns.Number(py), ns.Number(gx), ns.Number(gy)
+		if px and py and gx and gy then
+			local north, west = gx - px, gy - py
+			return math.sqrt(north * north + west * west), math.atan2(west, north) - (facing or 0)
+		end
+	end
+end
+
+local function ActiveGuidanceTarget()
+	local rp = ns:GetModule("RoutePlanner")
+	if rp and rp.GetGuidanceTarget then
+		local stepGoal = rp.GetGuidanceTarget()
+		if stepGoal then
+			return stepGoal
+		end
+	end
+	return Waypoint.Target()
+end
+
+-- Distance and direction to the waypoint (or next route step), or nil when elsewhere.
 function Waypoint.Where()
-	local goal = Waypoint.Target()
+	local goal = ActiveGuidanceTarget()
 	if not goal then
 		return nil
 	end
 	local distance, angle = BearingOnMap(goal.mapID, goal.x, goal.y)
+	if not distance and goal.isRouteStep then
+		distance, angle = SameContinentBearing(goal, ns.Number(GetPlayerFacing(), 0))
+	end
 	return distance, goal, angle
 end
 
@@ -221,6 +264,15 @@ local function CorpseBearing()
 end
 
 function Waypoint.CheckArrival(distance)
+	local rp = ns:GetModule("RoutePlanner")
+	if rp and rp.IsGuidingIntermediateStep and rp.IsGuidingIntermediateStep() then
+		local goal = Waypoint.Target()
+		local finalDist = goal and BearingOnMap(goal.mapID, goal.x, goal.y)
+		if not (finalDist and finalDist <= ARRIVAL_YARDS) then
+			return false
+		end
+		distance = finalDist
+	end
 	if distance and distance <= ARRIVAL_YARDS and Waypoint.db.clearOnArrival then
 		ns.Print(L.WAYPOINT_ARRIVED)
 		Waypoint.Clear()
@@ -245,7 +297,7 @@ function Waypoint.Guidance()
 		local distance, angle = CorpseBearing()
 		return distance, corpseGoal, angle, "corpse", distance and nil or "unknown"
 	end
-	local goal = Waypoint.Target()
+	local goal = ActiveGuidanceTarget()
 	if not goal then
 		return nil, nil, nil, nil, "none"
 	end
@@ -256,24 +308,9 @@ function Waypoint.Guidance()
 	if distance then
 		return distance, goal, angle, "waypoint", nil
 	end
-	if CreateVector2D and C_Map.GetWorldPosFromMapPos then
-		local playerMap = ns.Number(C_Map.GetBestMapForUnit("player"))
-		local playerPos = playerMap and C_Map.GetPlayerMapPosition(playerMap, "player")
-		if playerPos and not ns.Secret(playerPos) then
-			local playerContinent, playerWorld = C_Map.GetWorldPosFromMapPos(playerMap, playerPos)
-			local goalContinent, goalWorld = C_Map.GetWorldPosFromMapPos(goal.mapID, CreateVector2D(goal.x, goal.y))
-			if playerContinent and goalContinent and not ns.Secret(playerContinent) and not ns.Secret(goalContinent)
-				and playerContinent == goalContinent and playerWorld and goalWorld
-				and not ns.Secret(playerWorld) and not ns.Secret(goalWorld) then
-				local px, py = playerWorld:GetXY()
-				local gx, gy = goalWorld:GetXY()
-				px, py, gx, gy = ns.Number(px), ns.Number(py), ns.Number(gx), ns.Number(gy)
-				if px and py and gx and gy then
-					local north, west = gx - px, gy - py
-					return math.sqrt(north * north + west * west), goal, math.atan2(west, north) - facing, "waypoint", nil
-				end
-			end
-		end
+	local contDist, contAngle = SameContinentBearing(goal, facing)
+	if contDist then
+		return contDist, goal, contAngle, "waypoint", nil
 	end
 	return nil, goal, nil, "waypoint", "elsewhere"
 end
@@ -601,6 +638,17 @@ local function SetArrowDisplay(self, name, showArrow, angle, distText, distYards
 	end
 end
 
+local function SetArrowRoute(self, text)
+	if not (self and self.Route) then
+		return
+	end
+	if self.lastRoute ~= text then
+		self.lastRoute = text
+		self.Route:SetText(text or "")
+		self.Route:SetShown(text ~= nil and text ~= "")
+	end
+end
+
 local function UpdateArrow(self, elapsed)
 	self.wait = (self.wait or 0) - elapsed
 	if self.wait > 0 then
@@ -616,6 +664,7 @@ local function UpdateArrow(self, elapsed)
 			P.EndPreview(true)
 		end
 		ApplyArrowAppearance(self, true)
+		SetArrowRoute(self, nil)
 		local distance, angle = CorpseBearing()
 		if distance then
 			SetArrowDisplay(self, L.WAYPOINT_CORPSE_NAME, distance > 0, angle, nil, distance)
@@ -632,6 +681,7 @@ local function UpdateArrow(self, elapsed)
 	end
 	local distance, goal, angle = Waypoint.Where()
 	if not goal then
+		SetArrowRoute(self, nil)
 		if previewActive and not (previewPanel and previewPanel:IsShown()) then
 			if previewHold and not (ColorPickerFrame and ColorPickerFrame:IsShown()) then
 				previewHold = false
@@ -661,6 +711,8 @@ local function UpdateArrow(self, elapsed)
 		local info = C_Map.GetMapInfo(goal.mapID)
 		SetArrowDisplay(self, goalName, false, nil, L.WAYPOINT_ELSEWHERE:format(info and info.name or "?"), nil)
 	end
+	local rp = ns:GetModule("RoutePlanner")
+	SetArrowRoute(self, rp and rp.GetArrowLabel and rp.GetArrowLabel() or nil)
 end
 
 local function SelectArrowStyle(key)
@@ -714,6 +766,9 @@ local function CreateArrow()
 	arrow.Name:SetPoint("TOP", arrow.Arrow, "BOTTOM", 0, -2)
 	arrow.Text = arrow:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	arrow.Text:SetPoint("TOP", arrow.Name, "BOTTOM", 0, -1)
+	arrow.Route = arrow:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+	arrow.Route:SetPoint("TOP", arrow.Text, "BOTTOM", 0, -2)
+	arrow.Route:Hide()
 	arrow:SetScript("OnEnter", ns.Measured("Waypoint: arrow tooltip", function(self)
 		local corpse = CorpseRun()
 		GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
@@ -722,6 +777,12 @@ local function CreateArrow()
 			GameTooltip_AddInstructionLine(GameTooltip, L.WAYPOINT_STYLE_CLICK_HINT)
 		end
 		GameTooltip_AddInstructionLine(GameTooltip, corpse and L.WAYPOINT_CORPSE_HINT or L.WAYPOINT_ARROW_HINT)
+		if not corpse then
+			local rp = ns:GetModule("RoutePlanner")
+			if rp and rp.AddTooltipLines then
+				rp.AddTooltipLines(GameTooltip)
+			end
+		end
 		GameTooltip:Show()
 	end))
 	arrow:SetScript("OnLeave", GameTooltip_Hide)
@@ -761,6 +822,10 @@ function P.Refresh()
 	local wind = ns:GetModule("GuidingWind")
 	if wind and wind.OnWaypointChanged then
 		wind.OnWaypointChanged()
+	end
+	local rp = ns:GetModule("RoutePlanner")
+	if rp and rp.OnWaypointChanged then
+		rp.OnWaypointChanged()
 	end
 end
 Waypoint.Refresh = P.Refresh

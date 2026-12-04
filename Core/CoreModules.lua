@@ -322,6 +322,9 @@ local function RunSlashCommand(msg)
 		ns:GetModule("Dialog").PrintStatus()
 	elseif msg:find("^weg") or msg:find("^way") then
 		ns:GetModule("Waypoint").Command(msg)
+	elseif msg == "route" or msg:find("^route%s") or msg == "routen" or msg:find("^routen%s")
+		or msg == "routeplanner" or msg:find("^routeplanner%s") or msg == "routenplaner" or msg:find("^routenplaner%s") then
+		ns:GetModule("RoutePlanner").Command(msg)
 	elseif msg == "wind" or msg:find("^wind%s") then
 		ns:GetModule("GuidingWind").Command(msg)
 	elseif msg == "stimme" or msg:find("^stimme%s") or msg == "voice" or msg:find("^voice%s") then

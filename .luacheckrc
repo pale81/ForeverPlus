@@ -414,4 +414,5 @@ read_globals = {
 	"GameTime_GetFormattedTime", "RequestRaidInfo", "GetNumSavedInstances", "GetSavedInstanceInfo",
 	"GetNumSavedWorldBosses", "GetSavedWorldBossInfo",
 	"GetInboxItem", "GetInboxItemLink", "HasInboxItem", "InboxItemCanDelete", "ATTACHMENTS_MAX_RECEIVE",
+	"GetMinimapZoneText",
 }

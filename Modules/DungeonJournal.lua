@@ -6,7 +6,7 @@ local L = ns.L
 local Journal = ns:NewModule("DungeonJournal", {
 	title = L.JOURNAL_TITLE, order = 12,
 	defaults = { enabled = true, bookButton = true, dungeonMapKey = true, questWaypoint = true, mapZoom = true, bossDetails = true, bossLoot = true,
-		lootUpgradesOnly = false, lootWishlist = true },
+		lootUpgradesOnly = false, lootWishlist = true, questRequirements = true },
 	charDefaults = { lootWishlist = {} },
 })
 
@@ -282,6 +282,54 @@ local function PickupPoint(id)
 	return best, canSet
 end
 
+local REQUIREMENT_FIELDS = { "startRequiresAll", "startRequiresAny", "startParent" }
+
+local function IsRequirementMet(id, needsActive)
+	if needsActive then return ns.Number(C_QuestLog.GetLogIndexForQuestID(id), 0) > 0 end
+	local completed = C_QuestLog.IsQuestFlaggedCompleted(id)
+	return not ns.Secret(completed) and completed
+end
+
+local function AddQuestRequirements(id, name, bundled, path, depth)
+	local requirements = bundled.Quest.GetAll(id, REQUIREMENT_FIELDS)
+	if not requirements then return end
+	local all, any, parent = unpack(requirements, 1, 3)
+	if not ((all and #all > 0) or (any and #any > 0) or parent) then return end
+	if depth == 0 then
+		GameTooltip:AddLine(L.JOURNAL_QUEST_REQUIREMENTS, NORMAL_FONT_COLOR:GetRGB())
+	end
+	path[id] = true
+	local indent = string.rep("    ", depth)
+	local function AddGroup(group, label, needsActive)
+		if not group then return end
+		local prefix = indent
+		if label then
+			GameTooltip:AddLine(indent .. label, 0.85, 0.85, 0.85, true)
+			prefix = indent .. "    "
+		end
+		for _, requiredID in ipairs(group) do
+			if not path[requiredID] then
+				local requiredName = QuestTitle(requiredID, bundled)
+				local title = requiredName
+				if (requiredName == name or label == L.JOURNAL_QUEST_REQUIREMENTS_ANY) and requiredName ~= L.JOURNAL_QUEST_ID:format(requiredID) then
+					title = title .. (" |cffaaaaaa#%d|r"):format(requiredID)
+				end
+				local r, g, b = 0.85, 0.85, 0.85
+				if IsRequirementMet(requiredID, needsActive) then
+					r, g, b = unpack(STATES.done)
+					if not needsActive then title = title .. "  ·  " .. STATUS.done end
+				end
+				GameTooltip:AddLine(prefix .. "• " .. title, r, g, b, true)
+				AddQuestRequirements(requiredID, requiredName, bundled, path, depth + (label and 2 or 1))
+			end
+		end
+	end
+	AddGroup(all)
+	AddGroup(any, any and #any > 1 and L.JOURNAL_QUEST_REQUIREMENTS_ANY)
+	if parent then AddGroup({ parent }, L.JOURNAL_QUEST_REQUIREMENTS_ACTIVE, true) end
+	path[id] = nil
+end
+
 local function QuestTooltip(row)
 	local quest = row.quest
 	if not quest then return end
@@ -290,6 +338,10 @@ local function QuestTooltip(row)
 		and C_QuestLog.GetQuestObjectives(quest.id) or {}) do
 		local text = Text(objective.text)
 		if text then GameTooltip:AddLine(text, 0.85, 0.85, 0.85, true) end
+	end
+	if Journal.db.questRequirements then
+		local bundled = ns.QuestieDB.Bundled()
+		if bundled then AddQuestRequirements(quest.id, quest.name, bundled, {}, 0) end
 	end
 	local point, canSet = PickupPoint(quest.id)
 	if point then
@@ -304,6 +356,27 @@ local function QuestTooltip(row)
 	end
 	GameTooltip:AddLine(Journal.db.questWaypoint and L.JOURNAL_QUEST_RIGHT_CLICK or L.JOURNAL_QUEST_LINK, 0.68, 0.73, 0.81, true)
 	GameTooltip:Show()
+end
+
+function P.RefreshQuestRows()
+	local owner = GameTooltip:IsShown() and GameTooltip:GetOwner()
+	P.Render(false)
+	if owner and owner:GetParent() == P.frame.entries.content and owner.quest and owner:IsShown() then
+		QuestTooltip(owner)
+	end
+end
+
+function P.CreateQuestRequirementsOption(detail)
+	local checkbox = CreateFrame("CheckButton", nil, detail, "UICheckButtonTemplate")
+	checkbox:SetSize(26, 26)
+	checkbox.Text:SetText(L.JOURNAL_QUEST_REQUIREMENTS_OPTION)
+	local width = checkbox.Text:GetStringWidth()
+	checkbox:SetPoint("TOPLEFT", DETAIL_WIDTH - 205 - width - 26, -5)
+	checkbox:SetHitRectInsets(0, -width, 0, 0)
+	checkbox:SetScript("OnClick", ns.Measured("DungeonJournal: quest requirements option", function(button)
+		ns.SetOption("DungeonJournal", "questRequirements", button:GetChecked() and true or false)
+	end))
+	return checkbox
 end
 
 local function OpenQuest(row, button)

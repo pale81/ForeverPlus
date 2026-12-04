@@ -373,6 +373,8 @@ P.Render = function(reset)
 	P.frame.listTitle:SetShown(not (map or bossDetails))
 	P.frame.listNote:SetShown(not (map or bossDetails))
 	P.frame.character:SetShown(quests)
+	P.frame.questRequirements:SetShown(quests)
+	P.frame.questRequirements:SetChecked(Journal.db.questRequirements)
 	P.frame.upgradesOnly:SetShown(loot and UpgradesAvailable() and true or false)
 	P.frame.wishlist:SetShown(loot)
 	P.frame.wishlist:SetChecked(Journal.db.lootWishlist)
@@ -629,7 +631,7 @@ local function RefreshQuests()
 		P.frame.questRefresh = true
 		ns.After("DungeonJournal: refresh quests", 0.15, function()
 			P.frame.questRefresh = nil
-			if P.frame:IsShown() and P.selectedTab == "quests" then P.Render(false) end
+			if P.frame:IsShown() and P.selectedTab == "quests" then P.RefreshQuestRows() end
 		end)
 	end
 end
@@ -716,6 +718,7 @@ local function CreateJournal()
 	end
 	panel.map = CreateMap(panel, detail)
 	panel.bossDetails = CreateBossDetails(detail)
+	panel.questRequirements = P.CreateQuestRequirementsOption(detail)
 	panel.character = CreateFrame("CheckButton", nil, detail, "UICheckButtonTemplate")
 	panel.character:SetPoint("TOPLEFT", DETAIL_WIDTH - 185, -5)
 	panel.character:SetSize(26, 26)
@@ -802,7 +805,7 @@ function Journal.Open(id, mapID, x, y)
 	if not P.frame:IsShown() then
 		Journal:RegisterEvent("QUEST_LOG_UPDATE", RefreshQuests)
 		Journal:RegisterEvent("QUEST_DATA_LOAD_RESULT", function(_, _, questID, success)
-			if success and requested[questID] then RefreshQuests() end
+			if ns.Number(questID) and requested[questID] and not ns.Secret(success) and success then RefreshQuests() end
 		end)
 		Journal:RegisterEvent("ITEM_DATA_LOAD_RESULT", function(_, _, itemID, success)
 			if ns.Number(itemID) and requestedItems[itemID] and not ns.Secret(success) and success then RefreshLoot() end
@@ -962,6 +965,8 @@ function Journal:OnLogin()
 end
 
 function Journal:OnOptionChanged(key)
+	if key == "questRequirements" and P.frame then P.frame.questRequirements:SetChecked(self.db.questRequirements) end
+	if key == "questRequirements" then return end
 	if key == "enabled" or key == "dungeonMapKey" then RefreshDungeonMapBinding() end
 	if P.frame and P.frame:IsShown() then
 		if self.db.enabled then P.Render(false) else P.frame:Hide() end
@@ -986,6 +991,7 @@ Journal.options = {
 	{ key = "bookButton", type = "toggle", name = L.JOURNAL_BOOK_OPTION, parent = "enabled", new = true },
 	{ key = "dungeonMapKey", type = "toggle", name = L.JOURNAL_DUNGEON_MAP_KEY, desc = L.JOURNAL_DUNGEON_MAP_KEY_DESC, parent = "enabled" },
 	{ key = "questWaypoint", type = "toggle", name = L.JOURNAL_PICKUP_OPTION, parent = "enabled", new = true },
+	{ key = "questRequirements", type = "toggle", name = L.JOURNAL_QUEST_REQUIREMENTS_OPTION, parent = "enabled" },
 	{ key = "mapZoom", type = "toggle", name = L.JOURNAL_ZOOM_OPTION, parent = "enabled", new = true },
 	{ key = "bossDetails", type = "toggle", name = L.JOURNAL_BOSS_OPTION, parent = "enabled", new = true },
 	{ key = "bossLoot", type = "toggle", name = L.JOURNAL_LOOT_OPTION, desc = L.JOURNAL_LOOT_OPTION_DESC, parent = "enabled" },

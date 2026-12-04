@@ -29,9 +29,10 @@
 	UISpecialFrames = {}
 	GRAY_FONT_COLOR = { GetRGB = function() return 0.5, 0.5, 0.5 end }
 	C_Spell = { GetSpellName = function(id) return "Spell " .. id end, GetSpellTexture = function() return 1 end }
-	local tip, tipSpell = {}
+	local tip, tipSpell, tipOwner = {}
 	GameTooltip = NewFrame("Tooltip")
-	GameTooltip.SetOwner = function() wipe(tip) end
+	GameTooltip.SetOwner = function(_, owner) tipOwner = owner wipe(tip) end
+	GameTooltip.GetOwner = function() return tipOwner end
 	GameTooltip.AddLine = function(_, line) tip[#tip + 1] = line end
 	GameTooltip.SetSpellByID = function(_, id) tipSpell = id return true end
 	CreateFrame = function(kind, name, parent, template)
@@ -244,6 +245,53 @@
 	journal:OnOptionChanged()
 	view.viewport:GetScript("OnMouseWheel")(view.viewport, 1)
 	assert(view.zoom == 1 and not panel.resetZoom:IsShown(), "turning off zoom also removes the reset action")
+
+	local savedQuestLog = C_QuestLog
+	local savedCanSetWaypoint = C_Map.CanSetUserWaypointOnMap
+	C_Map.CanSetUserWaypointOnMap = function() return true end
+	local titles, loads = {}, {}
+	C_QuestLog = setmetatable({
+		GetNumQuestLogEntries = function() return 0 end,
+		GetTitleForQuestID = function(id) return titles[id] end,
+		RequestLoadQuestByID = function(id) loads[id] = (loads[id] or 0) + 1 end,
+		IsQuestFlaggedCompleted = function(id) return id == 92752 end,
+		GetLogIndexForQuestID = function() end,
+	}, { __index = savedQuestLog })
+	local function HoverQuest(id)
+		for _, row in ipairs(panel.entries.rows) do
+			if row:IsShown() and row.quest and row.quest.id == id then
+				row:GetScript("OnEnter")(row)
+				return table.concat(tip, "\n")
+			end
+		end
+		error("missing quest row " .. id)
+	end
+	journal.Open(36)
+	panel.tabs.quests:GetScript("OnClick")()
+	local chain = HoverQuest(92819)
+	assert(panel.questRequirements:IsShown() and journal.db.questRequirements and chain:find(ns.L.JOURNAL_QUEST_REQUIREMENTS, 1, true),
+		"quest prerequisites are shown by default on hover")
+	assert(chain:find("Destruction in Deadmines |cffaaaaaa#92753|r", 1, true)
+		and chain:find("    • Explosive Consultation  ·  " .. ns.L.JOURNAL_DONE, 1, true),
+		"hover shows direct and earlier prerequisites, using bundled titles and completion")
+	titles[92752] = "Vorquest eins"
+	ns.DungeonJournalPrivate.RefreshQuestRows()
+	assert(table.concat(tip, "\n"):find("Vorquest eins", 1, true) and loads[92752] == 1,
+		"loaded titles refresh an open tooltip without requesting them repeatedly")
+	local standalone = HoverQuest(167)
+	assert(not standalone:find(ns.L.JOURNAL_QUEST_REQUIREMENTS, 1, true), "no section for a quest without known prerequisites")
+	journal.Open(230)
+	panel.tabs.quests:GetScript("OnClick")()
+	local alternatives = HoverQuest(4024)
+	assert(alternatives:find(ns.L.JOURNAL_QUEST_REQUIREMENTS_ANY, 1, true) and alternatives:find("#4022", 1, true)
+		and alternatives:find("#4023", 1, true), "alternative prerequisites are distinct and labelled as alternatives")
+	panel.questRequirements.GetChecked = function() return false end
+	panel.questRequirements:GetScript("OnClick")(panel.questRequirements)
+	assert(not journal.db.questRequirements and not HoverQuest(4024):find(ns.L.JOURNAL_QUEST_REQUIREMENTS, 1, true),
+		"the quest tab option hides prerequisites")
+	ns.SetOption("DungeonJournal", "questRequirements", true)
+	C_QuestLog = savedQuestLog
+	C_Map.CanSetUserWaypointOnMap = savedCanSetWaypoint
 
 	panel:GetScript("OnHide")()
 	panel:Hide()

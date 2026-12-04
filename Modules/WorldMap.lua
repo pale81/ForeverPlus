@@ -19,6 +19,7 @@ local WorldMap = ns:NewModule("WorldMap", {
 		entrances = true,
 		entranceDetails = true,
 		flightPoints = true,
+		flightPointDiscoveryColors = true,
 		inns = true,
 		weaponMasters = true,
 		placeInfo = true,
@@ -533,7 +534,8 @@ ns.AddMapFilterEntry(function(root)
 	end
 	local entrances = ns.CreateOptionCheckbox(root, L.WORLDMAP_ENTRANCES, "WorldMap", "entrances", L.WORLDMAP_ENTRANCES_DESC)
 	ns.CreateOptionCheckbox(entrances, L.WORLDMAP_ENTRANCE_DETAILS, "WorldMap", "entranceDetails", L.WORLDMAP_ENTRANCE_DETAILS_DESC)
-	ns.CreateOptionCheckbox(root, L.WORLDMAP_FLIGHTS, "WorldMap", "flightPoints", L.WORLDMAP_FLIGHTS_DESC)
+	local flights = ns.CreateOptionCheckbox(root, L.WORLDMAP_FLIGHTS, "WorldMap", "flightPoints", L.WORLDMAP_FLIGHTS_DESC)
+	ns.CreateOptionCheckbox(flights, L.WORLDMAP_FLIGHT_COLORS, "WorldMap", "flightPointDiscoveryColors", L.WORLDMAP_FLIGHT_COLORS_DESC)
 	ns.CreateOptionCheckbox(root, L.WORLDMAP_INNS, "WorldMap", "inns", L.WORLDMAP_INNS_DESC)
 	ns.CreateOptionCheckbox(root, L.WORLDMAP_WEAPONS, "WorldMap", "weaponMasters", L.WORLDMAP_WEAPONS_DESC)
 	ns.CreateOptionCheckbox(root, L.WORLDMAP_PLACE_INFO, "WorldMap", "placeInfo", L.WORLDMAP_PLACE_INFO_DESC)
@@ -710,6 +712,7 @@ WorldMap.options = {
 	{ key = "entrances", type = "toggle", name = L.WORLDMAP_ENTRANCES, desc = L.WORLDMAP_ENTRANCES_DESC },
 	{ key = "entranceDetails", type = "toggle", name = L.WORLDMAP_ENTRANCE_DETAILS, desc = L.WORLDMAP_ENTRANCE_DETAILS_DESC, parent = "entrances", new = true },
 	{ key = "flightPoints", type = "toggle", name = L.WORLDMAP_FLIGHTS, desc = L.WORLDMAP_FLIGHTS_DESC },
+	{ key = "flightPointDiscoveryColors", type = "toggle", name = L.WORLDMAP_FLIGHT_COLORS, desc = L.WORLDMAP_FLIGHT_COLORS_DESC, parent = "flightPoints" },
 	{ key = "inns", type = "toggle", name = L.WORLDMAP_INNS, desc = L.WORLDMAP_INNS_DESC },
 	{ key = "weaponMasters", type = "toggle", name = L.WORLDMAP_WEAPONS, desc = L.WORLDMAP_WEAPONS_DESC, new = true },
 	{ key = "placeInfo", type = "toggle", name = L.WORLDMAP_PLACE_INFO, desc = L.WORLDMAP_PLACE_INFO_DESC, new = true },

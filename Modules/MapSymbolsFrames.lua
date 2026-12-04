@@ -31,6 +31,7 @@ local function Acquire()
 		frame = CreateFrame("Frame", nil, P.layer)
 		frame.Icon = frame:CreateTexture(nil, "ARTWORK")
 		frame.Icon:SetAllPoints()
+		frame.fpColor = false
 		frame.Mask = frame:CreateMaskTexture()
 		frame.Mask:SetTexture(ROUND_MASK, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
 		frame.Mask:SetAllPoints(frame.Icon)
@@ -70,6 +71,16 @@ local function Setup(frame, symbol)
 		frame.fpAtlas, frame.fpTexture = nil, symbol.texture
 		frame.Icon:SetTexture(symbol.texture)
 		frame.Icon:SetTexCoord(0, 1, 0, 1)
+	end
+	local color = symbol.color or false
+	if frame.fpColor ~= color then
+		frame.fpColor = color
+		frame.Icon:SetDesaturated(color ~= false)
+		if color then
+			frame.Icon:SetVertexColor(unpack(color))
+		else
+			frame.Icon:SetVertexColor(1, 1, 1)
+		end
 	end
 	local round = symbol.round and true or false
 	if frame.fpRound ~= round then
@@ -292,6 +303,7 @@ function Symbols.Setup()
 	events:RegisterEvent("SKILL_LINES_CHANGED")
 	events:RegisterEvent("SPELLS_CHANGED")
 	events:RegisterEvent("CALENDAR_UPDATE_EVENT_LIST")
+	events:RegisterEvent("TAXI_NODE_STATUS_CHANGED")
 	-- Coalesce bursts of events into one refresh.
 	local queued = false
 	events:SetScript("OnEvent", ns.Measured("Map symbols: refresh event", function(_, event, cvar)
@@ -303,7 +315,8 @@ function Symbols.Setup()
 			return
 		end
 		if (event == "SKILL_LINES_CHANGED" and not Options().questStarts)
-			or (event == "SPELLS_CHANGED" and not Options().weaponMasters) then
+			or (event == "SPELLS_CHANGED" and not Options().weaponMasters)
+			or (event == "TAXI_NODE_STATUS_CHANGED" and not (Options().flightPoints and Options().flightPointDiscoveryColors)) then
 			return
 		end
 		if queued or not WorldMapFrame:IsShown() then

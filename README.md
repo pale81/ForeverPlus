@@ -13,7 +13,7 @@ Jeder Punkt ist einzeln abschaltbar; die vollständige Liste mit allen Optionen 
 - **Tooltip:** Herkunft von Gegenständen und Beutechancen, Stückpreis, Auktionspreis mit Alter, Anzahl bei allen Charakteren, Spielernotizen.
 - **Gegenstände:** Schrott verkaufen und reparieren, Upgrade-Pfeile nach Klasse und Talentbaum, „Verbesserungen je Platz“ (`/fp besser`), Bank unterwegs, Aufstockliste.
 - **Quests:** Tracker-Sortierung und -Filter, Questsymbole an Plaketten, Gesprächsblase statt Questfenster, Glitzern an Questgegenständen.
-- **Karten:** Questgeber, Instanzeingänge, Flugmeister, Rezepthändler, gesammelte Kräuter und Erze auf der Weltkarte; Wegpunkte mit `/way` samt automatischem Reise-Routenplaner.
+- **Karten:** Questgeber, Instanzeingänge, Flugmeister, Rezepthändler, gesammelte Kräuter und Erze auf der Weltkarte; Wegpunkte mit `/way` samt automatischem Reise-Routenplaner. Entdeckte Flugpunkte sind grün, unentdeckte rot. Die Farben lassen sich im Weltkartenmenü unter „Flugpunkte zeigen“ abschalten.
 - **Dungeon-Journal** (`/fp dungeon`): Karten mit Bossen, Fähigkeiten, Quests und Beute samt Upgrade-Filter.
 - **Kampf und Gruppe:** Gruppensuche mit Rollen, Buff-Erinnerung, eigener Kampftext, Meldung seltener Gegner, Warnung vor markierten Feinden.
 - **Talente und Berufe:** Talentplaner mit Reihenfolge, Lehrerzauber im Zauberbuch, künftige Rezepte, sparsames Skillen.

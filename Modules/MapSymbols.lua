@@ -247,7 +247,7 @@ local function BundledFlights(letter)
 				node = LocalFlightNode(flight, nodeID)
 			end
 			list[uiMapID] = list[uiMapID] or {}
-			tinsert(list[uiMapID], { x = flight[3], y = flight[4], name = name, title = title,
+			tinsert(list[uiMapID], { nodeID = nodeID, x = flight[3], y = flight[4], name = name, title = title,
 				node = node, faction = team == "N" and "AH" or team })
 		end
 	end

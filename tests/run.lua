@@ -28,6 +28,7 @@ for _, part in ipairs({
 	"12_auction.lua",
 	"13_observations.lua",
 	"14_profession_plan.lua",
+	"62_workshop.lua",
 	"15_visuals.lua",
 	"16_tooltip.lua",
 	"17_visuals.lua",

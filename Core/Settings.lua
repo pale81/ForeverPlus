@@ -317,6 +317,7 @@ local PAGES = {
 		{ "DPSSim", header = L.DPSSIM_TITLE },
 	},
 	{ group = 3, title = L.BUFFS_TITLE, { "Buffs" } },
+	{ group = 3, title = L.PROFPLAN_TITLE, { "ProfessionPlan" }, { "Workshop" } },
 	{ group = 3, title = L.TALENTS_TITLE, { "Talents" } },
 	{ group = 3, title = L.RP_TITLE, { "Roleplay" }, { "Landing", header = L.LANDING_TITLE }, { "WorldReactions", header = L.WORLD_REACTIONS_TITLE } },
 	{ group = 2, title = L.PAGE_INFO,

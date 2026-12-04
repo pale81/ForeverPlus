@@ -885,6 +885,7 @@ function ProfessionPlan:OnLogin()
 					L.PROFPLAN_EFFICIENT_DESC)
 				skillUps:SetEnabled(SkillUpFilterOn)
 				ns.CreateOptionCheckbox(menu, L.PROFPLAN_FILTER, "ProfessionPlan", "upcoming", L.PROFPLAN_FILTER_DESC)
+				ns:GetModule("Workshop").AddMenuEntries(menu)
 			end)
 		end))
 	end

@@ -574,7 +574,7 @@ end
 	local listeners = upvalue(ns.RegisterEvent, "listeners")
 	local buttons = upvalue(bankView.OnOptionChanged, "buttons")
 	local savedBank, savedSlots, savedInfo = C_Bank, C_Container.GetContainerNumSlots, C_Container.GetContainerItemInfo
-	local available, loaded, scans = true, false, 0
+	local available, loaded, partial, scans = true, false, false, 0
 	local content = {
 		[6] = { itemID = 2589, stackCount = 19, hyperlink = "|Hitem:2589|h[Leinenstoff]|h", iconFileID = 132889 },
 		[7] = { itemID = 2592, stackCount = 4, itemName = "Wollstoff" },
@@ -588,7 +588,7 @@ end
 	C_Container.GetContainerNumSlots = function(bag)
 		scans = scans + 1
 		if bag == 6 then return 88 end
-		return loaded and 4 or 0
+		return loaded and not partial and 4 or 0
 	end
 	C_Container.GetContainerItemInfo = function(bag, slot)
 		if bag == Enum.BagIndex.Characterbanktab and slot == 2 and loaded then
@@ -603,6 +603,8 @@ end
 
 	assert(#buttons == 2 and buttons[1]:IsShown() and buttons[2]:IsShown(), "button in both bag modes")
 	assert(not bankView.cdb.snapshot, "first visit needed")
+	local _, stock = bankView.GetCraftingStock()
+	assert(stock == nil, "unvisited workshop bank is unknown")
 	Send("BANKFRAME_OPENED")
 	assert(bankView.cdb.snapshot.items[6][3].count == 19 and not bankView.cdb.snapshot.items[6][1], "main bank preserves empty slots")
 	assert(bankView.cdb.snapshot.sizes[7] == 0, "unequipped bank bag")
@@ -616,12 +618,25 @@ end
 	content[6] = nil
 	Send("BAG_UPDATE", 6)
 	assert(scans == before + 1 and #bankView.cdb.snapshot.items[6] == 0, "update only the affected bank bag")
+	local _, currentStock = bankView.GetCraftingStock()
+	assert(not currentStock[2589] and currentStock[2592] == 4, "workshop receives incremental bank withdrawals")
 	available = false
 	Send("BAG_CONTAINER_UPDATE")
 	Send("BANKFRAME_CLOSED")
 	content[7] = nil
 	Send("BAG_UPDATE", 7)
 	assert(bankView.cdb.snapshot.items[7][1].link == "item:2592", "keep the saved contents away from the bank")
+	local lastComplete = bankView.cdb.snapshot
+	available, partial = true, true
+	Send("BANKFRAME_OPENED")
+	Send("BAG_UPDATE", 6)
+	Send("BAG_CONTAINER_UPDATE")
+	assert(bankView.cdb.snapshot == lastComplete, "a partially loaded visit retains the last complete bank")
+	partial = false
+	content[7] = { itemID = 2592, stackCount = 4, itemName = "Wollstoff" }
+	Send("BAG_UPDATE", 7)
+	assert(bankView.cdb.snapshot ~= lastComplete, "complete bank updates resume when its bags have loaded")
+	Send("BANKFRAME_CLOSED")
 
 	local savedFrame, savedDate = CreateFrame, rawget(_G, "date")
 	local query = ""
@@ -663,12 +678,22 @@ end
 	assert(not window:IsShown(), "button closes the bank view")
 	CreateFrame, date = savedFrame, savedDate
 
+	content[7] = nil
 	bankView.db.enabled = false
 	bankView:OnOptionChanged()
 	assert(not buttons[1]:IsShown() and not buttons[2]:IsShown(), "option hides both buttons")
 	available = true
+	ns.SetOption("Workshop", "enabled", false)
 	Send("BANKFRAME_OPENED")
-	assert(#bankView.cdb.snapshot.items[7] == 1, "disabled option stops recording")
+	assert(#bankView.cdb.snapshot.items[7] == 1, "recording stops when both users are disabled")
+	ns.SetOption("Workshop", "enabled", true)
+	local _, workshopBank = bankView.GetCraftingStock()
+	assert(not workshopBank[2592] and not buttons[1]:IsShown(), "workshop records independently of the bank button")
+	content[7] = { itemID = 2592, stackCount = 1 }
+	Send("BAG_UPDATE", 7)
+	local _, depositedStock = bankView.GetCraftingStock()
+	assert(depositedStock[2592] == 1, "workshop records deposits")
+	content[7] = nil
 	bankView.db.enabled = true
 	bankView:OnOptionChanged()
 	assert(#bankView.cdb.snapshot.items[7] == 0, "enabling at the bank refreshes the snapshot")

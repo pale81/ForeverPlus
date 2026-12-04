@@ -275,6 +275,8 @@ local function RunSlashCommand(msg)
 		ns:GetModule("Upgrades").Open()
 	elseif msg == "rp" then
 		ns:GetModule("Roleplay").OpenEditor()
+	elseif msg == "werkstatt" or msg == "workshop" then
+		ns:GetModule("Workshop").Open()
 	elseif msg == "chronik" or msg == "chronicle" then
 		ns:GetModule("Chronicle").Open()
 	elseif msg == "mausrad" or msg == "wheel" then

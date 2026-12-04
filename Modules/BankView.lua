@@ -114,16 +114,29 @@ local function QueueBagCounts()
 	end
 end
 
+local bankStock, countedSnapshot, snapshotChanged
+
 local function SaveBankCounts(snapshot)
-	local entry = OwnEntry()
-	if not entry or type(snapshot) ~= "table" or type(snapshot.items) ~= "table" then return end
+	if type(snapshot) ~= "table" or type(snapshot.items) ~= "table" then return end
 	local counts = {}
 	for _, items in pairs(snapshot.items) do
 		for _, item in pairs(items) do
-			AddCount(counts, type(item.link) == "string" and item.link:match("item:(%d+)"), item.count)
+			local id = type(item.link) == "string" and tonumber(item.link:match("item:(%d+)"))
+			AddCount(counts, id, item.count)
 		end
 	end
-	entry.bank = counts
+	bankStock, countedSnapshot = counts, snapshot
+	local entry = OwnEntry()
+	if entry then entry.bank = counts end
+end
+
+-- Per-bag counts exclude equipped gear. A nil bank count table means no snapshot has loaded.
+function BankView.GetCraftingStock()
+	if dirtyAllBags or dirtyGear or next(dirtyBags) then SaveBagCounts() end
+	local snapshot = BankView.cdb.snapshot
+	if snapshot ~= countedSnapshot then SaveBankCounts(snapshot) end
+	local stock = snapshot and snapshot == countedSnapshot and bankStock or nil
+	return bagCounts, stock, stock and snapshot.updated
 end
 
 -- Total of an item over all characters and the characters that have it: { { key, name, class, bags, bank } }, most
@@ -176,7 +189,7 @@ local COLUMN_STEP, ROW_STEP = SLOT_SIZE + 13, SLOT_SIZE + 10
 local WINDOW_WIDTH, WINDOW_HEIGHT = 480, 460
 local TAB_MARGIN = 55
 local buttons, window, owner = {}
-local bankOpen, redrawPending
+local bankOpen, bankReady, redrawPending
 
 local function SearchText(text)
 	return text:lower():gsub("Ä", "ä"):gsub("Ö", "ö"):gsub("Ü", "ü"):gsub("ẞ", "ß")
@@ -380,7 +393,7 @@ local function ReadBankBag(bag)
 	return items, size
 end
 
-local function SaveBank()
+local function SaveBank(equipmentChanged)
 	if not C_Bank.CanViewBank(bankType) then
 		return
 	end
@@ -388,6 +401,7 @@ local function SaveBank()
 	if not bags or #bags == 0 then
 		return
 	end
+	local previous = BankView.cdb.snapshot
 	local items, sizes, equipped = {}, {}, {}
 	for _, bag in ipairs(bags) do
 		items[bag], sizes[bag] = ReadBankBag(bag)
@@ -397,32 +411,42 @@ local function SaveBank()
 		if bag > firstBankBag then
 			local info = C_Container.GetContainerItemInfo(Enum.BagIndex.Characterbanktab, bag - firstBankBag + 1)
 			equipped[bag] = info and ReadItem(info) or nil
+			local previousItems = previous and previous.items and previous.items[bag]
+			if sizes[bag] == 0 and (info or (not equipmentChanged and previousItems and next(previousItems))) then
+				return -- Preserve the last complete snapshot while an occupied bank bag is loading.
+			end
 		end
 	end
+	bankReady = true
 	BankView.cdb.snapshot = {
 		bags = bags, items = items, sizes = sizes, equipped = equipped,
 		maxBags = ns.Number(C_Bank.FetchMaxNumBankTabs(bankType), #bags), updated = time(),
 	}
 	SaveBankCounts(BankView.cdb.snapshot)
+	if snapshotChanged then snapshotChanged() end
 	QueueRedraw()
 end
 
 local function OnBagUpdate(_, _, bag)
 	if bag == Enum.BagIndex.Characterbanktab then
-		SaveBank()
+		SaveBank(true)
 		return
 	end
 	if bag < firstBankBag or bag > lastBankBag or not C_Bank.CanViewBank(bankType) then
 		return
 	end
 	local snapshot = BankView.cdb.snapshot
-	if not (snapshot and snapshot.sizes and snapshot.items[bag]) then
+	if not (bankReady and snapshot and snapshot.sizes and snapshot.items[bag]) then
 		SaveBank()
 		return
 	end
 	local items, size = ReadBankBag(bag)
-	if items then
+	if size == 0 and snapshot.sizes[bag] > 0 then
+		SaveBank() -- Recheck the equipped bag before treating a zero-slot read as empty.
+	elseif items then
 		snapshot.items[bag], snapshot.sizes[bag], snapshot.updated = items, size, time()
+		countedSnapshot = nil
+		if snapshotChanged then snapshotChanged() end
 		QueueRedraw()
 	end
 end
@@ -556,22 +580,30 @@ end
 
 local function OnAnyBagUpdate(self, event, bag)
 	local firstBag, lastBag = PlayerBagRange()
-	if type(bag) == "number" and bag >= firstBag and bag <= lastBag then
+	bag = ns.Number(bag)
+	if not bag then return end
+	if bag >= firstBag and bag <= lastBag then
 		dirtyBags[bag] = true
 		return
 	end
-	if bankOpen and self.db.enabled then
+	if bankOpen and (self.db.enabled or snapshotChanged) then
 		OnBagUpdate(self, event, bag)
 	end
 end
 
 function BankView:WatchBank()
-	local watching = bankOpen and self.db.enabled
+	local watching = bankOpen and (self.db.enabled or snapshotChanged ~= nil)
 	self:ToggleEvent("BANK_TABS_CHANGED", watching, OnBankTabsChanged)
-	self:ToggleEvent("BAG_CONTAINER_UPDATE", watching, SaveBank)
+	self:ToggleEvent("BAG_CONTAINER_UPDATE", watching, function() SaveBank() end)
 	if watching then
 		SaveBank()
 	end
+end
+
+-- The worksheet also needs snapshots when the bag-view button is disabled.
+function BankView:SetWorkshopListener(listener)
+	snapshotChanged = listener
+	self:WatchBank()
 end
 
 function BankView:OnOptionChanged()
@@ -603,7 +635,7 @@ function BankView:OnLogin()
 		self:WatchBank()
 	end)
 	self:RegisterEvent("BANKFRAME_CLOSED", function()
-		bankOpen = false
+		bankOpen, bankReady = false, false
 		self:WatchBank()
 	end)
 	self:OnOptionChanged()

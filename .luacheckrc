@@ -288,7 +288,7 @@ read_globals = {
 	"GetTime",
 	"INVSLOT_MAINHAND",
 	"INVSLOT_OFFHAND",
-	"INVSLOT_RANGED",
+	"INVSLOT_RANGED", "INVSLOT_AMMO", "INVSLOT_TRINKET1", "INVSLOT_TRINKET2",
 	"ITEM_SPELL_KNOWN",
 	"InCombatLockdown",
 	"issecurevariable",

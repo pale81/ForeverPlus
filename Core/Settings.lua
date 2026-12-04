@@ -284,6 +284,7 @@ local PAGES = {
 		{ "StatRank", header = L.STATRANK_TITLE },
 		{ "Upgrades", header = L.UPGRADES_TITLE },
 		{ "Durability" },
+		{ "EquipGuard", header = L.EQUIPGUARD_TITLE },
 		{ "Items", header = L.ITEMS_LOOT, keys = Keys("fastLoot", "destroyPrompt", "autoBind", "autoEquipBind", "deleteText", "rollCounts") },
 		{ "LootRoll", header = L.LOOTROLL_TITLE },
 		{ "Auction", header = L.AUCTION_TITLE },

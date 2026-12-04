@@ -149,6 +149,7 @@ Modules\Landing.lua
 Modules\WorldReactions.lua
 Modules\WorldReactionsOverlayCreation.lua
 Modules\WorldReactionsWetCharacter.lua
+Modules\WorldReactionsClimate.lua
 Modules\SoloParty.lua
 Modules\StatRank.lua
 Modules\Errors.lua
@@ -178,6 +179,7 @@ Data\EmoteVoice.lua
 Data\EmoteVoiceEN.lua
 Modules\EmoteVoice.lua
 Modules\Durability.lua
+Modules\EquipGuard.lua
 Data\MacroIcons.lua
 Modules\MacroIcons.lua
 Modules\ConsumeMacros.lua

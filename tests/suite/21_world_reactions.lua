@@ -26,7 +26,7 @@
 			buttonCount = buttonCount + 1
 		end
 	end
-	assert(buttonCount == 4, "WorldReactions provides preview/test buttons for all four reaction groups")
+	assert(buttonCount == 6, "WorldReactions provides preview/test buttons for all six reaction groups")
 
 	-- 1. Water emergence state machine
 	local ws = { graceUntil = 5 }

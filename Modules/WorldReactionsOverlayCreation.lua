@@ -169,6 +169,9 @@ local function StopOverlay()
 	if P.StopWetness then
 		P.StopWetness()
 	end
+	if P.StopClimate then
+		P.StopClimate()
+	end
 	if P.overlay then
 		P.overlay:SetScript("OnUpdate", nil)
 		HideCampfireTextures()
@@ -451,6 +454,11 @@ local function AnimateOverlay(delta)
 		stillRunning = true
 	end
 
+	-- 4. Outdoor climate reactions (cold frost in snowy zones, warm shimmer & dust in deserts)
+	if P.AnimateClimate and P.AnimateClimate(delta, w, h, uiScale, intensity) then
+		stillRunning = true
+	end
+
 	if not stillRunning then
 		P.animElapsed = 0
 		P.overlay:SetScript("OnUpdate", nil)
@@ -692,6 +700,10 @@ local function OnWatch()
 			RefreshCampfireState(now)
 		end
 	end
+
+	if P.OnWatchClimate then
+		P.OnWatchClimate(now)
+	end
 end
 
 local function ResetGrace()
@@ -707,6 +719,9 @@ local function ResetGrace()
 	if P.StopWetness then
 		P.StopWetness()
 	end
+	if P.StopClimate then
+		P.StopClimate()
+	end
 	armorState.graceUntil = now + LOGIN_GRACE
 	armorState.initialized = nil
 	armorState.fallingSince = nil
@@ -718,6 +733,15 @@ local function OnEnteringWorld()
 	RefreshCozyFireAura()
 	RefreshArmorDurability(ns.Number(GetTime(), 0))
 	RefreshCampfireState(ns.Number(GetTime(), 0))
+	if P.RefreshClimate then
+		P.RefreshClimate(ns.Number(GetTime(), 0), true)
+	end
+end
+
+local function OnZoneChanged()
+	if P.RefreshClimate then
+		P.RefreshClimate(ns.Number(GetTime(), 0), true)
+	end
 end
 
 local function OnUnitAura(_, _, unit)
@@ -764,6 +788,10 @@ function WorldReactions.GetState()
 		wetPortraitShown = P.wetPortraitFrame and P.wetPortraitFrame:IsShown() or false,
 		campfireDesired = P.campfireDesired,
 		campfireAlpha = P.campfireAlpha,
+		coldDesired = P.coldDesired and true or false,
+		coldAlpha = P.coldAlpha or 0,
+		heatDesired = P.heatDesired and true or false,
+		heatAlpha = P.heatAlpha or 0,
 		hasCozyFireAura = P.hasCozyFireAura,
 		inCombat = P.inCombat,
 		armorWorn = armorState.wasWorn and true or false,
@@ -779,10 +807,12 @@ function WorldReactions:Apply()
 	local needWet = on and (db.wetCharacter or db.wetPortrait)
 	local needFireTrack = needCampfire or needWet
 	local needArmor = on and db.armorRattle
-	local needWatch = on and (db.waterDrops or needWet or needCampfire or needArmor)
+	local needClimate = on and (db.coldFrost or db.desertHeat)
+	local needWatch = on and (db.waterDrops or needWet or needCampfire or needArmor or needClimate)
 	RefreshIntensityCache()
 
 	self:ToggleEvent("PLAYER_ENTERING_WORLD", on, OnEnteringWorld)
+	self:ToggleEvent("ZONE_CHANGED_NEW_AREA", needClimate, OnZoneChanged)
 	self:ToggleEvent("PLAYER_REGEN_DISABLED", on, OnCombatStart)
 	self:ToggleEvent("PLAYER_REGEN_ENABLED", on, OnCombatEnd)
 	self:ToggleEvent("UNIT_AURA", needFireTrack, OnUnitAura)
@@ -833,6 +863,9 @@ function WorldReactions:Apply()
 	if P.SyncWetOptions then
 		P.SyncWetOptions()
 	end
+	if P.RefreshClimate then
+		P.RefreshClimate(ns.Number(GetTime(), 0), true)
+	end
 end
 
 function WorldReactions:OnLogin()
@@ -871,6 +904,18 @@ WorldReactions.options = {
 	{ type = "button", name = L.WORLD_REACTIONS_ARMOR_TEST, text = L.WORLD_REACTIONS_TEST_BUTTON,
 		desc = L.WORLD_REACTIONS_ARMOR_TEST_DESC, func = function()
 			WorldReactions.PlayArmorRattle()
+		end },
+	{ key = "coldFrost", type = "toggle", name = L.WORLD_REACTIONS_COLD, desc = L.WORLD_REACTIONS_COLD_DESC,
+		parent = "enabled", new = true },
+	{ type = "button", name = L.WORLD_REACTIONS_COLD_TEST, text = L.WORLD_REACTIONS_TEST_BUTTON,
+		desc = L.WORLD_REACTIONS_COLD_TEST_DESC, func = function()
+			WorldReactions.PreviewCold()
+		end },
+	{ key = "desertHeat", type = "toggle", name = L.WORLD_REACTIONS_HEAT, desc = L.WORLD_REACTIONS_HEAT_DESC,
+		parent = "enabled", new = true },
+	{ type = "button", name = L.WORLD_REACTIONS_HEAT_TEST, text = L.WORLD_REACTIONS_TEST_BUTTON,
+		desc = L.WORLD_REACTIONS_HEAT_TEST_DESC, func = function()
+			WorldReactions.PreviewHeat()
 		end },
 	{ key = "intensity", type = "slider", name = L.WORLD_REACTIONS_INTENSITY, desc = L.WORLD_REACTIONS_INTENSITY_DESC,
 		min = 30, max = 100, step = 5, format = function(v) return ("%d %%"):format(v) end,

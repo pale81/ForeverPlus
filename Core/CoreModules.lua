@@ -247,6 +247,8 @@ local function RunSlashCommand(msg)
 		ns.PrintAlways(ns.L.SLASH_HELP)
 	elseif msg == "setup" or msg == "einrichtung" then
 		ns:GetModule("Onboarding"):Open()
+	elseif msg == "bereit" or msg:find("^bereit%s") or msg == "ready" or msg:find("^ready%s") then
+		ns:GetModule("EquipGuard").Command(msg)
 	elseif msg:find("^radar zur") or msg == "radar reset" then
 		ns:GetModule("RecipeRadar").ResetCollected()
 	elseif msg == "radar" then

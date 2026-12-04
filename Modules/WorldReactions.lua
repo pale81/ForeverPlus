@@ -18,6 +18,8 @@ local WorldReactions = ns:NewModule("WorldReactions", {
 		wetPortrait = true,
 		campfireGlow = true,
 		armorRattle = true,
+		coldFrost = true,
+		desertHeat = true,
 		intensity = 75,
 	},
 })

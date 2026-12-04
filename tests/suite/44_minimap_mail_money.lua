@@ -20,53 +20,81 @@
 	assert(type(minimap.cdb.mailMoney) == "table", "per character store")
 
 	-- Bookkeeping: exact mailbox, estimated sales since, sales without a price.
-	local s = M.Normalize({ inbox = "x", auctions = 5 })
-	assert(s.inbox == 0 and s.unknown == 0 and s.partial == false and next(s.auctions) == nil and #s.sold == 0, "repairs a broken store")
+	local H = 60 * 60
+	local function mail(name, money, key) return { key = key or name, name = name, money = money } end
+	local s = M.Normalize({ inbox = "x", auctions = { [1] = "broken", [2] = { name = "Old", price = 1, at = 0 } } })
+	assert(s.inbox == 0 and s.unknown == 0 and s.partial == false and #s.sold == 0 and next(s.seenMail) == nil, "repairs a broken store")
+	assert(s.auctions[1] == nil and s.auctions[2].ends == 48 * H, "an auction noted without its end ends after the longest time")
+	s.auctions[2] = nil
 	assert(M.Net(10000) == 9500 and M.Net(0) == 0 and M.Net(nil) == 0, "5% cut")
-	M.Record(s, 11, "Linen Cloth", 2000, 1000)
-	M.Record(s, 12, "Linen Cloth", 3000, 1100)
-	M.Record(s, 13, "Copper Ore", 10000, 1200)
+	M.Record(s, 11, "Linen Cloth", 2000, 1000, 1000 + 12 * H)
+	M.Record(s, 12, "Linen Cloth", 3000, 1100, 1100 + 12 * H)
+	M.Record(s, 13, "Copper Ore", 10000, 1200, 1200 + 12 * H)
 	M.Sold(s, 13, "Copper Ore", 2000)
 	M.Sold(s, nil, "Linen Cloth", 2001) -- no auctionID: the oldest of that name
 	assert(s.auctions[11] == nil and s.auctions[12] and #s.sold == 2, "sold by ID and by name")
-	local total, estimated, unknown = M.Total(s)
-	assert(total == 9500 + 1900 and estimated and unknown == 0, "estimate from own prices")
+	local total, estimated, unknown, ended = M.Total(s, 2001)
+	assert(total == 9500 + 1900 and estimated and unknown == 0 and ended == 0, "estimate from own prices")
 	M.Sold(s, 99, "Unknown Thing", 2002)
-	total, estimated, unknown = M.Total(s)
+	total, estimated, unknown = M.Total(s, 2002)
 	assert(total == 11400 and unknown == 1, "an unknown sale counts without price")
+	total, estimated, unknown, ended = M.Total(s, 1100 + 12 * H)
+	assert(ended == 2850 and total == 11400, "an auction past its end counts as an upper bound only")
 	M.Ended(s, 12)
 	assert(next(s.auctions) == nil, "expired or cancelled auctions end")
 
-	-- The mailbox: mail for a sale replaces its estimate; a sale not yet delivered stays.
-	M.Record(s, 14, "Iron Ore", 4000, 1300)
+	-- The mailbox: new mail for a sale replaces its estimate; a sale not yet delivered stays.
+	M.Record(s, 14, "Iron Ore", 4000, 1300, 1300 + 12 * H)
 	M.Sold(s, 14, nil, 2003)
-	M.Scan(s, { { name = "Copper Ore", money = 9600 }, { name = "Linen Cloth", money = 1950 } }, false, 2100)
-	total, estimated, unknown = M.Total(s)
+	M.Scan(s, { mail("Copper Ore", 9600), mail("Linen Cloth", 1950) }, false, 2100)
+	total, estimated, unknown = M.Total(s, 2100)
 	assert(s.inbox == 11550 and #s.sold == 1 and s.sold[1].name == "Iron Ore", "delivered sales leave the estimate")
 	assert(total == 11550 + 3800 and estimated and unknown == 0, "mailbox exact plus pending sale")
-	M.Scan(s, {}, true, 2003 + 2 * 60 * 60)
-	total, estimated = M.Total(s)
+	-- A sale mail still lying there from the last look does not settle a newer sale of the same item.
+	M.Record(s, 15, "Copper Ore", 10000, 2200, 2200 + 12 * H)
+	M.Sold(s, 15, nil, 2300)
+	M.Scan(s, { mail("Copper Ore", 9600), mail("Linen Cloth", 1950) }, false, 2400)
+	assert(#s.sold == 2, "the old Copper Ore mail does not count for the new sale")
+	M.Scan(s, { mail("Copper Ore", 9600), mail("Linen Cloth", 1950), mail("Copper Ore", 9500, "Copper Ore 2") }, false, 2500)
+	assert(#s.sold == 1 and s.sold[1].name == "Iron Ore", "the new Copper Ore mail settles it")
+	M.Scan(s, {}, true, 2003 + 2 * H)
+	total, estimated = M.Total(s, 2003 + 2 * H)
 	assert(total == 0 and estimated, "old sales are dropped; a partial mailbox stays an estimate")
 	M.Scan(s, {}, false, 9000)
-	total, estimated = M.Total(s)
+	total, estimated = M.Total(s, 9000)
 	assert(total == 0 and not estimated, "empty mailbox")
 
-	-- The "Auctions" tab: sold rows end their auction, the rest replaces the list; posted prices stay.
-	M.Record(s, 21, "Silk Cloth", 5000, 9000)
-	M.Record(s, 22, "Wool Cloth", 1000, 9000)
+	-- Offline: auctions past their end are an upper bound until the mailbox settles them.
+	M.Record(s, 16, "Bronze Axe", 4000, 9000, 9000 + 24 * H)
+	M.Record(s, 17, "Wool Cloth", 2000, 9000, 9000 + 24 * H)
+	M.Record(s, 18, "Silk Cloth", 6000, 9000, 9000 + 48 * H)
+	total, estimated, unknown, ended = M.Total(s, 9000 + 30 * H)
+	assert(total == 0 and ended == 3800 + 1900, "both 24-hour auctions are past their end, the 48-hour one is not")
+	M.Scan(s, { mail("Bronze Axe", 3800, "axe") }, false, 9000 + 30 * H)
+	total, estimated, unknown, ended = M.Total(s, 9000 + 30 * H)
+	assert(total == 3800 and not estimated and ended == 0, "at the mailbox: the sale is exact, the expired auction is settled")
+	assert(s.auctions[18] and not s.auctions[16] and not s.auctions[17], "only the running auction stays")
+	M.Scan(s, { mail("Silk Cloth", 5700, "silk") }, false, 9000 + 31 * H)
+	assert(next(s.auctions) == nil and s.inbox == 5700, "a sale mail ends a running auction of that item")
+
+	-- The "Auctions" tab: sold rows end their auction, a missing one has ended, times left set the end.
+	M.Record(s, 21, "Silk Cloth", 5000, 9000, 9000 + 48 * H)
+	M.Record(s, 22, "Wool Cloth", 1000, 9000, 9000 + 48 * H)
+	M.Record(s, 24, "Runecloth", 3000, 9000, 9000 + 48 * H)
 	M.Owned(s, {
-		{ auctionID = 21, sold = false, name = "Silk Cloth", price = 7777 },
+		{ auctionID = 21, sold = false, name = "Silk Cloth", price = 7777, timeLeft = 600 },
 		{ auctionID = 22, sold = true, name = "Wool Cloth", price = 1000 },
 		{ auctionID = 23, sold = false, name = "Mageweave Cloth", price = 2000 },
 	}, 9100)
-	assert(s.auctions[21].price == 5000 and s.auctions[23].price == 2000 and s.auctions[22] == nil, "owned list")
-	assert(#s.sold == 1 and s.sold[1].net == 950, "sold in the owned list")
+	assert(s.auctions[21].price == 5000 and s.auctions[21].ends == 9700, "posted price stays, time left sets the end")
+	assert(s.auctions[23].price == 2000 and s.auctions[23].ends == 9100 + 48 * H, "a new row without time left")
+	assert(s.auctions[22] == nil and #s.sold == 1 and s.sold[1].net == 950, "sold in the owned list")
+	assert(s.auctions[24].ends == 9100, "missing from the list: ended, sold or expired")
 	M.Owned(s, { { auctionID = 22, sold = true, name = "Wool Cloth", price = 1000 } }, 9200)
 	assert(#s.sold == 1, "a sold row counts once")
-	s.auctions[30] = { name = "Old", price = 1, at = 0 }
-	s.auctions[31] = "broken"
-	M.Prune(s, 4 * 24 * 60 * 60)
-	assert(s.auctions[30] == nil and s.auctions[31] == nil, "old and broken auctions are pruned")
+	s.auctions[30] = { name = "Old", price = 1, at = 0, ends = 0 }
+	M.Prune(s, 31 * 24 * H)
+	assert(s.auctions[30] == nil, "auctions ended longer than mail is kept are pruned")
 
 	-- Game side: posting, the server's auctionID, the sale notice and the tooltip.
 	local apply = ns.MinimapPrivate.ApplyMailMoney
@@ -133,6 +161,14 @@
 	store.sold = {}
 	addTooltipMoney()
 	assert(money == 2900 and lines[1] == ns.L.MINIMAP_MAIL_MONEY, "exact total")
+	-- Offline sale or expiry: the auction is past its end, shown as an upper bound with a hint.
+	store.inbox = 0
+	M.Record(store, 51, "Silk Cloth", 4000, 1000, 2000)
+	lines, money = {}, nil
+	addTooltipMoney()
+	assert(money == 3800 and lines[1] == ns.L.MINIMAP_MAIL_MONEY_ENDED and lines[2] == ns.L.MINIMAP_MAIL_MONEY_ENDED_HINT,
+		"ended auctions as upper bound")
+	store.auctions = {}
 	minimap.db.mailMoney = false
 	lines, money = {}, nil
 	addTooltipMoney()

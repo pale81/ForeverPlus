@@ -1,7 +1,9 @@
 -- Minimap: the gold from auction sales waiting in the mail, with coins below the senders in the tooltip of the
--- minimap envelope. Exact from the last look into the mailbox (auction sale mail with gold); sales since then are
--- estimated from the price of one's own auctions (noted when posting or in the "Auctions" tab) minus the auction
--- house cut. Read-only: hooksecurefunc on MinimapMailFrameUpdate and C_AuctionHouse.PostItem/PostCommodity.
+-- minimap envelope. Exact from the last look into the mailbox (auction sale mail with gold); sales seen since then
+-- (only while online: the game reports none that happen offline) are estimated from the price of one's own auctions
+-- (noted when posting or in the "Auctions" tab) minus the auction house cut. Auctions whose time has run out without
+-- a report are shown as an upper bound: sold or expired, only the mailbox tells.
+-- Read-only: hooksecurefunc on MinimapMailFrameUpdate and C_AuctionHouse.PostItem/PostCommodity.
 local _, ns = ...
 local L = ns.L
 local MinimapCoords = ns:GetModule("Minimap")
@@ -9,14 +11,16 @@ local P = ns.MinimapPrivate
 
 local CUT = 0.05 -- auction house cut, as in Auction.lua
 local SOLD_TIMEOUT = 2 * 60 * 60 -- a sale the mailbox has not shown by then is taken as delivered under another name
-local AUCTION_TIMEOUT = 3 * 24 * 60 * 60 -- longer than the longest auction
+local MAX_DURATION = 48 * 60 * 60 -- the longest auction: end of an auction whose duration is not known
+local KEEP_ENDED = 30 * 24 * 60 * 60 -- mail is kept that long: an ended auction is forgotten after it
 -- Seconds between posting (or confirming the post) and the server's AUCTION_HOUSE_AUCTION_CREATED.
 local POST_TIMEOUT = 30
 local SAME_SALE_GAP = 2 -- seconds: the notification and the chat line of one sale count once
 
 ---------------------------------------------------------------------------
 -- Bookkeeping without the game (tested in tests/suite/44_minimap_mail_money.lua)
--- s = { inbox, partial, unknown, auctions = { [auctionID] = { name, price, at } }, sold = { { name, net, at } } }
+-- s = { inbox, partial, unknown, auctions = { [auctionID] = { name, price, at, ends } }, sold = { { name, net, at } },
+--       seenMail = { [mail key] = count } }
 ---------------------------------------------------------------------------
 local MailMoney = {}
 P.MailMoney = MailMoney
@@ -25,11 +29,17 @@ function MailMoney.Normalize(s)
 	s.inbox = math.max(0, ns.Number(s.inbox, 0))
 	s.unknown = math.max(0, ns.Number(s.unknown, 0))
 	s.partial = s.partial == true
-	if type(s.auctions) ~= "table" then
-		s.auctions = {}
+	for _, key in ipairs({ "auctions", "sold", "seenMail" }) do
+		if type(s[key]) ~= "table" then
+			s[key] = {}
+		end
 	end
-	if type(s.sold) ~= "table" then
-		s.sold = {}
+	for id, auction in pairs(s.auctions) do
+		if type(auction) ~= "table" or type(auction.at) ~= "number" then
+			s.auctions[id] = nil
+		elseif type(auction.ends) ~= "number" then
+			auction.ends = auction.at + MAX_DURATION -- noted before the end was kept
+		end
 	end
 	return s
 end
@@ -39,9 +49,9 @@ function MailMoney.Net(price)
 	return price > 0 and math.floor(price * (1 - CUT)) or 0
 end
 
-function MailMoney.Record(s, auctionID, name, price, now)
+function MailMoney.Record(s, auctionID, name, price, now, ends)
 	if type(auctionID) == "number" then
-		s.auctions[auctionID] = { name = name, price = ns.Number(price, 0), at = now }
+		s.auctions[auctionID] = { name = name, price = ns.Number(price, 0), at = now, ends = ends or now + MAX_DURATION }
 	end
 end
 
@@ -82,58 +92,91 @@ function MailMoney.Ended(s, auctionID, name)
 	end
 end
 
--- rows: the complete list of one's own auctions, { auctionID, sold, name, price }. Sold rows end their auction,
--- the others replace the list (a price noted when posting stays, it is exact).
+-- rows: the complete list of one's own auctions, { auctionID, sold, name, price, timeLeft }. Sold rows end their
+-- auction; a noted auction missing from the list has ended (sold or expired, unknown which); a price noted when
+-- posting stays, it is exact.
 function MailMoney.Owned(s, rows, now)
+	local listed = {}
 	for _, row in ipairs(rows) do
+		listed[row.auctionID] = true
 		if row.sold and s.auctions[row.auctionID] then
 			MailMoney.Sold(s, row.auctionID, nil, now)
+		elseif not row.sold then
+			local ends = row.timeLeft and now + row.timeLeft or nil
+			local auction = s.auctions[row.auctionID]
+			if auction then
+				auction.ends = ends or auction.ends
+			else
+				MailMoney.Record(s, row.auctionID, row.name, row.price, now, ends)
+			end
 		end
 	end
-	local active = {}
-	for _, row in ipairs(rows) do
-		if not row.sold then
-			active[row.auctionID] = s.auctions[row.auctionID] or { name = row.name, price = ns.Number(row.price, 0), at = now }
+	for id, auction in pairs(s.auctions) do
+		if not listed[id] and auction.ends > now then
+			auction.ends = now
 		end
 	end
-	s.auctions = active
 end
 
--- mails: the auction sale mail with gold in the mailbox, { name, money }; partial: the mailbox shows not all mail.
--- A sale is taken as arrived when a mail for the same item is there, or when it is older than SOLD_TIMEOUT.
+-- mails: the auction sale mail with gold in the mailbox, { key, name, money }; partial: the mailbox shows not all
+-- mail. Only mail not seen at an earlier look ends a sale or an auction of the same item; auctions whose time has run
+-- out are settled (their gold is in the mailbox or they expired). A sale is also taken as arrived after SOLD_TIMEOUT.
 function MailMoney.Scan(s, mails, partial, now)
-	local inbox, waiting = 0, {}
+	local inbox, seen, arrived = 0, {}, {}
 	for _, mail in ipairs(mails) do
 		inbox = inbox + mail.money
-		waiting[mail.name] = (waiting[mail.name] or 0) + 1
+		seen[mail.key] = (seen[mail.key] or 0) + 1
+		if seen[mail.key] > ns.Number(s.seenMail[mail.key], 0) then
+			arrived[mail.name] = (arrived[mail.name] or 0) + 1
+		end
 	end
 	local keep = {}
 	for _, sale in ipairs(s.sold) do
-		local count = waiting[sale.name]
+		local count = arrived[sale.name]
 		if count and count > 0 then
-			waiting[sale.name] = count - 1
+			arrived[sale.name] = count - 1
 		elseif now - sale.at < SOLD_TIMEOUT then
 			keep[#keep + 1] = sale
 		end
 	end
-	s.inbox, s.partial, s.unknown, s.sold = inbox, partial == true, 0, keep
+	for name, count in pairs(arrived) do
+		for _ = 1, count do
+			local id = OldestByName(s.auctions, name)
+			if not id then
+				break
+			end
+			s.auctions[id] = nil
+		end
+	end
+	for id, auction in pairs(s.auctions) do
+		if auction.ends <= now then
+			s.auctions[id] = nil
+		end
+	end
+	s.inbox, s.partial, s.unknown, s.sold, s.seenMail = inbox, partial == true, 0, keep, seen
 end
 
 function MailMoney.Prune(s, now)
 	for id, auction in pairs(s.auctions) do
-		if type(auction) ~= "table" or type(auction.at) ~= "number" or now - auction.at > AUCTION_TIMEOUT then
+		if now - auction.ends > KEEP_ENDED then
 			s.auctions[id] = nil
 		end
 	end
 end
 
--- total in copper, whether it is an estimate, and the number of sales without a known price.
-function MailMoney.Total(s)
-	local total = s.inbox
+-- total in copper, whether it is an estimate, the number of sales without a known price, and the most that auctions
+-- whose time has run out without a report can bring (each one sold or expired, only the mailbox tells).
+function MailMoney.Total(s, now)
+	local total, ended = s.inbox, 0
 	for _, sale in ipairs(s.sold) do
 		total = total + ns.Number(sale.net, 0)
 	end
-	return total, s.partial or #s.sold > 0 or s.unknown > 0, s.unknown
+	for _, auction in pairs(s.auctions) do
+		if auction.ends <= now then
+			ended = ended + MailMoney.Net(auction.price)
+		end
+	end
+	return total, s.partial or #s.sold > 0 or s.unknown > 0, s.unknown, ended
 end
 
 ---------------------------------------------------------------------------
@@ -212,7 +255,8 @@ end
 local function OnAuctionCreated(_, _, auctionID)
 	auctionID = ns.Number(auctionID)
 	if lastPost and auctionID and GetTime() - lastPost.at <= POST_TIMEOUT then
-		MailMoney.Record(Store(), auctionID, lastPost.name, lastPost.price, Now())
+		local now = Now()
+		MailMoney.Record(Store(), auctionID, lastPost.name, lastPost.price, now, now + lastPost.duration)
 	end
 end
 
@@ -233,6 +277,7 @@ local function OnOwnedAuctions()
 				sold = sold ~= nil and ns.Number(info.status) == sold,
 				name = NameFromLink(info.itemLink),
 				price = unit * math.max(1, ns.Number(info.quantity, 1)),
+				timeLeft = ns.Number(info.timeLeftSeconds),
 			}
 		end
 	end
@@ -263,13 +308,23 @@ local function OnInboxUpdate()
 		money = ns.Number(money, 0)
 		local name = money > 0 and SaleMailName(index, subject)
 		if name then
-			mails[#mails + 1] = { name = name, money = money }
+			mails[#mails + 1] = { key = ("%s\0%s\0%d"):format(PlainString(subject) or "", name, money), name = name, money = money }
 		end
 	end
 	MailMoney.Scan(Store(), mails, total > shown, Now())
 end
 
-local function NotePost(item, price)
+-- Seconds of the chosen duration: the hours from Blizzard's texts for the three choices (as Blizzard's sell frame
+-- lists them), else the usual 12/24/48 hours, else the longest.
+local FALLBACK_HOURS = { 12, 24, 48 }
+local function DurationSeconds(index)
+	index = ns.Number(index)
+	local text = index and ({ AUCTION_DURATION_ONE, AUCTION_DURATION_TWO, AUCTION_DURATION_THREE })[index]
+	local hours = type(text) == "string" and tonumber(text:match("%d+")) or (index and FALLBACK_HOURS[index])
+	return hours and hours * 60 * 60 or MAX_DURATION
+end
+
+local function NotePost(item, duration, price)
 	if not MinimapCoords.db.mailMoney then
 		return
 	end
@@ -277,33 +332,37 @@ local function NotePost(item, price)
 	if item and C_Item.DoesItemExist(item) then
 		name = PlainString(C_Item.GetItemName(item))
 	end
-	lastPost = { name = name, price = price, at = GetTime() }
+	lastPost = { name = name, price = price, duration = DurationSeconds(duration), at = GetTime() }
 end
 
 -- Assumption: bid and buyout are the price of each auction the post makes.
-local function OnPostItem(item, _, _, bid, buyout)
-	NotePost(item, ns.Number(buyout) or ns.Number(bid, 0))
+local function OnPostItem(item, duration, _, bid, buyout)
+	NotePost(item, duration, ns.Number(buyout) or ns.Number(bid, 0))
 end
 
 -- A commodity post is one auction of the whole quantity.
-local function OnPostCommodity(item, _, quantity, unitPrice)
-	NotePost(item, ns.Number(unitPrice, 0) * math.max(1, ns.Number(quantity, 1)))
+local function OnPostCommodity(item, duration, quantity, unitPrice)
+	NotePost(item, duration, ns.Number(unitPrice, 0) * math.max(1, ns.Number(quantity, 1)))
 end
 
 local function AddTooltipMoney()
 	if not MinimapCoords.db.mailMoney or not GameTooltip:IsShown() then
 		return
 	end
-	local total, estimated, unknown = MailMoney.Total(Store())
-	if total <= 0 and unknown == 0 then
+	local total, estimated, unknown, ended = MailMoney.Total(Store(), Now())
+	if total <= 0 and unknown == 0 and ended <= 0 then
 		return
 	end
+	-- Coins as text like the unit price in Tooltip.lua: SetTooltipMoney would write fields and a named money
+	-- frame into GameTooltip from addon code.
+	local r, g, b = NORMAL_FONT_COLOR.r, NORMAL_FONT_COLOR.g, NORMAL_FONT_COLOR.b
 	if total > 0 then
-		-- Coins as text like the unit price in Tooltip.lua: SetTooltipMoney would write fields and a named money
-		-- frame into GameTooltip from addon code.
 		local label = estimated and L.MINIMAP_MAIL_MONEY_ESTIMATE or L.MINIMAP_MAIL_MONEY
-		GameTooltip:AddDoubleLine(label, GetMoneyString(total, true), NORMAL_FONT_COLOR.r, NORMAL_FONT_COLOR.g,
-			NORMAL_FONT_COLOR.b, 1, 1, 1)
+		GameTooltip:AddDoubleLine(label, GetMoneyString(total, true), r, g, b, 1, 1, 1)
+	end
+	if ended > 0 then
+		GameTooltip:AddDoubleLine(L.MINIMAP_MAIL_MONEY_ENDED, GetMoneyString(ended, true), r, g, b, 1, 1, 1)
+		GameTooltip_AddDisabledLine(GameTooltip, L.MINIMAP_MAIL_MONEY_ENDED_HINT)
 	end
 	if unknown > 0 then
 		GameTooltip_AddDisabledLine(GameTooltip, L.MINIMAP_MAIL_MONEY_UNKNOWN:format(unknown))

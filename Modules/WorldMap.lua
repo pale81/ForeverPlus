@@ -654,7 +654,8 @@ end
 WorldMap.HookAreaLabel = HookAreaLabel
 
 function WorldMap:OnLogin()
-	for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "BAG_UPDATE_DELAYED", "QUEST_ACCEPTED", "QUEST_TURNED_IN", "PET_JOURNAL_LIST_UPDATE" }) do
+	for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "BAG_UPDATE_DELAYED", "QUEST_ACCEPTED", "QUEST_TURNED_IN", "PET_JOURNAL_LIST_UPDATE",
+		"NEW_TOY_ADDED" }) do
 		self:RegisterEvent(event, ns.MapSymbols.ScanDiscoveries)
 	end
 	ns.MapSymbols.ScanDiscoveries()

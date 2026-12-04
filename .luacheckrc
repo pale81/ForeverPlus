@@ -27,7 +27,7 @@ globals = {
 read_globals = {
 	"bit", "C_Intl", "RegionalUniqueNamesEnabled",
 	"C_EncodingUtil", "GetNormalizedRealmName", "IsModifierKeyDown", "UnitFullName", "UnitIsFriend",
-	"C_PetJournal",
+	"C_PetJournal", "PlayerHasToy",
 	"CanInspect", "NotifyInspect", "ClearInspectPlayer", "InspectFrame",
 	"DressUpItemLink", "DressUpLink", "GetTrainerServiceItemLink", "Professions", "ProfessionsRecipeListRecipeMixin",
 	"ITEM_MIN_LEVEL", "ITEM_CLASSES_ALLOWED", "ITEM_RACES_ALLOWED", "BIND_TRADE_TIME_REMAINING",

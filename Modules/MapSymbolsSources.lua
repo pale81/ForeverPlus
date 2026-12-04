@@ -304,6 +304,10 @@ local function DiscoveryFound(discovery, faction, event, questID)
 		local _, count = C_PetJournal.GetNumPetsInJournal(discovery.pet)
 		if ns.Number(count, 0) > 0 then return true end
 	end
+	if discovery.toy and (fullScan or event == "NEW_TOY_ADDED") and PlayerHasToy then
+		local owned = PlayerHasToy(discovery.toy)
+		if not ns.Secret(owned) and owned then return true end
+	end
 	local quests = discovery.quests
 	if not quests or not (fullScan or event == "QUEST_ACCEPTED" or event == "QUEST_TURNED_IN") then return false end
 	if quests[faction] then
@@ -367,8 +371,14 @@ local function DiscoveryTooltip(tooltip, symbol)
 	local discovery, point = symbol.data, symbol.point
 	local strings = L.WORLDMAP_DISCOVERY_TEXT
 	tooltip:AddLine(strings[discovery.name], 1, 1, 1, true)
+	local start = discovery.start
+	if type(start) == "table" then
+		start = start[UnitFactionGroup("player")] or start.default
+	end
+	tooltip:AddLine(L.WORLDMAP_DISCOVERY_START:format(strings[start]), 0.9, 0.9, 0.9, true)
 	tooltip:AddLine(strings[discovery.hint], 1, 0.82, 0, true)
-	local coordinates = #discovery.points > 1 and L.WORLDMAP_DISCOVERY_POSSIBLE or L.WORLDMAP_DISCOVERY_COORDS
+	local coordinates = (discovery.approximate or #discovery.points > 1) and L.WORLDMAP_DISCOVERY_POSSIBLE
+		or L.WORLDMAP_DISCOVERY_COORDS
 	tooltip:AddLine(coordinates:format(point[1], point[2]), 0.8, 0.8, 0.8)
 	if Options().discoveryWaypoint then
 		GameTooltip_AddInstructionLine(tooltip, L.WORLDMAP_DISCOVERY_WAYPOINT_CLICK)

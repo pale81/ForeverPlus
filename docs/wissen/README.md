@@ -19,6 +19,7 @@ Belegte Spielregeln (Klassen, Völker, Zauber, Forever-Abweichungen), damit sie 
 | Quests mit Klassen-, Volks-, Stufenbedingungen | `Data/Database.lua` (`requiredRaces`, `requiredClasses`, `requiredLevel`), `Data/QuestsEG.lua` |
 | Beute von Gegnern, Händlerwaren | `Data/LootEG.lua`, `Data/VendorItemsEG.lua` |
 | Dungeons, Bosse, Stufen | `Data/Instances.lua`, `Data/DungeonJournal*.lua`, `Data/ZoneLevels.lua` |
+| Einstieg und Abschluss von Karten-Geheimnissen | `Data/MapDiscoveries.lua` und „Map discoveries“ in `DATA-SOURCES.md`. Belegt für WoW Forever, Stand 04.12.2026. Quest- und Gegenstands-IDs sind mit den dort verlinkten Forever-Datensätzen und `Data/QuestRewardsEG.lua` abgeglichen. |
 | Orte, Gasthäuser, Flug- und Schiffsrouten | `Data/Places.lua`, `Data/Inns.lua`, `Data/TransportPaths.lua` |
 | Talent-Vorlagen | `Data/TalentPresets.lua` |
 | Welche Emotes bereits eine Stimme haben | Bei Zwergen (Volk 3) und Nachtelfen (Volk 4) dieselben 30 registrierten Emotes für beide Geschlechter. 217 weitere sind stumm. [EmotesTextSound](https://wago.tools/db2/EmotesTextSound?build=1.60.1.71139) und die registrierten Tokens in Blizzards `ChatEmoteConstants.lua`, Build `1.60.1.71139`, geprüft am 04.12.2026. |

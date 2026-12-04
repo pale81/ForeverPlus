@@ -776,11 +776,11 @@ assert(loadfile("quest_calendar.lua"))(ns, uv, setuv)
 	local savedInstruction = GameTooltip_AddInstructionLine
 	GameTooltip_AddInstructionLine = tooltip.AddLine
 	loch[1].tooltip(tooltip, loch[1])
-	assert(lines[1] == ns.L.WORLDMAP_DISCOVERY_TEXT.SILVER and lines[2] == ns.L.WORLDMAP_DISCOVERY_TEXT.SILVER_TOOLBOX
-		and lines[3] == ns.L.WORLDMAP_DISCOVERY_POSSIBLE:format(45.7, 43.3), "localized hint and possible coordinates")
-	assert(lines[4] == ns.L.WORLDMAP_DISCOVERY_WAYPOINT_CLICK and lines[5] == ns.L.WORLDMAP_DISCOVERY_MARK,
+	assert(lines[1] == ns.L.WORLDMAP_DISCOVERY_TEXT.SILVER and lines[3] == ns.L.WORLDMAP_DISCOVERY_TEXT.SILVER_TOOLBOX
+		and lines[4] == ns.L.WORLDMAP_DISCOVERY_POSSIBLE:format(45.7, 43.3), "localized hint and possible coordinates")
+	assert(lines[5] == ns.L.WORLDMAP_DISCOVERY_WAYPOINT_CLICK and lines[6] == ns.L.WORLDMAP_DISCOVERY_MARK,
 		"the tooltip shows both mouse actions")
-	assert(#pins(1415) == 0 and #pins(1447) == 1 and #pins(2521) == 3, "discoveries appear on their own zone maps")
+	assert(loadfile("map_discoveries.lua"))(ns, pins, fire, marks, function(value) faction = value end)
 	local waypoint = ns:GetModule("Waypoint")
 	local savedSetOnMap, savedPrint = waypoint.SetOnMap, ns.PrintAlways
 	local goal, message
@@ -800,7 +800,7 @@ assert(loadfile("quest_calendar.lua"))(ns, uv, setuv)
 	message, lines = nil, {}
 	loch[1].click(loch[1], "LeftButton")
 	loch[1].tooltip(tooltip, loch[1])
-	assert(not message and #lines == 4 and lines[4] == ns.L.WORLDMAP_DISCOVERY_MARK,
+	assert(not message and #lines == 5 and lines[5] == ns.L.WORLDMAP_DISCOVERY_MARK,
 		"turning off discovery waypoints disables left click and its tooltip hint")
 	loch[1].click(loch[1], "RightButton")
 	assert(marks.silver == "manual" and #pins(1432) == 3 and redraws == 1, "right click hides all alternative positions")
@@ -825,7 +825,7 @@ assert(loadfile("quest_calendar.lua"))(ns, uv, setuv)
 	pets[274334] = true
 	fire("PET_JOURNAL_LIST_UPDATE")
 	symbols.ResetDiscoveryMarks()
-	assert(marks.tallstriderHatchling == true and #pins(1439) == 0, "learning the pet preserves a previously manual mark")
+	assert(marks.tallstriderHatchling == true and #pins(1439) == 1, "learning the pet preserves a previously manual mark")
 	db.discoveries, items[5167] = false, true
 	fire("BAG_UPDATE_DELAYED")
 	items[5167], db.discoveries = false, true
@@ -839,7 +839,7 @@ assert(loadfile("quest_calendar.lua"))(ns, uv, setuv)
 		"obtaining the Applejack leaves the follow-up visible")
 	fire("QUEST_TURNED_IN", 91738)
 	assert(marks.applejackTreat == true and #pins(1429) == 0, "the follow-up hides once turned in")
-	assert(#pins(1453) == 1 and #pins(1454) == 0 and #pins(1434) == 1, "Alliance and neutral Alcaz contacts")
+	assert(#pins(1453) == 2 and #pins(1454) == 0 and #pins(1434) == 1, "Alliance and neutral Alcaz contacts")
 	faction = "Horde"
 	marks.applejackStill, marks.applejackTreat = nil, nil
 	assert(#pins(1429) == 0 and #pins(1453) == 0 and #pins(1454) == 1 and #pins(1434) == 1,
@@ -848,7 +848,7 @@ assert(loadfile("quest_calendar.lua"))(ns, uv, setuv)
 	assert(#pins(1434) == 0 and #pins(1454) == 0, "the neutral turn-in also finishes the Horde route")
 	faction = "Alliance"
 	fire("QUEST_TURNED_IN", 96377)
-	assert(#pins(1453) == 0, "the faction turn-in finishes the Alliance route")
+	assert(#pins(1453) == 1 and pins(1453)[1].data.id == "babyCrocolisk", "the faction turn-in finishes the Alliance route")
 	assert(#pins(1417) == 1 and #pins(1420) == 1 and #pins(1435) == 1 and #pins(1445) == 2, "all four Scarlet Echo stops")
 	items[215427] = true
 	fire("BAG_UPDATE_DELAYED")

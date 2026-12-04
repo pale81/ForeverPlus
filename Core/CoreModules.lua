@@ -332,6 +332,9 @@ local function RunSlashCommand(msg)
 		ns:GetModule("Library").Command(msg)
 	elseif msg:find("^gasthäuser") or msg:find("^inns") then
 		ns:GetModule("Innkeepers").Command(msg)
+	elseif msg == "ränge" or msg:find("^ränge%s") or msg == "raenge" or msg:find("^raenge%s")
+		or msg == "ranks" or msg:find("^ranks%s") then
+		ns:GetModule("ActionBarRanks").Command(msg)
 	else
 		ns:OpenSettings()
 	end

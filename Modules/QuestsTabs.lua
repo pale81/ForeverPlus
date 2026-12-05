@@ -474,26 +474,44 @@ function Quests:OnLogin()
 	end)
 	self:RegisterEvent("NAME_PLATE_UNIT_REMOVED", function(_, _, unit)
 		local nameplate = C_NamePlate.GetNamePlateForUnit(unit)
-		if nameplate and markers[nameplate] then
-			markers[nameplate]:Hide()
+		if nameplate and not nameplate:IsForbidden() then
+			P.UpdateDungeonOfferPlate(nameplate)
+			if markers[nameplate] then markers[nameplate]:Hide() end
 		end
 	end)
 	QueueScan()
 	self:UpdateItemTicker()
 	ns.OnAddOnLoaded("Blizzard_ObjectiveTracker", CreateSortButton)
 	ns.OnAddOnLoaded("Blizzard_ObjectiveTracker", HookPreview)
-	self:RegisterEvent("QUEST_ACCEPTED", P.QueueSort)
+	self:RegisterEvent("QUEST_ACCEPTED", function(owner, event, questID)
+		P.AcceptedDungeonOffer(questID)
+		P.QueueSort(owner, event, questID)
+	end)
 	self:RegisterEvent("QUEST_REMOVED", function(_, _, questID)
 		if questID and self.cdb.watched then
 			self.cdb.watched[questID] = nil
 		end
 		P.QueueSort()
+		if self.db.dungeonOfferIcons then P.RefreshDungeonOfferMap() end
 	end)
 	self:RegisterEvent("QUEST_WATCH_LIST_CHANGED", OnWatchListChanged)
 	-- Blizzard sorts the watches by proximity on zone changes.
-	self:RegisterEvent("ZONE_CHANGED_NEW_AREA", OnZoneChanged)
+	local function RefreshZone()
+		OnZoneChanged()
+		if self.db.dungeonOfferIcons then P.RefreshDungeonOfferMap() end
+	end
+	self:RegisterEvent("ZONE_CHANGED_NEW_AREA", RefreshZone)
+	self:RegisterEvent("ZONE_CHANGED_INDOORS", function()
+		if self.db.dungeonOfferIcons then P.RefreshDungeonOfferMap() end
+	end)
 	self:RegisterEvent("ZONE_CHANGED", P.QueueSort)
-	self:RegisterEvent("PLAYER_ENTERING_WORLD", OnZoneChanged)
+	self:RegisterEvent("PLAYER_ENTERING_WORLD", RefreshZone)
+	self:RegisterEvent("QUEST_POI_UPDATE", function()
+		if self.db.dungeonOfferIcons then P.RefreshDungeonOfferMap() end
+	end)
+	self:RegisterEvent("QUESTLINE_UPDATE", function(_, _, request)
+		if self.db.dungeonOfferIcons then P.RefreshDungeonOfferMap(not ns.Secret(request) and request == true) end
+	end)
 	self:UpdateTrackerSort()
 end
 
@@ -529,6 +547,8 @@ function Quests:OnOptionChanged(key, value)
 		end
 	elseif key == "nameplateIcons" or key == "dropObjectives" then
 		self:RefreshNameplates()
+	elseif key == "dungeonOfferIcons" then
+		P.RefreshDungeonOfferMap(false, true)
 	elseif key == "itemButton" then
 		self:UpdateItemTicker()
 	elseif key == "readyButton" then
@@ -611,5 +631,6 @@ Quests.options = {
 	{ key = "itemButton", type = "toggle", name = L.QUESTS_ITEM_BUTTON_OPT, desc = L.QUESTS_ITEM_BUTTON_DESC },
 	{ type = "header", name = L.QUESTS_NAMEPLATES },
 	{ key = "nameplateIcons", type = "toggle", name = L.QUESTS_NAMEPLATE_ICONS, desc = L.QUESTS_NAMEPLATE_ICONS_DESC },
+	{ key = "dungeonOfferIcons", type = "toggle", name = L.QUESTS_DUNGEON_OFFER_ICONS, desc = L.QUESTS_DUNGEON_OFFER_ICONS_DESC },
 	{ key = "dropObjectives", type = "toggle", name = L.QUESTS_DROP_OBJECTIVES, desc = L.QUESTS_DROP_OBJECTIVES_DESC, new = true },
 }

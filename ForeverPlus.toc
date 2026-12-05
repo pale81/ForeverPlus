@@ -104,6 +104,7 @@ Modules\Info.lua
 Modules\AccountTimers.lua
 Modules\AccountTimersTooltip.lua
 Modules\Quests.lua
+Modules\QuestsDungeonOffers.lua
 Modules\QuestsTracker.lua
 Modules\QuestsTabs.lua
 Modules\QuestsDungeonLog.lua

@@ -2,6 +2,7 @@
 local _, ns = ...
 local L = ns.L
 local Dialog = ns:GetModule("Dialog")
+local Quests = ns:GetModule("Quests")
 local P = ns.DialogPrivate
 local Hide, PENDING_KINDS, Readable, Trace = P.Hide, P.PENDING_KINDS, P.Readable, P.Trace
 
@@ -76,6 +77,7 @@ function Dialog.GossipView()
 		rows[#rows + 1] = {
 			text = Readable(info.title) or "",
 			icon = QUEST_ICON.available,
+			dungeonOffer = Quests.IsDungeonOffer(info.questID),
 			dim = info.isTrivial,
 			action = function()
 				C_GossipInfo.SelectAvailableQuest(info.questID)
@@ -124,10 +126,11 @@ function Dialog.GreetingView()
 		}
 	end
 	for i = 1, GetNumAvailableQuests() do
-		local isTrivial = GetAvailableQuestInfo(i)
+		local isTrivial, _, _, _, questID = GetAvailableQuestInfo(i)
 		rows[#rows + 1] = {
 			text = Readable(GetAvailableTitle(i)) or "",
 			icon = QUEST_ICON.available,
+			dungeonOffer = Quests.IsDungeonOffer(questID),
 			dim = isTrivial,
 			action = function()
 				SelectAvailableQuest(i)
@@ -183,7 +186,10 @@ local function AddRewards(blocks, withChoice)
 end
 
 function Dialog.DetailView()
-	local blocks = { { title = Readable(GetTitleText()) }, { text = Readable(GetQuestText()) or "", speech = true } }
+	local blocks = {
+		{ title = Readable(GetTitleText()), dungeonOffer = Quests.IsDungeonOffer(GetQuestID()) },
+		{ text = Readable(GetQuestText()) or "", speech = true },
+	}
 	local objective = Readable(GetObjectiveText())
 	if objective and objective ~= "" then
 		blocks[#blocks + 1] = { text = objective, objective = true }

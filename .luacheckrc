@@ -212,7 +212,7 @@ read_globals = {
 	"C_Minimap",
 	"HUNTER_TRACKING",
 	"MinimapUtil",
-	"C_QuestLog",
+	"C_QuestLog", "C_QuestLine",
 	"C_Spell",
 	"C_SpellBook", "C_SkillInfo",
 	"C_SuperTrack",

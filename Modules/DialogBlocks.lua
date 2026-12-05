@@ -2,6 +2,7 @@
 local _, ns = ...
 local L = ns.L
 local Dialog = ns:GetModule("Dialog")
+local Quests = ns:GetModule("Quests")
 local P = ns.DialogPrivate
 local BLOCK_GAP, CreateBasketOverflow, CreateButton = P.BLOCK_GAP, P.CreateBasketOverflow, P.CreateButton
 local CreateColumns, CreateItem, CreateQuantity, CreateRow = P.CreateColumns, P.CreateItem, P.CreateQuantity, P.CreateRow
@@ -165,6 +166,7 @@ local function RenderView(view)
 			row.Icon:SetShown(info.icon ~= nil)
 			if info.icon then
 				row.Icon:SetTexture(info.icon)
+				row.Icon:SetVertexColor(1, 1, 1)
 				row.Icon:SetDesaturated(info.desaturateIcon == true)
 			end
 			row.Arrow:ClearAllPoints()
@@ -281,7 +283,8 @@ local function RenderView(view)
 	end
 	for _, block in ipairs(blocks) do
 		if block.title and not screen then
-			AddText(block.title, palette.title, _G.GameFontNormalLarge and "GameFontNormalLarge" or nil)
+			local prefix = block.dungeonOffer and Quests.db.dungeonOfferIcons and Quests.dungeonOfferPrefix or ""
+			AddText(prefix .. block.title, palette.title, _G.GameFontNormalLarge and "GameFontNormalLarge" or nil)
 		elseif block.text and block.speech and not screen then
 			AddSpeech(block.text, palette.text)
 		elseif block.text and not screen and not (block.serviceIntro and frame.serviceIntroHidden) then
@@ -324,10 +327,11 @@ local function RenderView(view)
 				local iconWidth = film and 0 or (info.icon and 20 or 0) + (info.arrowSlot and 14 or 0)
 				ns.SetItemComparisonArrow(row.Arrow, info.upgrade)
 				row.link = info.link
+				local dungeonOffer = info.dungeonOffer and Quests.db.dungeonOfferIcons
 				row.Icon:SetShown(info.icon ~= nil and not film)
 				if info.icon then
 					row.Icon:SetTexture(info.icon)
-					row.Icon:SetDesaturated(false)
+					Quests.ColorDungeonOfferIcon(row.Icon, dungeonOffer)
 				end
 				row.Text:ClearAllPoints()
 				row.Text:SetPoint("TOPLEFT", iconWidth, 0)
@@ -353,8 +357,10 @@ local function RenderView(view)
 				end
 				-- In the basket: a tick in front (the others get a blank of the same width).
 				if film then
+					local icon = dungeonOffer and Quests.dungeonOfferPrefix
+						or (info.icon and ("|T%s:16:16|t "):format(tostring(info.icon)) or "")
 					label = (info.picked and "|A:common-icon-checkmark:14:14|a " or "")
-						.. (info.icon and ("|T%s:16:16|t "):format(tostring(info.icon)) or "") .. label
+						.. icon .. label
 				else
 					label = (info.picked and "|A:common-icon-checkmark:14:14|a " or "|TInterface\\Common\\Spacer:14:14|t ") .. label
 				end
@@ -587,3 +593,10 @@ P.Render = function(view)
 	end
 end
 
+ns.RegisterOptionListener(function(module, key)
+	local kind = P.current and P.current.view.kind
+	if module == "Quests" and key == "dungeonOfferIcons"
+		and (kind == "GOSSIP_SHOW" or kind == "QUEST_GREETING" or kind == "QUEST_DETAIL") then
+		Dialog.Rerender()
+	end
+end)

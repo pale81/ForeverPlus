@@ -13,6 +13,7 @@ local Quests = ns:NewModule("Quests", {
 		completeSound = "peon",
 		progressSound = "peonReady",
 		nameplateIcons = true,
+		dungeonOfferIcons = true,
 		dropObjectives = true,
 		itemButton = true,
 		trackerSort = "default",
@@ -369,6 +370,7 @@ local function UpdateNameplate(unit)
 	if not nameplate or nameplate:IsForbidden() then
 		return
 	end
+	P.UpdateDungeonOfferPlate(nameplate, unit)
 	local isQuest, progress, drops
 	if Quests.db.nameplateIcons then
 		isQuest, progress, drops = IsQuestUnit(unit)
@@ -391,7 +393,7 @@ end
 local nameplatesPending = false
 
 function Quests:QueueNameplateRefresh()
-	if nameplatesPending or (not self.db.nameplateIcons and not next(markers)) then
+	if nameplatesPending or (not self.db.nameplateIcons and not self.db.dungeonOfferIcons and not next(markers)) then
 		return
 	end
 	nameplatesPending = true
@@ -406,8 +408,9 @@ function Quests:RefreshNameplates()
 		local unit = nameplate.unitToken or (nameplate.UnitFrame and nameplate.UnitFrame.unit)
 		if unit then
 			UpdateNameplate(unit)
-		elseif markers[nameplate] then
-			markers[nameplate]:Hide()
+		elseif not nameplate:IsForbidden() then
+			P.UpdateDungeonOfferPlate(nameplate)
+			if markers[nameplate] then markers[nameplate]:Hide() end
 		end
 	end
 end

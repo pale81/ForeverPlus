@@ -2,6 +2,7 @@
 local _, ns = ...
 local L = ns.L
 local Dialog = ns:GetModule("Dialog")
+local Observations = ns:GetModule("Observations")
 local P = ns.DialogPrivate
 local NpcName = P.NpcName
 
@@ -154,11 +155,17 @@ end
 local function MerchantEntries()
 	local entries, hidden = {}, 0
 	local hide = Dialog.db.merchantHide
+	local npc = hide and Observations.NpcID(UnitGUID("npc"))
+	local radar = npc and ns:GetModule("RecipeRadar")
 	for index = 1, GetMerchantNumItems() or 0 do
 		local info = C_MerchantFrame.GetItemInfo(index)
 		if info and info.name then
 			local link = GetMerchantItemLink and GetMerchantItemLink(index)
 			local unusable = hide and info.isUsable == false
+			if unusable and radar and type(link) == "string" and not ns.Secret(link) then
+				local itemID = tonumber(link:match("item:(%d+)"))
+				unusable = not radar:ShowsVendorRecipe(npc, itemID)
+			end
 			local knownClass = not unusable and KnownWareClass(index, link)
 			if unusable or (hide and knownClass) then
 				hidden = hidden + 1

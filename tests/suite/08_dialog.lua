@@ -85,6 +85,14 @@ end)()
 	local saved = { C_NamePlate, UnitExists, UnitGUID, GetTime, C_Timer.After, GetQuestID,
 		dialog.db.enabled, dialog.db.fallback, dialog.db.cinematic, dialog.db.style }
 	local savedPoint, anchored = bubble.SetPoint
+	local savedAfter, refreshNameplates = ns.After
+	ns.After = function(name, delay, callback)
+		if name == "Quests: refresh nameplates" then
+			refreshNameplates = callback
+		else
+			savedAfter(name, delay, callback)
+		end
+	end
 	bubble.SetPoint = function(_, _, target) anchored = target end
 	local clock, plate, npc = 0, nil, CreateFrame("Frame")
 	GetTime = function() return clock end
@@ -123,6 +131,8 @@ end)()
 	C_NamePlate, UnitExists, UnitGUID, GetTime, C_Timer.After, GetQuestID = unpack(saved, 1, 6)
 	dialog.db.enabled, dialog.db.fallback, dialog.db.cinematic = unpack(saved, 7, 9)
 	dialog.db.style = saved[10]
+	ns.After = savedAfter
+	if refreshNameplates then refreshNameplates() end
 	dialog:Apply()
 	print("dialog quest without nameplate OK")
 end)()
@@ -206,6 +216,41 @@ end)()
 	assert(talents.CounterText(9, false) == "" and talents.CounterText(0, true) == "", "no plan, no counter")
 	assert(talents.CounterText(9, true):find("9/", 1, true), "a plan shows its points")
 	print("merchant hidden and special prices OK")
+end)()
+;(function()
+	local dialog, radar = ns:GetModule("Dialog"), ns:GetModule("RecipeRadar")
+	local entries = uv(dialog.MerchantView, "MerchantEntries")
+	local status = uv(radar.ShowsVendorRecipe, "RecipeStatus")
+	local cache = uv(status, "statusCache")
+	local recipeID, link = 21219, "item:21219"
+	local radarSettings = { radar.db.enabled, radar.db.worldMap, radar.db.showLowSkill, radar.db.bagsCollected }
+	local saved = { UnitGUID, GetMerchantNumItems, C_MerchantFrame, GetMerchantItemLink, C_Item.GetItemInfoInstant,
+		C_TooltipInfo.GetMerchantItem, dialog.db.merchantHide, cache[recipeID] }
+	local npcID, known = 4223, false
+	UnitGUID = function(unit) if unit == "npc" then return "Creature-0-0-0-0-" .. npcID .. "-1" end end
+	GetMerchantNumItems = function() return 2 end
+	C_MerchantFrame = { GetItemInfo = function(index) return { name = "Ware " .. index, isUsable = false } end }
+	GetMerchantItemLink = function(index) return index == 1 and link or "item:25" end
+	C_Item.GetItemInfoInstant = function() return recipeID, nil, nil, nil, nil, 9, 5 end
+	C_TooltipInfo.GetMerchantItem = function() return { lines = { { leftText = known and ITEM_SPELL_KNOWN or "recipe" } } } end
+	radar.db.enabled, radar.db.worldMap, radar.db.showLowSkill, radar.db.bagsCollected = true, true, true, false
+	dialog.db.merchantHide, cache[recipeID] = true, "low"
+	local wares, hidden = entries()
+	assert(#wares == 1 and wares[1].link == link and hidden == 1, "only Fyldan's tracked recipe bypasses the filter")
+	radar.db.showLowSkill = false
+	assert(#entries() == 0, "the usual filter applies when the radar hides recipes above skill")
+	radar.db.showLowSkill, npcID = true, 1
+	assert(#entries() == 0, "another merchant has no exception for this recipe")
+	npcID, radar.db.enabled = 4223, false
+	assert(#entries() == 0, "the disabled radar does not change the merchant filter")
+	radar.db.enabled, known = true, true
+	ns.DialogPrivate.knownWares[link] = nil
+	assert(#entries() == 0, "the merchant still hides a newly learned recipe before the radar updates")
+	ns.DialogPrivate.knownWares[link] = nil
+	UnitGUID, GetMerchantNumItems, C_MerchantFrame, GetMerchantItemLink, C_Item.GetItemInfoInstant,
+		C_TooltipInfo.GetMerchantItem, dialog.db.merchantHide, cache[recipeID] = unpack(saved, 1, 8)
+	radar.db.enabled, radar.db.worldMap, radar.db.showLowSkill, radar.db.bagsCollected = unpack(radarSettings, 1, 4)
+	print("merchant shows recipe radar wares OK")
 end)()
 ;(function()
 	local dialog = ns:GetModule("Dialog")

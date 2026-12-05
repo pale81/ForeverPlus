@@ -351,6 +351,20 @@ local function RecipeStatus(itemID)
 	end
 end
 
+function Radar:ShowsVendorRecipe(npc, itemID)
+	local recipe = indexReady and recipes[itemID]
+	if not recipe or not self.db.enabled or not (self.db.worldMap or self.db.minimap) then
+		return false
+	end
+	for _, vendor in ipairs(recipe.vendors) do
+		if vendor == npc then
+			local team = NpcTeam(npc)
+			return team ~= nil and (team == "N" or team == playerTeam) and RecipeStatus(itemID) ~= nil
+		end
+	end
+	return false
+end
+
 local function GetVendors(mapID, checked)
 	local list = indexReady and mapID and vendorsByMap[mapID]
 	if not list then

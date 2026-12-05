@@ -882,7 +882,10 @@ end)()
 	local plates = { npc = plate, nameplate1 = plate }
 	UnitExists = function(unit) return guid[unit] ~= nil end
 	UnitGUID = function(unit) return guid[unit] end
-	C_NamePlate = { GetNamePlateForUnit = function(unit) return plates[unit] end }
+	C_NamePlate = {
+		GetNamePlateForUnit = function(unit) return plates[unit] end,
+		GetNamePlates = function() return { plate, playerPlate } end,
+	}
 	sb.db.fallback = true
 	sb.Show("Willkommen, Reisender.")
 	local bubble = uv(sb.Show, "speechBubble")

@@ -116,7 +116,12 @@ local function QueueBagCounts()
 	end
 end
 
-local bankStock, countedSnapshot, snapshotChanged
+local bankStock, countedSnapshot
+local stockListeners = {}
+
+local function NotifyStockListeners()
+	for _, listener in pairs(stockListeners) do listener() end
+end
 
 local function SaveBankCounts(snapshot)
 	if type(snapshot) ~= "table" or type(snapshot.items) ~= "table" then return end
@@ -132,13 +137,18 @@ local function SaveBankCounts(snapshot)
 	if entry then entry.bank = counts end
 end
 
--- Per-bag counts exclude equipped gear. A nil bank count table means no snapshot has loaded.
-function BankView.GetCraftingStock()
-	if dirtyAllBags or dirtyGear or next(dirtyBags) then SaveBagCounts() end
+-- A nil stock table means no snapshot has loaded.
+function BankView.GetCraftingBankStock()
 	local snapshot = BankView.cdb.snapshot
 	if snapshot ~= countedSnapshot then SaveBankCounts(snapshot) end
 	local stock = snapshot and snapshot == countedSnapshot and bankStock or nil
-	return bagCounts, stock, stock and snapshot.updated
+	return stock, stock and snapshot.updated
+end
+
+-- Per-bag counts exclude equipped gear.
+function BankView.GetCraftingStock()
+	if dirtyAllBags or dirtyGear or next(dirtyBags) then SaveBagCounts() end
+	return bagCounts, BankView.GetCraftingBankStock()
 end
 
 local function MailCount(entry, itemID, now)
@@ -459,7 +469,7 @@ local function SaveBank(equipmentChanged)
 		maxBags = ns.Number(C_Bank.FetchMaxNumBankTabs(bankType), #bags), updated = time(),
 	}
 	SaveBankCounts(BankView.cdb.snapshot)
-	if snapshotChanged then snapshotChanged() end
+	NotifyStockListeners()
 	QueueRedraw()
 end
 
@@ -482,7 +492,7 @@ local function OnBagUpdate(_, _, bag)
 	elseif items then
 		snapshot.items[bag], snapshot.sizes[bag], snapshot.updated = items, size, time()
 		countedSnapshot = nil
-		if snapshotChanged then snapshotChanged() end
+		NotifyStockListeners()
 		QueueRedraw()
 	end
 end
@@ -622,13 +632,13 @@ local function OnAnyBagUpdate(self, event, bag)
 		dirtyBags[bag] = true
 		return
 	end
-	if bankOpen and (self.db.enabled or snapshotChanged) then
+	if bankOpen and (self.db.enabled or next(stockListeners)) then
 		OnBagUpdate(self, event, bag)
 	end
 end
 
 function BankView:WatchBank()
-	local watching = bankOpen and (self.db.enabled or snapshotChanged ~= nil)
+	local watching = bankOpen and (self.db.enabled or next(stockListeners) ~= nil)
 	self:ToggleEvent("BANK_TABS_CHANGED", watching, OnBankTabsChanged)
 	self:ToggleEvent("BAG_CONTAINER_UPDATE", watching, function() SaveBank() end)
 	if watching then
@@ -636,9 +646,9 @@ function BankView:WatchBank()
 	end
 end
 
--- The worksheet also needs snapshots when the bag-view button is disabled.
-function BankView:SetWorkshopListener(listener)
-	snapshotChanged = listener
+-- Subscribe to bank snapshots even when the bag-view button is disabled.
+function BankView:SetStockListener(subscriber, listener)
+	stockListeners[subscriber] = listener
 	self:WatchBank()
 end
 

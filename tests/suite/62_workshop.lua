@@ -170,7 +170,8 @@
 	assert(Ingredient(window, 13).label.text == "Thread", "load uncached names while visible")
 
 	bank, recorded = { [11] = 5 }, os.time()
-	local snapshotListener = upvalue(bankView.SetWorkshopListener, "snapshotChanged")
+	local stockListeners = upvalue(bankView.SetStockListener, "stockListeners")
+	local snapshotListener = stockListeners[workshop]
 	snapshotListener()
 	linen = Ingredient(window, 11)
 	assert(linen.values[3].text == 5 and linen.values[4].text == 2)

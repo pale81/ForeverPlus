@@ -452,7 +452,30 @@ end)()
 	assert(provider:IsEmpty() and noResults:IsShown(), "turning off the addon filter restores Blizzard's empty state")
 	print("profession skill-up filter OK")
 
-	local savedItemUtil = rawget(_G, "ItemUtil")
+	local savedItemUtil, savedNextFrame = rawget(_G, "ItemUtil"), ns.NextFrame
+	local bankView = ns:GetModule("BankView")
+	local savedSnapshot, savedInventories = bankView.cdb.snapshot, ns.db.inventories
+	ns.db.inventories = {}
+	local function SetBankStock(counts)
+		local items = {}
+		for id, count in pairs(counts) do
+			items[#items + 1] = { link = "item:" .. id, count = count }
+		end
+		bankView.cdb.snapshot = { items = { items }, updated = 1 }
+	end
+	SetBankStock({ [103] = 2, [104] = 1 })
+	local stockListeners = uv(bankView.SetStockListener, "stockListeners")
+	local refresh
+	ns.NextFrame = function(_, fn)
+		assert(not refresh, "one pending refresh for bag and bank changes")
+		refresh = fn
+	end
+	local function Refresh()
+		local run = assert(refresh)
+		refresh = nil
+		run()
+		FinishScan()
+	end
 	local makeable, inventory = false, { [101] = 1, [102] = 4, [103] = 1, [104] = 2 }
 	local inventoryReads = {}
 	ItemUtil = { GetCraftingReagentCount = function(id)
@@ -497,20 +520,55 @@ end)()
 	assert(inventoryReads[101] == 1 and inventoryReads[107] == 1 and not inventoryReads[104],
 		"each reagent count is read once and optional reagents are skipped")
 
+	local savedTooltip = GameTooltip
+	local savedTitle, savedLine = rawget(_G, "GameTooltip_SetTitle"), rawget(_G, "GameTooltip_AddNormalLine")
+	local owner, title, shown, lines
+	GameTooltip = {
+		IsShown = function() return shown end,
+		IsOwned = function(_, frame) return owner == frame end,
+		SetOwner = function(_, frame) owner, title, lines = frame, nil, {} end,
+		Show = function() shown = true end,
+	}
+	GameTooltip_SetTitle = function(_, name) title = name end
+	GameTooltip_AddNormalLine = function(_, line) lines[#lines + 1] = line end
+	local onEnter = uv(plan.HookRecipeRows, "OnRecipeRowEnter")
+	local label = { GetText = function() return "Recipe" end }
+	local function Hover(node, nativeTooltip)
+		owner, title, shown, lines = nil, nil, false, {}
+		if nativeTooltip then owner, shown, lines = label, true, { "Native recipe name" } end
+		onEnter({ GetElementData = function() return node end, Label = label })
+	end
+	Hover(before[1])
+	assert(not shown, "bag-only recipe needs no bank notice")
+	Hover(before[3], true)
+	assert(shown and owner == label and #lines == 2 and lines[1] == "Native recipe name"
+		and lines[2] == ns.L.PROFPLAN_BANK_REAGENT, "bank notice preserves the existing tooltip")
+
 	category.collapsed = false
 	provider:Invalidate()
 	assert(provider:GetSize(true) == 7, "expanding category refreshes linearized cache before bag update")
 	inventory = { [107] = 1 }
 	events.BAG_UPDATE_DELAYED[plan]()
 	assert(selected == favorite and root.children[2] == favorites, "the old result stays visible during a bag refresh")
-	FinishScan()
+	Refresh()
 	selectRecommended()
 	assert(provider:GetSize(true) == 4 and #root.children == 1 and #category.children == 3
 		and category.children[1] == before[3] and category.children[2] == before[5] and selected == before[3],
 		"bag changes remove depleted recipes, refresh linearized cache and select the first visible match")
 	inventory = {}
+	SetBankStock({ [107] = 3 })
+	stockListeners[plan]()
+	events.BAG_UPDATE_DELAYED[plan]()
 	events.PLAYERBANKSLOTS_CHANGED[plan]()
-	FinishScan()
+	Refresh()
+	assert(#category.children == 3 and category.children[2] == before[5], "bank-only reagents keep recipes visible")
+	Hover(before[5])
+	assert(shown and title == "Recipe" and lines[1] == ns.L.PROFPLAN_BANK_REAGENT,
+		"a bank-only recipe gets a tooltip on an untruncated row")
+
+	SetBankStock({})
+	stockListeners[plan]()
+	Refresh()
 	assert(provider:IsEmpty() and provider:GetSize(true) == 0 and noResults:IsShown(),
 		"an empty result clears linearized cache and uses the native empty state")
 
@@ -521,17 +579,43 @@ end)()
 		"the native makeable filter takes precedence and restores the native list")
 	for index, node in ipairs(before) do assert(category.children[index] == node, "restored recipe order") end
 
-	makeable, skill, inventory = false, 25, { [101] = 1, [102] = 4 }
+	makeable, skill, inventory = false, 25, { [101] = 1 }
+	SetBankStock({ [102] = 4 })
 	plan.db.efficientSkillUps = true
 	plan.Inject()
 	FinishScan()
 	rows = Recommendations()
 	assert(#rows == 2 and rows[1].data.fpSkillUp and rows[2].data.fpSkillUp,
 		"the top skill-up recommendations respect available materials")
+	local bankRow = rows[1].data.recipeInfo.recipeID == 2 and rows[1] or rows[2]
+	assert(bankRow.data.recipeInfo.recipeID == 2 and bankRow.data.fpSkillUp.bankReagent,
+		"bank-only recipes can be recommended for skill-ups")
+	Hover(bankRow)
+	assert(lines[#lines] == ns.L.PROFPLAN_BANK_REAGENT and #lines == 3,
+		"the bank notice is added to the skill-up tooltip")
+	stockListeners[plan]()
 	plan.db.efficientSkillUps = false
 	ns.SetOption("ProfessionPlan", "withMaterials", false)
-	assert(#root.children == 4 and #category.children == #before and not (events.BAG_UPDATE_DELAYED or {})[plan],
-		"switching off restores all native rows and stops bag monitoring")
+	Refresh()
+	assert(#root.children == 4 and #category.children == #before and not (events.BAG_UPDATE_DELAYED or {})[plan]
+		and not stockListeners[plan], "switching off restores all native rows and stops stock monitoring")
+	Hover(before[2])
+	assert(not shown, "switching off removes the bank notice")
+
+	local savedGetCount = C_Item.GetItemCount
+	bankView.cdb.snapshot = nil
+	C_Item.GetItemCount = function(_, includeBank) return includeBank and 3 or 1 end
+	local checkMaterials = ns.ProfessionPlanPrivate.NewMaterialCheck()
+	assert(checkMaterials(C_TradeSkillUI.GetRecipeSchematic(5)) == ns.ProfessionPlanPrivate.BANK_REAGENT,
+		"the client count can detect bank stock before a snapshot exists")
+	C_Item.GetItemCount = function() return nil end
+	checkMaterials = ns.ProfessionPlanPrivate.NewMaterialCheck()
+	assert(checkMaterials(C_TradeSkillUI.GetRecipeSchematic(1)) == true
+		and checkMaterials(C_TradeSkillUI.GetRecipeSchematic(5)) == false, "missing bank counts preserve the native check")
+	C_Item.GetItemCount = savedGetCount
+	GameTooltip, GameTooltip_SetTitle, GameTooltip_AddNormalLine = savedTooltip, savedTitle, savedLine
+	bankView.cdb.snapshot, ns.db.inventories = savedSnapshot, savedInventories
+	ns.NextFrame = savedNextFrame
 	ItemUtil = savedItemUtil
 	plan.db.efficientSkillUps = savedOption
 	C_Timer.NewTicker, debugprofilestop, C_Timer.After = savedTicker, savedProfile, savedAfter

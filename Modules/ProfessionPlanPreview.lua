@@ -585,14 +585,14 @@ local function Inject()
 	local ids = names and next(names) and C_TradeSkillUI.GetAllRecipeIDs and C_TradeSkillUI.GetAllRecipeIDs() or {}
 	local known, rows = {}, {}
 	local recipes, scanRecipe, matches
-	local available = materials and {}
 	local previous = injected
 	if (remaining and remaining > 0) or (materials and not remaining) then
 		recipes = previous.recipes or LearnedRecipes(provider)
+		local checkMaterials = materials and P.NewMaterialCheck()
 		if remaining then
-			scanRecipe, rows = SkillUpScan(recipes, remaining, available)
+			scanRecipe, rows = SkillUpScan(recipes, remaining, checkMaterials)
 		else
-			scanRecipe, matches = MaterialScan(recipes, available)
+			scanRecipe, matches = MaterialScan(recipes, checkMaterials)
 		end
 	end
 	local recipeCount = recipes and #recipes or 0
@@ -602,7 +602,7 @@ local function Inject()
 			return
 		end
 		-- Keep the previous list visible until all matching recipes have been checked.
-		injected = { provider = provider, recipes = recipes or previous.recipes }
+		injected = { provider = provider, recipes = recipes or previous.recipes, materialMatches = matches }
 		UpdateList(recipeList, provider, remaining or materials or previous.skillUps or previous.materials, function()
 			RemoveInjectedRows(provider, previous)
 			if remaining then
@@ -635,15 +635,26 @@ end
 ProfessionPlan.Inject = Inject
 
 local RefreshMaterials = ns.Measured("ProfessionPlan: refresh material filter", function()
-	if MaterialsFilterAvailable() then
+	if ProfessionPlan.db.withMaterials and MaterialsFilterAvailable() then
 		Inject()
 	end
 end)
 
+local materialRefreshQueued
+local function QueueMaterialRefresh()
+	if materialRefreshQueued then return end
+	materialRefreshQueued = true
+	ns.NextFrame("ProfessionPlan: material stock changed", function()
+		materialRefreshQueued = nil
+		RefreshMaterials()
+	end)
+end
+
 local function UpdateMaterialEvents()
 	local enabled = ProfessionPlan.db.withMaterials
-	ProfessionPlan:ToggleEvent("BAG_UPDATE_DELAYED", enabled, RefreshMaterials)
-	ProfessionPlan:ToggleEvent("PLAYERBANKSLOTS_CHANGED", enabled, RefreshMaterials)
+	ProfessionPlan:ToggleEvent("BAG_UPDATE_DELAYED", enabled, QueueMaterialRefresh)
+	ProfessionPlan:ToggleEvent("PLAYERBANKSLOTS_CHANGED", enabled, QueueMaterialRefresh)
+	ns:GetModule("BankView"):SetStockListener(ProfessionPlan, enabled and QueueMaterialRefresh or nil)
 end
 
 local function OnAcquired(_, frame, node)
@@ -678,20 +689,31 @@ end
 
 -- The rows of the profession window's recipe list: a separate comparison column, Ctrl + click tries the
 -- product on (Blizzard's own Ctrl + click only links the recipe).
-local function OnSkillUpRowEnter(button)
+local function OnRecipeRowEnter(button)
 	local node = button.GetElementData and button:GetElementData()
-	local row = node and node:GetData().fpSkillUp
-	if not row then
+	local data = node and node:GetData()
+	local recipe = data and data.recipeInfo
+	local row = data and data.fpSkillUp
+	local matches = injected.materialMatches
+	local bank = (row and row.bankReagent) or (matches and recipe and matches[Plain(recipe.recipeID)] == P.BANK_REAGENT)
+	if not (row or bank) then
 		return
 	end
-	GameTooltip:SetOwner(button, "ANCHOR_RIGHT")
-	GameTooltip_SetTitle(GameTooltip, button.Label:GetText())
-	if row.cost then
-		GameTooltip_AddNormalLine(GameTooltip, L.PROFPLAN_SKILL_COST:format(GetMoneyString(math.floor(row.cost + 0.5), true)))
-	else
-		GameTooltip_AddNormalLine(GameTooltip, L.PROFPLAN_SKILL_NO_PRICE)
+	if row or not (GameTooltip:IsShown() and GameTooltip:IsOwned(button.Label)) then
+		GameTooltip:SetOwner(button, "ANCHOR_RIGHT")
+		GameTooltip_SetTitle(GameTooltip, button.Label:GetText())
 	end
-	GameTooltip_AddNormalLine(GameTooltip, L.PROFPLAN_SKILL_MATERIALS:format(row.units, row.unitsPerPoint))
+	if row then
+		if row.cost then
+			GameTooltip_AddNormalLine(GameTooltip, L.PROFPLAN_SKILL_COST:format(GetMoneyString(math.floor(row.cost + 0.5), true)))
+		else
+			GameTooltip_AddNormalLine(GameTooltip, L.PROFPLAN_SKILL_NO_PRICE)
+		end
+		GameTooltip_AddNormalLine(GameTooltip, L.PROFPLAN_SKILL_MATERIALS:format(row.units, row.unitsPerPoint))
+	end
+	if bank then
+		GameTooltip_AddNormalLine(GameTooltip, L.PROFPLAN_BANK_REAGENT)
+	end
 	GameTooltip:Show()
 end
 
@@ -723,7 +745,7 @@ function ProfessionPlan.HookRecipeRows()
 	if mixin and mixin.Init and not ProfessionPlan.rowsHooked then
 		ProfessionPlan.rowsHooked = true
 		hooksecurefunc(mixin, "Init", ns.Measured("ProfessionPlan: recipe row", OnRecipeRowInit))
-		hooksecurefunc(mixin, "OnEnter", ns.Measured("ProfessionPlan: skill-up tooltip", OnSkillUpRowEnter))
+		hooksecurefunc(mixin, "OnEnter", ns.Measured("ProfessionPlan: recipe tooltip", OnRecipeRowEnter))
 	end
 end
 

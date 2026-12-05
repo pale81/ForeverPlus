@@ -6,6 +6,7 @@ local _, ns = ...
 local P = {} -- shared with the ProfessionPlan*.lua files after this one in ForeverPlus.toc
 ns.ProfessionPlanPrivate = P
 local L = ns.L
+local BankView = ns:GetModule("BankView")
 
 ns:NewModule("ProfessionPlan", {
 	title = L.PROFPLAN_TITLE,
@@ -70,23 +71,45 @@ local function HighestLearnedRecipe(recipe)
 	return recipe
 end
 
-local function HasRequiredReagent(schematic, available)
-	for _, slot in ipairs(schematic.reagentSlotSchematics) do
-		if slot.required and slot.quantityRequired > 0 then
-			for _, reagent in ipairs(slot.reagents) do
-				local itemID = reagent.itemID
-				if itemID then
-					if available[itemID] == nil then
-						available[itemID] = ns.Number(ItemUtil.GetCraftingReagentCount(itemID, false), 0) > 0
-					end
-					if available[itemID] then
-						return true
+local BANK_REAGENT = "bank"
+
+local function NewMaterialCheck()
+	local bankStock = BankView.GetCraftingBankStock()
+	local available = {}
+	local function CheckItem(itemID)
+		if bankStock then
+			if (bankStock[itemID] or 0) > 0 then
+				return BANK_REAGENT
+			end
+		else
+			local total = ns.Number(C_Item.GetItemCount(itemID, true))
+			local bags = ns.Number(C_Item.GetItemCount(itemID, false))
+			if total and bags and total > bags then
+				return BANK_REAGENT
+			end
+		end
+		return ns.Number(ItemUtil.GetCraftingReagentCount(itemID, false), 0) > 0
+	end
+	return function(schematic)
+		local found = false
+		for _, slot in ipairs(schematic.reagentSlotSchematics) do
+			if slot.required and slot.quantityRequired > 0 then
+				for _, reagent in ipairs(slot.reagents) do
+					local itemID = ns.Number(reagent.itemID)
+					if itemID then
+						if available[itemID] == nil then
+							available[itemID] = CheckItem(itemID)
+						end
+						if available[itemID] == BANK_REAGENT then
+							return BANK_REAGENT
+						end
+						found = found or available[itemID]
 					end
 				end
 			end
 		end
+		return found
 	end
-	return false
 end
 
 local function ReagentCosts(schematic, priceFor)
@@ -125,7 +148,7 @@ local function BetterSkillUp(a, b)
 	return a.recipeInfo.recipeID < b.recipeInfo.recipeID
 end
 
-local function SkillUpScan(recipes, remaining, available)
+local function SkillUpScan(recipes, remaining, checkMaterials)
 	-- Blizzard exposes difficulty bands. Use approximate odds for yellow and green.
 	local difficulty = Enum.TradeskillRelativeDifficulty
 	local odds = { [difficulty.Optimal] = 1, [difficulty.Medium] = 0.75, [difficulty.Easy] = 0.25 }
@@ -152,8 +175,11 @@ local function SkillUpScan(recipes, remaining, available)
 			return
 		end
 		local schematic = C_TradeSkillUI.GetRecipeSchematic(recipe.recipeID, false)
-		if not (schematic and schematic.reagentSlotSchematics)
-			or (available and not HasRequiredReagent(schematic, available)) then
+		if not (schematic and schematic.reagentSlotSchematics) then
+			return
+		end
+		local materials = checkMaterials and checkMaterials(schematic)
+		if checkMaterials and not materials then
 			return
 		end
 		local units, cost = ReagentCosts(schematic, PriceFor)
@@ -162,6 +188,7 @@ local function SkillUpScan(recipes, remaining, available)
 		local row = {
 			recipeInfo = base, units = units, cost = cost,
 			unitsPerPoint = unitsPerPoint,
+			bankReagent = materials == BANK_REAGENT,
 			-- Fewer materials can offset a higher price, while cost remains the main factor.
 			score = cost and cost / points * math.sqrt(math.max(1, unitsPerPoint)),
 		}
@@ -195,15 +222,15 @@ local function AddSkillUpRows(provider, remaining, rows)
 	return top, originals
 end
 
-local function MaterialScan(recipes, available)
+local function MaterialScan(recipes, checkMaterials)
 	local matches = {}
 	local function Scan(index)
 		local base = recipes[index]
 		local recipe = HighestLearnedRecipe(base)
 		if recipe and not (recipe.isRecraft or recipe.isGatheringRecipe) then
 			local schematic = C_TradeSkillUI.GetRecipeSchematic(recipe.recipeID, false)
-			if schematic and schematic.reagentSlotSchematics and HasRequiredReagent(schematic, available) then
-				matches[base.recipeID] = true
+			if schematic and schematic.reagentSlotSchematics then
+				matches[base.recipeID] = checkMaterials(schematic) or nil
 			end
 		end
 	end
@@ -240,10 +267,12 @@ end
 
 -- For the ProfessionPlan*.lua files loaded after this one.
 P.AddSkillUpRows = AddSkillUpRows
+P.BANK_REAGENT = BANK_REAGENT
 P.FilterMaterialRows = FilterMaterialRows
 P.LearnedRecipes = LearnedRecipes
 P.MaterialScan = MaterialScan
 P.MaterialsFilterAvailable = MaterialsFilterAvailable
+P.NewMaterialCheck = NewMaterialCheck
 P.Plain = Plain
 P.SkillUpFilterOn = SkillUpFilterOn
 P.SkillUpScan = SkillUpScan

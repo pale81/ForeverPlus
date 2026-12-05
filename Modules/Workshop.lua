@@ -515,7 +515,7 @@ local function CreateShortcut(link)
 end
 
 function Workshop:OnOptionChanged()
-	BankView:SetWorkshopListener(self.db.enabled and QueueRefresh or nil)
+	BankView:SetStockListener(self, self.db.enabled and QueueRefresh or nil)
 	if shortcut then shortcut:SetShown(self.db.enabled) end
 	if not self.db.enabled and window then window:Hide() end
 	Refresh()

@@ -154,9 +154,11 @@ end
 local function UpdateShamanHighlights()
 	shamanPending = false
 	local visuals = ns:GetModule("Visuals")
+	local resting = IsResting()
 	if not (visuals and visuals.db and visuals.db.shamanRecommendations)
 		or select(2, UnitClass("player")) ~= "SHAMAN"
-		or InCombatLockdown() then
+		or InCombatLockdown()
+		or (not ns.Secret(resting) and resting == true) then
 		ClearShamanGlows()
 		return
 	end
@@ -184,7 +186,7 @@ local function UpdateShamanHighlights()
 end
 
 local SHAMAN_EVENTS = {
-	"PLAYER_ENTERING_WORLD", "PLAYER_EQUIPMENT_CHANGED",
+	"PLAYER_ENTERING_WORLD", "PLAYER_UPDATE_RESTING", "PLAYER_EQUIPMENT_CHANGED",
 	"SPELLS_CHANGED", "ACTIVE_TALENT_GROUP_CHANGED", "PLAYER_SPECIALIZATION_CHANGED",
 	"TRAIT_CONFIG_UPDATED", "TRAIT_TREE_CURRENCY_INFO_UPDATED",
 	"ACTIONBAR_SLOT_CHANGED", "ACTIONBAR_PAGE_CHANGED", "UPDATE_BONUS_ACTIONBAR", "UPDATE_MACROS",

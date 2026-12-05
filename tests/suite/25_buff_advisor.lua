@@ -292,17 +292,38 @@ local function RunBuffAdvisorTests()
 	ActionBarButtonEventsFrame.frames = { btnFire, btnWind }
 	GetActionInfo = function(slot) return "spell", slot == 1 and 16342 or 16362 end
 	visuals.db.shamanRecommendations = true
+	local resting = true
+	MockGlobals({ IsResting = function() return resting end })
 	mainEnchant = nil
 	advisor.UpdateShamanWatch()
+	assert(not advisor.ShamanGlows[btnFire], "Shaman weapon imbue does not glow when logging in at rest")
+	local watch = uv(advisor.UpdateShamanWatch, "shamanWatch")
+	local savedRegisterEvent = watch.RegisterEvent
+	local listensForResting
+	watch.RegisterEvent = function(_, event)
+		if event == "PLAYER_UPDATE_RESTING" then listensForResting = true end
+	end
+	advisor.UpdateShamanWatch()
+	watch.RegisterEvent = savedRegisterEvent
+	assert(listensForResting, "Shaman weapon imbue listens for rest area changes")
+	local onShamanEvent = watch:GetScript("OnEvent")
+	resting = false
+	onShamanEvent(watch, "PLAYER_UPDATE_RESTING")
 	assert(advisor.ShamanGlows[btnFire] and advisor.ShamanGlows[btnFire]:IsShown(),
-		"Shaman bar highlights the dynamically strongest weapon imbue")
+		"leaving a rest area highlights the dynamically strongest weapon imbue")
 	assert(not (advisor.ShamanGlows[btnWind] and advisor.ShamanGlows[btnWind]:IsShown()),
 		"non-optimal weapon imbue does not glow")
+	resting = true
+	onShamanEvent(watch, "PLAYER_UPDATE_RESTING")
+	assert(not advisor.ShamanGlows[btnFire]:IsShown(), "entering a rest area clears the Shaman highlight")
 	mainEnchant = 1666 -- Flametongue active
-	advisor.UpdateShamanWatch()
-	assert(not advisor.ShamanGlows[btnFire]:IsShown(), "active weapon imbue clears the Shaman highlight")
-	visuals.db.shamanRecommendations = false
+	resting = false
+	onShamanEvent(watch, "PLAYER_UPDATE_RESTING")
+	assert(not advisor.ShamanGlows[btnFire]:IsShown(), "leaving a rest area with an active imbue keeps the highlight hidden")
 	mainEnchant = nil
+	advisor.UpdateShamanWatch()
+	assert(advisor.ShamanGlows[btnFire]:IsShown(), "the Shaman highlight can show again outside a rest area")
+	visuals.db.shamanRecommendations = false
 	advisor.UpdateShamanWatch()
 	assert(not advisor.ShamanGlows[btnFire]:IsShown(), "disabling shamanRecommendations clears highlights")
 

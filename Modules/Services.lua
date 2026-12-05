@@ -133,12 +133,11 @@ local function BankBags()
 	return bags
 end
 
-local INDEX_BUDGET = 2 -- ms per step for reading the bank; reading it all in every step took 7 ms in game
+local SCAN_BUDGET = 2 -- ms per step for reading bank and bag slots
 
 -- The bank as an index for one deposit run, read in slices: items[itemID] = { { bag, slot }, ... } and the empty
--- slots in order. Returns true once all of it is read; `all` reads the rest now.
-local function ReadBankIndex(bank, all)
-	local start = debugprofilestop()
+-- slots in order. Returns true once all of it is read.
+local function ReadBankIndex(bank, deadline)
 	while bank.bags[bank.bagIndex] do
 		local bag = bank.bags[bank.bagIndex]
 		local slots = C_Container.GetContainerNumSlots(bag)
@@ -156,7 +155,7 @@ local function ReadBankIndex(bank, all)
 			elseif not info then
 				bank.free[#bank.free + 1] = { bag, slot }
 			end
-			if not all and debugprofilestop() - start > INDEX_BUDGET then
+			if debugprofilestop() >= deadline then
 				return false
 			end
 		end
@@ -171,14 +170,21 @@ end
 
 -- Bank slot for the item: a stack with room (and how much fits), else an empty slot (then also the index entry).
 -- Every slot from the index is read again, since the bank may have changed since.
-local function FindBankSlot(bank, itemID, maxStack)
-	for _, pos in ipairs(bank.items[itemID] or {}) do
+-- False means the search will continue in the next step.
+local function FindBankSlot(bank, search, deadline)
+	local itemID, maxStack = search.itemID, search.maxStack
+	local stacks = bank.items[itemID]
+	while stacks and stacks[search.nextStack] do
+		if debugprofilestop() >= deadline then return false end
+		local pos = stacks[search.nextStack]
 		local info = C_Container.GetContainerItemInfo(pos[1], pos[2])
 		if info and info.itemID == itemID and not info.isLocked and info.stackCount < maxStack then
 			return pos[1], pos[2], maxStack - info.stackCount
 		end
+		search.nextStack = search.nextStack + 1
 	end
 	while bank.free[bank.freeNext] do
+		if debugprofilestop() >= deadline then return false end
 		local pos = bank.free[bank.freeNext]
 		if not C_Container.GetContainerItemInfo(pos[1], pos[2]) then
 			return pos[1], pos[2], maxStack, pos
@@ -213,10 +219,8 @@ local function RunIsReagent(info)
 	return known
 end
 
--- One move per call; nil when nothing is left to do. Goes on from the bag slot of the last move.
-local function DepositOne()
-	run.bank = run.bank or NewBankIndex()
-	ReadBankIndex(run.bank, true)
+-- One move per call. False means the search yielded, nil means nothing is left to do.
+local function DepositOne(deadline)
 	local bank = run.bank
 	local firstBag, firstSlot = run.bag or BACKPACK_CONTAINER, run.slot or 1
 	for bag = firstBag, LAST_BAG do
@@ -224,8 +228,16 @@ local function DepositOne()
 			local info = C_Container.GetContainerItemInfo(bag, slot)
 			if info and info.itemID and not info.isLocked and not run.skip[info.itemID] and RunIsReagent(info) then
 				run.bag, run.slot = bag, slot
-				local maxStack = ns.Number(C_Item.GetItemMaxStackSizeByID(info.itemID), 1)
-				local targetBag, targetSlot, room, freePos = FindBankSlot(bank, info.itemID, maxStack)
+				if debugprofilestop() >= deadline then return false end
+				local search = run.search
+				if not search or search.bag ~= bag or search.slot ~= slot or search.itemID ~= info.itemID then
+					search = { bag = bag, slot = slot, itemID = info.itemID, nextStack = 1,
+						maxStack = ns.Number(C_Item.GetItemMaxStackSizeByID(info.itemID), 1) }
+					run.search = search
+				end
+				local targetBag, targetSlot, room, freePos = FindBankSlot(bank, search, deadline)
+				if targetBag == false then return false end
+				run.search = nil
 				if not targetBag then
 					-- No room for this one; others may still stack onto partial stacks.
 					run.skip[info.itemID] = true
@@ -253,6 +265,11 @@ local function DepositOne()
 				end
 				return true
 			end
+			run.search = nil
+			if debugprofilestop() >= deadline then
+				run.bag, run.slot = bag, slot + 1
+				return false
+			end
 		end
 	end
 end
@@ -261,27 +278,32 @@ local function Step()
 	if not run then
 		return
 	end
-	run.steps = run.steps + 1
-	if InCombatLockdown() or not (BankFrame and BankFrame:IsShown()) or run.steps > MAX_STEPS then
+	if InCombatLockdown() or not (BankFrame and BankFrame:IsShown()) or run.steps >= MAX_STEPS then
 		Finish()
 		return
 	end
 	if GetCursorInfo() then
+		run.steps = run.steps + 1
 		return -- the player is holding something
 	end
+	local deadline = debugprofilestop() + SCAN_BUDGET
 	run.bank = run.bank or NewBankIndex()
-	if not ReadBankIndex(run.bank) then
+	if not ReadBankIndex(run.bank, deadline) or debugprofilestop() >= deadline then
 		return -- the rest of the bank in the next steps
 	end
 	if run.wait then
 		local info = C_Container.GetContainerItemInfo(run.wait[1], run.wait[2])
 		if info and info.isLocked then
+			run.steps = run.steps + 1
 			return
 		end
 		run.wait = nil
 	end
-	if not DepositOne() then
+	local advanced = DepositOne(deadline)
+	if advanced == nil then
 		Finish()
+	elseif advanced then
+		run.steps = run.steps + 1
 	end
 end
 

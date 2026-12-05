@@ -383,6 +383,19 @@ local function IsLogVisible()
 	return QuestScrollFrame and type(QuestScrollFrame.IsVisible) == "function" and QuestScrollFrame:IsVisible()
 end
 
+local titleRefreshQueued
+
+local function QueueTitleRefresh()
+	if titleRefreshQueued or not (Quests.db.dungeonLogQuests and IsLogVisible()) then return end
+	titleRefreshQueued = true
+	ns.NextFrame("Quests: dungeon quest titles", function()
+		titleRefreshQueued = false
+		if IsLogVisible() then
+			UpdateDungeonQuests()
+		end
+	end)
+end
+
 function P.InitDungeonLog()
 	if not hooked and QuestLogQuests_Update then
 		hooked = true
@@ -394,9 +407,7 @@ function P.InitDungeonLog()
 		questID = ns.Number(questID)
 		if questID and requested[questID] and not ns.Secret(success) and success then
 			requested[questID] = nil
-			if IsLogVisible() then
-				UpdateDungeonQuests()
-			end
+			QueueTitleRefresh()
 		end
 	end)
 	Quests:RegisterEvent("PLAYER_LEVEL_UP", function()

@@ -616,6 +616,122 @@
 		C_TooltipInfo.GetBagItem = realGetBagItem
 	end)()
 
+	-- Drive the real event path with a frame queue and simulated tooltip costs.
+	;(function()
+		local savedTimer, savedNext, savedClock = ns.NewTimer, ns.NextFrame, debugprofilestop
+		local savedSlots, savedTip = C_Container.GetContainerItemInfo, C_TooltipInfo.GetBagItem
+		local timer, frames, now, reads = nil, {}, 0, 0
+		ns.NewTimer = function(_, _, fn)
+			timer = { fn = fn, Cancel = function(self) self.cancelled = true end }
+			return timer
+		end
+		ns.NextFrame = function(_, fn) frames[#frames + 1] = fn end
+		debugprofilestop = function() return now end
+		C_Container.GetContainerItemInfo = function(...)
+			reads, now = reads + 1, now + 0.05
+			return savedSlots(...)
+		end
+		C_TooltipInfo.GetBagItem = function(...)
+			now = now + 0.35
+			return savedTip(...)
+		end
+		local function RunTimer()
+			local current = timer
+			timer = nil
+			if current and not current.cancelled then current.fn() end
+		end
+		local function RunFrame()
+			local current = frames
+			frames = {}
+			for _, fn in ipairs(current) do fn() end
+		end
+		local function DrainFrames()
+			for _ = 1, 30 do
+				if #frames == 0 then return end
+				local start = now
+				RunFrame()
+				assert(now - start <= 1.21, "bag work yields after 0.8 ms plus at most one slot")
+			end
+			assert(#frames == 0, "the automatic scan finished")
+		end
+
+		ResetBags()
+		for id = 990010, 990024 do
+			AddItem({ id = id, name = "Food " .. id,
+				lines = { { leftText = "Use: Restores 100 health over 20 sec. Must remain seated while eating." } } })
+		end
+		Mod.ClearAnalysisCache()
+		Mod:BAG_UPDATE_DELAYED()
+		local firstTimer = timer
+		Mod:GET_ITEM_INFO_RECEIVED("GET_ITEM_INFO_RECEIVED", 1234567, true)
+		assert(timer == firstTimer and not timer.cancelled, "unrelated item loads leave the pending scan alone")
+		RunTimer()
+		local edits = editCalls
+		RunFrame()
+		assert(reads > 0 and reads < #bags and editCalls == edits, "a cold scan spans frames and waits before editing")
+		ResetBags()
+		bags[1] = { itemID = 5232, stackCount = 1 }
+		Mod:BAG_UPDATE("BAG_UPDATE", 0)
+		DrainFrames()
+		assert(editCalls == edits, "a bag change cancels the partial scan before BAG_UPDATE_DELAYED")
+		Mod:BAG_UPDATE_DELAYED()
+		RunTimer()
+		DrainFrames()
+		Mod:GET_ITEM_INFO_RECEIVED("GET_ITEM_INFO_RECEIVED", 5232, false)
+		assert(not timer, "a failed request does not schedule another scan")
+		itemDefs[5232] = { id = 5232, name = "Minor Soulstone", lines = { { leftText = "Minor Soulstone" } } }
+		Mod:GET_ITEM_INFO_RECEIVED("GET_ITEM_INFO_RECEIVED", 5232, true)
+		assert(timer, "arriving data for a bag item schedules a fresh scan")
+		RunTimer()
+		DrainFrames()
+		assert(charMacros[1].body:find("item:5232", 1, true), "the loaded soulstone is selected")
+		reads = 0
+		activeAuras = { { spellId = 20765, name = "Soulstone Resurrection" } }
+		Mod:UNIT_AURA("UNIT_AURA", "player")
+		RunTimer()
+		assert(reads == 0 and not charMacros[1].body:find("item:5232", 1, true),
+			"aura changes rerank available items without scanning the bags")
+		activeAuras = {}
+
+		Mod:BAG_UPDATE_DELAYED()
+		RunTimer()
+		edits = editCalls
+		inCombat = true
+		RunFrame()
+		assert(editCalls == edits and reads == 0 and #frames == 0, "combat stops the pending scan before any reads or writes")
+		inCombat = false
+		for _, fn in ipairs(ns.CorePrivate.regenQueue) do fn() end
+		ns.CorePrivate.regenQueue = {}
+		assert(timer, "combat end reschedules the automatic scan")
+		RunTimer()
+		DrainFrames()
+		assert(charMacros[1].body:find("item:5232", 1, true), "the scan updates the macros after combat")
+
+		-- An explicit ignore change must take precedence over an already queued automatic update.
+		Mod:UNIT_AURA("UNIT_AURA", "player")
+		inCombat = true
+		RunTimer()
+		Mod.cdb.ignored[5232] = true
+		Mod.UpdateNow(false)
+		inCombat = false
+		for _, fn in ipairs(ns.CorePrivate.regenQueue) do fn() end
+		ns.CorePrivate.regenQueue = {}
+		assert(not charMacros[1].body:find("item:5232", 1, true), "queued automatic work respects the new ignore list")
+		Mod.cdb.ignored[5232] = nil
+
+		Mod:BAG_UPDATE_DELAYED()
+		RunTimer()
+		reads = 0
+		Mod.db.enabled = false
+		Mod:OnOptionChanged("enabled", false)
+		RunFrame()
+		assert(reads == 0, "disabling the feature cancels a pending scan")
+		Mod.db.enabled = true
+		C_Container.GetContainerItemInfo, C_TooltipInfo.GetBagItem = savedSlots, savedTip
+		ns.NewTimer, ns.NextFrame, debugprofilestop = savedTimer, savedNext, savedClock
+	end)()
+
+	-- Diagnose helper runs cleanly without error.
 	-- Diagnose helper runs cleanly without error.
 	assert(pcall(Mod.Diagnose), "Diagnose prints cleanly")
 

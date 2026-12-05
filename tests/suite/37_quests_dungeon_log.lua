@@ -248,8 +248,18 @@ do
 	assert(requests[8999] == 1, "unknown prerequisite title is requested once")
 	local listeners = uv(ns.RegisterEvent, "listeners")
 	local titleLoaded = listeners.QUEST_DATA_LOAD_RESULT[quests]
+	local savedNext, titleRefresh, scheduled = ns.NextFrame, nil, 0
+	ns.NextFrame = function(_, fn) titleRefresh, scheduled = fn, scheduled + 1 end
 	localizedTitles[8999] = "Localized Prerequisite"
+	local pending = uv(titleLoaded, "requested")
+	pending[8998] = true
+	local beforeTitles = layoutCalls
 	titleLoaded(quests, "QUEST_DATA_LOAD_RESULT", 8999, true)
+	titleLoaded(quests, "QUEST_DATA_LOAD_RESULT", 8998, true)
+	assert(scheduled == 1 and layoutCalls == beforeTitles, "loaded titles schedule one deferred layout")
+	titleRefresh()
+	ns.NextFrame = savedNext
+	assert(layoutCalls == beforeTitles + 1, "the title burst updates the layout once")
 	assert(table.concat(tooltip.lines, "\n"):find("Localized Prerequisite", 1, true),
 		"hovered suggestion refreshes when the prerequisite name arrives")
 	shown[1]:GetScript("OnLeave")(shown[1])

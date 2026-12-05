@@ -132,7 +132,7 @@ local function Position()
 	end
 end
 
-local function Collect(mapID)
+local function NewCollection()
 	local items = {}
 	local function Add(x, y, symbol)
 		if type(x) == "number" and type(y) == "number" then
@@ -140,8 +140,13 @@ local function Collect(mapID)
 			items[#items + 1] = symbol
 		end
 	end
+	return items, Add
+end
+
+local function Collect(mapID)
+	local items, add = NewCollection()
 	for _, source in ipairs(sources) do
-		source(mapID, Add)
+		source(mapID, add)
 	end
 	return items
 end
@@ -163,8 +168,27 @@ local function PlaceSymbol(symbol, canvas, scale, width, height)
 	P.PositionOne(frame, canvas, scale, width, height)
 end
 
+local function IsCurrentMap(mapID)
+	return P.layer and WorldMapFrame:IsShown() and WorldMapFrame:GetMapID() == mapID
+end
+
+local function DrawSymbols(mapID, items, first)
+	drawTicker = ns.RunSliced("Map symbols: draw", #items - first + 1, function(offset)
+		if not IsCurrentMap(mapID) then
+			CancelDraw()
+			return
+		end
+		local canvas = WorldMapFrame:GetCanvas()
+		local scale = 1 / ns.Number(WorldMapFrame:GetCanvasScale(), 1)
+		PlaceSymbol(items[first + offset - 1], canvas, scale, canvas:GetWidth(), canvas:GetHeight())
+	end, function()
+		drawTicker = nil
+	end, DRAW_BUDGET)
+end
+
 local function Draw()
 	CancelDraw()
+	local deadline = debugprofilestop() + DRAW_BUDGET
 	for i = 1, P.used do
 		frames[i]:Hide()
 	end
@@ -174,34 +198,41 @@ local function Draw()
 		return
 	end
 	P.currentMap = mapID
-	local items = Collect(mapID)
+	local items, add = NewCollection()
+	for i, source in ipairs(sources) do
+		source(mapID, add)
+		if i < #sources and debugprofilestop() >= deadline then
+			drawTicker = ns.RunSliced("Map symbols: collect", #sources - i, function(offset)
+				if not IsCurrentMap(mapID) then
+					CancelDraw()
+					return
+				end
+				sources[i + offset](mapID, add)
+			end, function()
+				drawTicker = nil
+				if IsCurrentMap(mapID) then
+					QuestCalendar.MarkDrawn()
+					if items[1] then DrawSymbols(mapID, items, 1) end
+				end
+			end, DRAW_BUDGET)
+			return
+		end
+	end
 	QuestCalendar.MarkDrawn()
-	local count = #items
-	if count == 0 then
+	if not items[1] then
 		return
 	end
 	local canvas = WorldMapFrame:GetCanvas()
 	local scale = 1 / ns.Number(WorldMapFrame:GetCanvasScale(), 1)
 	local width, height = canvas:GetWidth(), canvas:GetHeight()
-	local immediate = math.min(count, DRAW_SYNC_LIMIT)
-	for i = 1, immediate do
-		PlaceSymbol(items[i], canvas, scale, width, height)
+	local first = 1
+	while first <= math.min(#items, DRAW_SYNC_LIMIT) and debugprofilestop() < deadline do
+		PlaceSymbol(items[first], canvas, scale, width, height)
+		first = first + 1
 	end
-	if count <= immediate then
-		return
+	if first <= #items then
+		DrawSymbols(mapID, items, first)
 	end
-	local generation = mapID
-	drawTicker = ns.RunSliced("Map symbols: draw", count - immediate, function(offset)
-		if P.currentMap ~= generation or not (P.layer and WorldMapFrame:IsShown()) then
-			CancelDraw()
-			return
-		end
-		local liveCanvas = WorldMapFrame:GetCanvas()
-		local liveScale = 1 / ns.Number(WorldMapFrame:GetCanvasScale(), 1)
-		PlaceSymbol(items[immediate + offset], liveCanvas, liveScale, liveCanvas:GetWidth(), liveCanvas:GetHeight())
-	end, function()
-		drawTicker = nil
-	end, DRAW_BUDGET)
 end
 
 local calendarTimer
@@ -294,7 +325,10 @@ function Symbols.Setup()
 		end
 	end
 	WorldMapFrame:HookScript("OnShow", QueueRefresh)
-	WorldMapFrame:HookScript("OnHide", ns.Measured("Map symbols: stop calendar timer", StopCalendarTimer))
+	WorldMapFrame:HookScript("OnHide", ns.Measured("Map symbols: stop drawing", function()
+		CancelDraw()
+		StopCalendarTimer()
+	end))
 	local events = CreateFrame("Frame")
 	events:RegisterEvent("QUEST_LOG_UPDATE")
 	events:RegisterEvent("QUEST_WATCH_LIST_CHANGED")
@@ -319,11 +353,13 @@ function Symbols.Setup()
 			or (event == "TAXI_NODE_STATUS_CHANGED" and not (Options().flightPoints and Options().flightPointDiscoveryColors)) then
 			return
 		end
-		if queued or not WorldMapFrame:IsShown() then
+		if not WorldMapFrame:IsShown() then
 			return
 		end
+		CancelDraw()
+		if queued then return end
 		queued = true
-		ns.After("MapSymbols: Setup (timer)", 0.4, function()
+		ns.After("Map symbols: refresh after events", 0.4, function()
 			queued = false
 			if WorldMapFrame:IsShown() then
 				Symbols.Refresh()

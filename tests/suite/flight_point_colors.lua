@@ -8,6 +8,8 @@ do
 	local activeMap = zoneID
 	worldMap.GetMapID = function() return activeMap end
 	local events, reads = {}, {}
+	local clock, pending = 0, nil
+	local holdRefresh, refreshCallback
 	local maps = {
 		[zoneID] = { mapType = 3, parentMapID = continentID },
 		[cityID] = { mapType = 4, parentMapID = zoneID },
@@ -24,7 +26,23 @@ do
 		QuestieDB = { Get = function() end },
 		MapQuestCalendar = { MarkDrawn = function() end },
 		Measured = function(_, fn) return fn end,
-		After = function(_, _, fn) fn() end,
+		After = function(_, _, fn)
+			if holdRefresh then refreshCallback = fn else fn() end
+		end,
+		RunSliced = function(_, count, visit, done)
+			local ticker = { index = 1, Cancel = function(self) self.cancelled = true end }
+			ticker.step = function()
+				if ticker.cancelled then return end
+				visit(ticker.index)
+				ticker.index = ticker.index + 1
+				if not ticker.cancelled and ticker.index > count then
+					ticker:Cancel()
+					done()
+				end
+			end
+			pending = ticker
+			return ticker
+		end,
 		Secret = function(value) return value == secret end,
 		Points = { flights = {
 			[2] = { "Stormwind", cityID, 30, 40, "A" },
@@ -36,6 +54,7 @@ do
 	}, { __index = ns })
 	local env = setmetatable({
 		WorldMapFrame = worldMap,
+		debugprofilestop = function() return clock end,
 		UnitFactionGroup = function() return "Alliance" end,
 		GetLocale = function() return "enUS" end,
 		Enum = { UIMapType = { Continent = 2, City = 4 } },
@@ -101,5 +120,33 @@ do
 	db.flightPoints = false
 	symbols.Refresh()
 	assert(private.used == 0, "the flight-point filter still hides every marker")
+	local firstCalls, secondCalls = 0, 0
+	symbols.AddSource(function(_, add)
+		firstCalls = firstCalls + 1
+		clock = clock + 1
+		add(0.3, 0.3, { kind = "test", atlas = "QuestTurnin", size = 20 })
+	end)
+	symbols.AddSource(function()
+		secondCalls = secondCalls + 1
+	end)
+	symbols.Refresh()
+	assert(firstCalls == 1 and secondCalls == 0 and private.used == 0, "expensive collection defers later sources and rendering")
+	activeMap = zoneID
+	pending.step()
+	assert(pending.cancelled and secondCalls == 0, "the old map stops collecting before the new map starts drawing")
+	symbols.Refresh()
+	pending.step()
+	assert(secondCalls == 1 and private.used == 0, "the next source completes before rendering is queued")
+	pending.step()
+	assert(private.used == 1, "deferred drawing yields the same marker on the new map")
+	symbols.Refresh()
+	holdRefresh = true
+	local questLogUpdate = events.QUEST_LOG_UPDATE
+	questLogUpdate:GetScript("OnEvent")(questLogUpdate, "QUEST_LOG_UPDATE")
+	assert(pending.cancelled and refreshCallback, "a same-map update cancels the old slices before the delayed refresh")
+	refreshCallback()
+	pending.step()
+	pending.step()
+	assert(private.used == 1, "the delayed refresh draws the current symbols")
 	print("flight point discovery colors OK")
 end

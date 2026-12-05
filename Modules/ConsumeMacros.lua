@@ -48,150 +48,154 @@ P.PlainString = PlainString
 ---------------------------------------------------------------------------
 -- Bag scanning
 ---------------------------------------------------------------------------
--- Reading an item tooltip is by far the most expensive part of a scan (about 10 ms per run
--- with a full bag). Its red lines (level, zone restriction) depend only on level and zone, so
--- the lines are kept until one of those changes. The analysis also depends on subzone and
--- maximum health/mana, which change often while riding or with buffs; it is redone from the
--- kept lines without reading the tooltips again.
-local tooltipCache = {}
-local tooltipContext
-local analysisCache = {}
-local analysisContext
+-- Tooltip lines depend on zone, level and profession requirements. Their
+-- interpretation also depends on subzone and maximum health/mana.
+local tooltipCache, analysisCache = {}, {}
+local tooltipContext, analysisContext
+local activeScan, lastScan
+local SCAN_BUDGET = 0.8 -- ms per frame for automatic updates
 
-local function TooltipKey(ctx)
+local function ReadContext()
+	local manaType = Enum and Enum.PowerType and Enum.PowerType.Mana or 0
+	local ctx = {
+		playerLevel = ns.Number(UnitLevel and UnitLevel("player"), 60),
+		maxHealth = ns.Number(UnitHealthMax and UnitHealthMax("player"), 0),
+		maxMana = ns.Number(UnitPowerMax and UnitPowerMax("player", manaType), 0),
+		zone = P.ReadZoneContext(),
+	}
 	local realZone = PlainString(GetRealZoneText and GetRealZoneText()) or ""
-	return table.concat({ ctx.playerLevel, ctx.zone.instanceType, realZone }, "#")
-end
-
-local function ContextKey(ctx)
-	return table.concat({
-		ctx.playerLevel, ctx.maxHealth, ctx.maxMana, ctx.zone.instanceType,
-		table.concat(ctx.zone.names, "|"),
-	}, "#")
+	ctx.tooltipKey = table.concat({ ctx.playerLevel, ctx.zone.instanceType, realZone }, "#")
+	ctx.key = table.concat({ ctx.tooltipKey, ctx.maxHealth, ctx.maxMana, table.concat(ctx.zone.names, "|") }, "#")
+	return ctx
 end
 
 local function ClearAnalysisCache()
 	wipe(tooltipCache)
-	tooltipContext = nil
 	wipe(analysisCache)
-	analysisContext = nil
+	tooltipContext, analysisContext = nil, nil
+	activeScan, lastScan = nil, nil
 end
 ConsumeMacros.ClearAnalysisCache = ClearAnalysisCache
 
-local function ScanBags(collectDiag)
-	local maxBag = ns.Number(NUM_TOTAL_EQUIPPED_BAG_SLOTS, 4)
-	local startBag = ns.Number(BACKPACK_CONTAINER, 0)
-	local playerLevel = ns.Number(UnitLevel and UnitLevel("player"), 60)
-	local maxHealth = ns.Number(UnitHealthMax and UnitHealthMax("player"), 0)
-	local manaType = Enum and Enum.PowerType and Enum.PowerType.Mana or 0
-	local maxMana = ns.Number(UnitPowerMax and UnitPowerMax("player", manaType), 0)
-	local zone = P.ReadZoneContext()
-	local ignored = ConsumeMacros.cdb and ConsumeMacros.cdb.ignored or {}
-
-	local byID, order = {}, {}
-	local missingInfo = false
-	local diag = collectDiag and {} or nil
-
-	for bag = startBag, maxBag do
-		local slots = ns.Number(C_Container.GetContainerNumSlots(bag), 0)
-		for slot = 1, slots do
-			local info = C_Container.GetContainerItemInfo(bag, slot)
-			local itemID = info and ns.Number(info.itemID)
-			if itemID then
-				if ignored[itemID] then
-					if diag and not byID[itemID] then
-						byID[itemID] = true
-						diag[#diag + 1] = ("item:%d ignored"):format(itemID)
-					end
-				else
-					local rec = byID[itemID]
-					if rec then
-						rec.count = rec.count + ns.Number(info.stackCount, 1)
-					else
-						rec = {
-							itemID = itemID,
-							bag = bag,
-							slot = slot,
-							count = ns.Number(info.stackCount, 1),
-						}
-						byID[itemID] = rec
-						order[#order + 1] = rec
-					end
-				end
-			end
+local function NewScan(ctx, collectDiag)
+	if not collectDiag then
+		if ctx.tooltipKey ~= tooltipContext then
+			wipe(tooltipCache)
+			tooltipContext = ctx.tooltipKey
+		end
+		if ctx.key ~= analysisContext then
+			wipe(analysisCache)
+			analysisContext = ctx.key
 		end
 	end
-
-	local ctx = {
-		playerLevel = playerLevel,
-		maxHealth = maxHealth,
-		maxMana = maxMana,
-		zone = zone,
+	local bag = ns.Number(BACKPACK_CONTAINER, 0)
+	return {
+		ctx = ctx,
+		bag = bag,
+		lastBag = ns.Number(NUM_TOTAL_EQUIPPED_BAG_SLOTS, 4),
+		slot = 1,
+		slots = ns.Number(C_Container.GetContainerNumSlots(bag), 0),
+		ignored = ConsumeMacros.cdb and ConsumeMacros.cdb.ignored or {},
+		seen = {}, items = {}, pending = {},
+		diag = collectDiag and {} or nil,
 	}
+end
+
+local function AnalyzeBagSlot(scan, itemID, count)
+	local diag = scan.diag
+	local cached = not diag and analysisCache[itemID]
+	if cached then
+		return cached.parsed
+	end
+	local name, _, _, _, reqLevel, _, _, _, _, _, _, classID, subclassID = C_Item.GetItemInfo(itemID)
+	if not name then
+		scan.pending[itemID] = true
+		scan.missingInfo = true
+		if diag then diag[#diag + 1] = ("item:%d uncached"):format(itemID) end
+		return
+	end
 
 	local consumableClass = Enum and Enum.ItemClass and Enum.ItemClass.Consumable or 0
 	local miscClass = Enum and Enum.ItemClass and Enum.ItemClass.Miscellaneous or 15
-	local items = {}
-
-	local tooltipKey = TooltipKey(ctx)
-	if tooltipKey ~= tooltipContext then
-		wipe(tooltipCache)
-		tooltipContext = tooltipKey
-	end
-	local contextKey = ContextKey(ctx)
-	if contextKey ~= analysisContext then
-		wipe(analysisCache)
-		analysisContext = contextKey
+	if not (P.KNOWN_ITEMS[itemID] or classID == consumableClass
+		or (classID == miscClass and C_Item.GetItemSpell and C_Item.GetItemSpell(itemID))) then
+		if not diag then analysisCache[itemID] = {} end
+		return
 	end
 
-	for _, rec in ipairs(order) do
-		local name, _, _, _, reqLevel, _, _, _, _, _, _, classID, subclassID = C_Item.GetItemInfo(rec.itemID)
-		local cached = not diag and analysisCache[rec.itemID]
-		if not name then
-			missingInfo = true
-			if diag then diag[#diag + 1] = ("item:%d uncached"):format(rec.itemID) end
-		elseif cached then
-			if cached.parsed then
-				cached.parsed.count = rec.count
-				items[#items + 1] = cached.parsed
-			end
-		elseif P.KNOWN_ITEMS[rec.itemID] or classID == consumableClass
-			or (classID == miscClass and C_Item.GetItemSpell and C_Item.GetItemSpell(rec.itemID)) then
-			local lines = not diag and tooltipCache[rec.itemID]
-			if not lines then
-				local tip = C_TooltipInfo and type(C_TooltipInfo.GetBagItem) == "function"
-					and C_TooltipInfo.GetBagItem(rec.bag, rec.slot)
-				lines = tip and tip.lines or nil
-				tooltipCache[rec.itemID] = lines
-			end
-			local parsed, reason = P.AnalyzeItem(rec.itemID, {
-				name = PlainString(name) or ("item:" .. rec.itemID),
-				reqLevel = reqLevel,
-				classID = classID,
-				subclassID = subclassID,
-				count = rec.count,
-			}, lines, ctx)
-			-- Without tooltip lines the analysis is incomplete: try again next scan.
-			if lines then
-				analysisCache[rec.itemID] = { parsed = parsed }
-			end
-			if parsed then
-				items[#items + 1] = parsed
-				if diag then
-					diag[#diag + 1] = ("%d %s (%s/%s) -> %s food=%d drink=%d hp=%d mp=%d band=%d"):format(
-						rec.itemID, parsed.name, tostring(classID), tostring(subclassID),
-						tostring(parsed.kind), parsed.food, parsed.drink,
-						parsed.combatHeal, parsed.combatMana, parsed.bandage)
-				end
-			elseif diag then
-				diag[#diag + 1] = ("%d %s (%s/%s) -> skip:%s"):format(
-					rec.itemID, PlainString(name) or "?", tostring(classID), tostring(subclassID),
-					tostring(reason))
-			end
+	local lines = not diag and tooltipCache[itemID]
+	if not lines then
+		local tip = C_TooltipInfo and type(C_TooltipInfo.GetBagItem) == "function"
+			and C_TooltipInfo.GetBagItem(scan.bag, scan.slot)
+		lines = tip and tip.lines or nil
+		if not diag then tooltipCache[itemID] = lines end
+	end
+	local parsed, reason = P.AnalyzeItem(itemID, {
+		name = PlainString(name) or ("item:" .. itemID),
+		reqLevel = reqLevel,
+		classID = classID,
+		subclassID = subclassID,
+		count = count,
+	}, lines, scan.ctx)
+	if not diag then
+		if lines then
+			analysisCache[itemID] = { parsed = parsed }
+		else
+			-- Try again if the client supplied item data but the tooltip was incomplete.
+			scan.incomplete = true
+			scan.pending[itemID] = true
+		end
+	elseif parsed then
+		diag[#diag + 1] = ("%d %s (%s/%s) -> %s food=%d drink=%d hp=%d mp=%d band=%d"):format(
+			itemID, parsed.name, tostring(classID), tostring(subclassID), tostring(parsed.kind),
+			parsed.food, parsed.drink, parsed.combatHeal, parsed.combatMana, parsed.bandage)
+	else
+		diag[#diag + 1] = ("%d %s (%s/%s) -> skip:%s"):format(
+			itemID, PlainString(name) or "?", tostring(classID), tostring(subclassID), tostring(reason))
+	end
+	return parsed
+end
+
+local function ReadBagSlot(scan)
+	local info = C_Container.GetContainerItemInfo(scan.bag, scan.slot)
+	local itemID = info and ns.Number(info.itemID)
+	if not itemID then return end
+	local seen = scan.seen[itemID]
+	if seen ~= nil then
+		if seen then seen.count = seen.count + ns.Number(info.stackCount, 1) end
+	elseif scan.ignored[itemID] then
+		scan.seen[itemID] = false
+		if scan.diag then scan.diag[#scan.diag + 1] = ("item:%d ignored"):format(itemID) end
+	else
+		local count = ns.Number(info.stackCount, 1)
+		local parsed = AnalyzeBagSlot(scan, itemID, count)
+		scan.seen[itemID] = parsed or false
+		if parsed then
+			parsed.count = count
+			scan.items[#scan.items + 1] = parsed
 		end
 	end
+end
 
-	return items, missingInfo, diag
+local function AdvanceScan(scan, deadline)
+	while scan.bag <= scan.lastBag do
+		while scan.slot <= scan.slots do
+			ReadBagSlot(scan)
+			scan.slot = scan.slot + 1
+			if deadline and debugprofilestop() >= deadline then return false end
+		end
+		scan.bag, scan.slot = scan.bag + 1, 1
+		if scan.bag <= scan.lastBag then
+			scan.slots = ns.Number(C_Container.GetContainerNumSlots(scan.bag), 0)
+		end
+	end
+	return true
+end
+
+local function ScanBags(collectDiag)
+	local scan = NewScan(ReadContext(), collectDiag)
+	AdvanceScan(scan)
+	return scan.items, scan.missingInfo == true, scan.diag
 end
 ConsumeMacros.ScanBags = ScanBags
 
@@ -267,31 +271,7 @@ local function MpMacroName()
 	return L.CONSUMEMACROS_MACRO_MP or "FP Drink"
 end
 
-local function UpdateNow(announce)
-	if not ConsumeMacros.db.enabled then
-		return false
-	end
-	if InCombatLockdown() then
-		if not combatQueued then
-			combatQueued = true
-			ns.RunOutOfCombat(function()
-				combatQueued = false
-				UpdateNow(announce)
-			end)
-		end
-		if announce then
-			ns.Print(L.CONSUMEMACROS_COMBAT_WAIT)
-		end
-		return false
-	end
-	if IsEditingMacroText() then
-		return false
-	end
-
-	if announce then
-		ClearAnalysisCache() -- a manual update always rereads every tooltip
-	end
-	local items = ScanBags()
+local function ApplySelection(items, announce)
 	local buffs = P.ReadActiveBuffs()
 	local selection = P.Select(items, ConsumeMacros.db, buffs)
 	lastSelection = selection
@@ -307,62 +287,143 @@ local function UpdateNow(announce)
 	end
 	return hpChanged or mpChanged
 end
-ConsumeMacros.UpdateNow = UpdateNow
-
-local function ScheduleUpdate(delay)
-	if not ConsumeMacros.db.enabled then
-		return
-	end
+local function CancelAutomatic()
+	activeScan = nil
 	if debounceTimer then
 		debounceTimer:Cancel()
+		debounceTimer = nil
 	end
+end
+
+local UpdateNow, ScheduleUpdate
+local combatAnnounce, combatManual = false, false
+
+local function CanUpdate(announce, manual)
+	if not ConsumeMacros.db.enabled then
+		return false
+	end
+	if InCombatLockdown() then
+		combatAnnounce = combatAnnounce or announce
+		combatManual = combatManual or manual
+		if not combatQueued then
+			combatQueued = true
+			ns.RunOutOfCombat(function()
+				local announceAfterCombat, manualAfterCombat = combatAnnounce, combatManual
+				combatQueued, combatAnnounce, combatManual = false, false, false
+				if manualAfterCombat then
+					UpdateNow(announceAfterCombat)
+				else
+					ScheduleUpdate()
+				end
+			end)
+		end
+		if announce then ns.Print(L.CONSUMEMACROS_COMBAT_WAIT) end
+		return false
+	end
+	return not IsEditingMacroText()
+end
+
+UpdateNow = function(announce)
+	lastScan = nil
+	if not CanUpdate(announce, true) then return false end
+	CancelAutomatic()
+	if announce then ClearAnalysisCache() end
+	local scan = NewScan(ReadContext())
+	AdvanceScan(scan)
+	scan.seen = nil
+	lastScan = scan
+	return ApplySelection(scan.items, announce)
+end
+ConsumeMacros.UpdateNow = UpdateNow
+
+local function StartAutomaticUpdate()
+	if not CanUpdate(false) then return end
+	local ctx = ReadContext()
+	if lastScan and lastScan.ctx.key == ctx.key and not lastScan.incomplete then
+		ApplySelection(lastScan.items)
+		return
+	end
+	local scan = NewScan(ctx)
+	activeScan = scan
+	local function Step()
+		if activeScan ~= scan then return end
+		if not CanUpdate(false) then
+			activeScan = nil
+			return
+		end
+		local done = AdvanceScan(scan, debugprofilestop() + SCAN_BUDGET)
+		if activeScan ~= scan then return end
+		if not done then
+			ns.NextFrame("ConsumeMacros.Update: bag scan", Step)
+			return
+		end
+		activeScan = nil
+		if scan.ctx.key ~= ReadContext().key then
+			ScheduleUpdate()
+			return
+		end
+		scan.seen = nil
+		lastScan = scan
+		ApplySelection(scan.items)
+	end
+	ns.NextFrame("ConsumeMacros.Update: bag scan", Step)
+end
+
+ScheduleUpdate = function(delay)
+	if not ConsumeMacros.db.enabled then return end
+	CancelAutomatic()
 	debounceTimer = ns.NewTimer("ConsumeMacros.Update", delay or UPDATE_DELAY, function()
 		debounceTimer = nil
-		UpdateNow(false)
+		StartAutomaticUpdate()
 	end)
 end
 
 ---------------------------------------------------------------------------
 -- Events
 ---------------------------------------------------------------------------
-function ConsumeMacros:BAG_UPDATE_DELAYED()
-	ScheduleUpdate(UPDATE_DELAY)
+local function RefreshBags()
+	lastScan = nil
+	ScheduleUpdate()
 end
 
-function ConsumeMacros:ZONE_CHANGED_NEW_AREA()
-	ScheduleUpdate(UPDATE_DELAY)
+ConsumeMacros.BAG_UPDATE_DELAYED = RefreshBags
+ConsumeMacros.ZONE_CHANGED_NEW_AREA = RefreshBags
+ConsumeMacros.ZONE_CHANGED = RefreshBags
+ConsumeMacros.ZONE_CHANGED_INDOORS = RefreshBags
+ConsumeMacros.PLAYER_LEVEL_UP = RefreshBags
+
+function ConsumeMacros:BAG_UPDATE(_, bag)
+	bag = ns.Number(bag)
+	if bag and bag >= ns.Number(BACKPACK_CONTAINER, 0) and bag <= ns.Number(NUM_TOTAL_EQUIPPED_BAG_SLOTS, 4) then
+		-- A slot may change between scan frames, before BAG_UPDATE_DELAYED starts the next scan.
+		activeScan, lastScan = nil, nil
+	end
 end
 
-function ConsumeMacros:ZONE_CHANGED()
-	ScheduleUpdate(UPDATE_DELAY)
-end
-
-function ConsumeMacros:ZONE_CHANGED_INDOORS()
-	ScheduleUpdate(UPDATE_DELAY)
-end
-
-function ConsumeMacros:PLAYER_LEVEL_UP()
-	ScheduleUpdate(UPDATE_DELAY)
-end
-
-function ConsumeMacros:GET_ITEM_INFO_RECEIVED()
-	ScheduleUpdate(UPDATE_DELAY)
+function ConsumeMacros:GET_ITEM_INFO_RECEIVED(_, itemID, success)
+	itemID = ns.Number(itemID)
+	if itemID and not ns.Secret(success) and success == true
+		and ((activeScan and activeScan.pending[itemID]) or (lastScan and lastScan.pending[itemID])) then
+		RefreshBags()
+	end
 end
 
 -- Profession skill changes turn red "requires" lines (e.g. on bandages) white.
 function ConsumeMacros:SKILL_LINES_CHANGED()
 	ClearAnalysisCache()
-	ScheduleUpdate(UPDATE_DELAY)
+	ScheduleUpdate()
 end
 
 function ConsumeMacros:UNIT_AURA(_, unit)
-	if unit == "player" and hasBuffRelevantItems and not InCombatLockdown() then
+	if not ns.Secret(unit) and unit == "player" and hasBuffRelevantItems and not InCombatLockdown()
+		and not (debounceTimer or activeScan) then
 		ScheduleUpdate(AURA_UPDATE_DELAY)
 	end
 end
 
 local function SyncEvents()
 	local on = ConsumeMacros.db.enabled
+	ConsumeMacros:ToggleEvent("BAG_UPDATE", on)
 	ConsumeMacros:ToggleEvent("BAG_UPDATE_DELAYED", on)
 	ConsumeMacros:ToggleEvent("ZONE_CHANGED_NEW_AREA", on)
 	ConsumeMacros:ToggleEvent("ZONE_CHANGED", on)
@@ -371,9 +432,9 @@ local function SyncEvents()
 	ConsumeMacros:ToggleEvent("GET_ITEM_INFO_RECEIVED", on)
 	ConsumeMacros:ToggleEvent("SKILL_LINES_CHANGED", on)
 	ConsumeMacros:ToggleEvent("UNIT_AURA", on)
-	if not on and debounceTimer then
-		debounceTimer:Cancel()
-		debounceTimer = nil
+	if not on then
+		CancelAutomatic()
+		lastScan = nil
 	end
 end
 

@@ -12,7 +12,7 @@
 	local saves = workshop.cdb.recipes
 	bankView.GetCraftingStock = function() return bags, bank, recorded end
 	date = os.date
-	local linkButton, shortcut
+	local linkButton, shortcut, shortcutIcon, hoverBlend
 	CreateFrame = function(kind, name, parent)
 		local frame = savedFrame(kind, name, parent)
 		frame.GetParent = function() return parent end
@@ -20,7 +20,16 @@
 		frame.SetHeight = function(self, height) self.h = height end
 		frame.SetPoint = function(self, ...) self.anchor = { ... } end
 		frame.SetChecked = function(self, checked) self.checked = checked end
-		if parent and parent == linkButton then shortcut = frame end
+		if parent and parent == linkButton then
+			shortcut = frame
+			frame.CreateTexture = function(_, _, layer)
+				shortcutIcon = CreateFrame("Texture")
+				shortcutIcon.layer = layer
+				shortcutIcon.SetTexture = function(self, asset) self.asset = asset end
+				return shortcutIcon
+			end
+			frame.SetHighlightTexture = function(_, _, blend) hoverBlend = blend end
+		end
 		frame.SetText = function(self, value) self.text = value end
 		frame.SetNumber = frame.SetText
 		frame.GetText = function(self) return self.text end
@@ -129,6 +138,9 @@
 	})
 	assert(filterEnabled() and openFromFilter, "the profession filter offers the workshop action")
 	assert(shortcut and shortcut.anchor[2] == linkButton and shortcut.anchor[3] == "RIGHT")
+	assert(shortcutIcon.asset == [[Interface\Icons\INV_Misc_Note_01]] and shortcutIcon.layer == "OVERLAY"
+		and shortcutIcon.w == 17 and shortcutIcon.h == 17 and hoverBlend == "ADD",
+		"the shortcut uses a foreground parchment texture and an additive hover highlight")
 	Click(shortcut)
 	local window = _G.ForeverPlusWorkshop
 	assert(window:IsShown() and window.noRecipes:IsShown() and not window.apply.enabled)

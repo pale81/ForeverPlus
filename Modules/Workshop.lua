@@ -1,6 +1,7 @@
 -- A per-character list of desired outputs and their combined shopping list.
 local _, ns = ...
 local L = ns.L
+local NOTE_ICON = [[Interface\Icons\INV_Misc_Note_01]]
 local BankView = ns:GetModule("BankView")
 local Workshop = ns:NewModule("Workshop", {
 	title = L.WORKSHOP_TITLE,
@@ -413,7 +414,7 @@ local function BuildWindow()
 	window:SetFrameStrata("DIALOG")
 	window:SetClampedToScreen(true)
 	window:EnableMouse(true)
-	window:SetPortraitToAsset("Interface\\Icons\\INV_Misc_Note_01")
+	window:SetPortraitToAsset(NOTE_ICON)
 	window:SetTitle(L.WORKSHOP_TITLE)
 	window.CloseButton:SetScript("OnClick", ns.Measured("Workshop: close", function() window:Hide() end))
 	tinsert(UISpecialFrames, window:GetName())
@@ -494,11 +495,11 @@ local function CreateShortcut(link)
 	button:SetPoint("LEFT", link, "RIGHT", 3, 0)
 	button:SetNormalAtlas("common-button-tertiary-square-normal")
 	button:SetPushedAtlas("common-button-tertiary-square-pressed")
-	button:SetHighlightAtlas("common-button-tertiary-square-hover")
-	local icon = button:CreateTexture(nil, "ARTWORK")
+	button:SetHighlightTexture([[Interface\Buttons\UI-Common-MouseHilight]], "ADD")
+	local icon = button:CreateTexture(nil, "OVERLAY")
 	icon:SetPoint("CENTER")
-	icon:SetSize(14, 14)
-	icon:SetAtlas("Campaign-QuestLog-LoreBook")
+	icon:SetSize(17, 17)
+	icon:SetTexture(NOTE_ICON)
 	button:SetScript("OnClick", ns.Measured("Workshop: profession shortcut", function()
 		if window and window:IsShown() then window:Hide() else Workshop.Open() end
 	end))

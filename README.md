@@ -5,7 +5,7 @@ Verbessert das originale Forever-Interface (Blizzard-Code „Camelot“) und ble
 
 ## Kurzüberblick
 
-**Erste Schritte:** Der Einrichtungsassistent öffnet sich bei einer Neuinstallation nach dem ersten Login. Er erklärt die wichtigsten Funktionen, fragt nach Spielstil, Tooltips und Gesprächsfenstern und zeigt vor dem Übernehmen die empfohlenen Änderungen. Die gewählten Optionen gelten accountweit. Der Assistent ist jederzeit unter **Esc → Optionen → AddOns → ForeverPlus → Einrichtungsassistent** oder mit **`/fp setup`** erreichbar.
+**Erste Schritte:** Der Einrichtungsassistent öffnet sich bei einer Neuinstallation nach dem ersten Login. Wähle einen Schwerpunkt (Quests, Entdeckungen, Dungeons oder Berufe) und stelle ein, wie Tooltip-Details und NPC-Gespräche erscheinen. Der Wegweiser zeigt, wo die Funktionen im Spiel zu finden sind. In der Vorschau kannst du Empfehlungen einzeln abwählen. Erst beim Übernehmen werden die angehakten Änderungen accountweit gespeichert. Über **Esc → Optionen → AddOns → ForeverPlus → Einrichtungsassistent** und **`/fp setup`** lässt sich der Assistent jederzeit erneut öffnen.
 
 Jeder Punkt ist einzeln abschaltbar; die vollständige Liste mit allen Optionen steht unter „Funktionen“.
 

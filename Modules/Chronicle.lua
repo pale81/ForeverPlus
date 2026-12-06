@@ -1,6 +1,6 @@
 -- Travel chronicle: a journal that writes itself (per character) from moments of the journey: a level reached,
--- the first arrival in a zone or instance, a boss defeated for the first time, epic loot, a death, the first
--- flight to a place, a text read for the first time. Read as an open book (/fp chronik), newest spread first.
+-- the first arrival in a zone or instance, boss victories, epic loot, a death, the first flight to a place,
+-- a text read for the first time. Personal notes share the same open book (/fp chronik), newest spread first.
 local _, ns = ...
 local L = ns.L
 
@@ -13,7 +13,7 @@ local Chronicle = ns:NewModule("Chronicle", {
 	},
 	charDefaults = {
 		entries = {}, -- { t = time(), k = kind, v = value, z = place, l = level }, oldest first
-		seen = { zones = {}, bosses = {}, flights = {}, books = {} },
+		seen = { zones = {}, flights = {}, books = {} },
 	},
 })
 
@@ -24,6 +24,7 @@ local PAGE_LINES, FIRST_PAGE_LINES, HEADING_LINES = 12, 9, 2
 -- A new day below entries gets some room above its heading (a line break inside the heading: a break followed by
 -- text makes a line, as in the books; a block-level break is not used).
 local GAP_LINES = 1
+local NOTE_LETTERS = 240
 
 local function Text(value)
 	return type(value) == "string" and not ns.Secret(value) and value ~= "" and value or nil
@@ -34,7 +35,7 @@ function Chronicle.Store()
 	local cdb = Chronicle.cdb
 	cdb.entries = type(cdb.entries) == "table" and cdb.entries or {}
 	cdb.seen = type(cdb.seen) == "table" and cdb.seen or {}
-	for _, key in ipairs({ "zones", "bosses", "flights", "books" }) do
+	for _, key in ipairs({ "zones", "flights", "books" }) do
 		cdb.seen[key] = type(cdb.seen[key]) == "table" and cdb.seen[key] or {}
 	end
 	return cdb
@@ -51,10 +52,10 @@ function Chronicle.Place()
 end
 
 -- Adds an entry (kind, value) at the current time, place and level.
-function Chronicle.Add(kind, value, place)
+function Chronicle.Add(kind, value, place, stamp)
 	local entries = Chronicle.Store().entries
 	entries[#entries + 1] = {
-		t = time(),
+		t = stamp or time(),
 		k = kind,
 		v = value,
 		z = place or Chronicle.Place(),
@@ -66,7 +67,7 @@ function Chronicle.Add(kind, value, place)
 	return entries[#entries]
 end
 
--- Adds an entry only the first time `key` is seen in the list `list` (zones, bosses, flights, books).
+-- Adds an entry only the first time `key` is seen in the list `list` (zones, flights, books).
 function Chronicle.AddFirst(list, key, kind, value, place)
 	local seen = Chronicle.Store().seen[list]
 	if key == nil or seen[key] then
@@ -85,6 +86,7 @@ local LINES = {
 	zone = "CHRONICLE_ZONE",
 	instance = "CHRONICLE_INSTANCE",
 	boss = "CHRONICLE_BOSS",
+	note = "CHRONICLE_NOTE_LINE",
 	loot = "CHRONICLE_LOOT",
 	death = "CHRONICLE_DEATH",
 	flight = "CHRONICLE_FLIGHT",
@@ -93,6 +95,10 @@ local LINES = {
 
 local function Escape(text)
 	return (tostring(text):gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;"))
+end
+
+local function Day(stamp)
+	return date("%Y-%m-%d", stamp)
 end
 
 -- One entry as a line: "14:32 · Reached level 12 in Westfall."
@@ -140,17 +146,23 @@ function Chronicle.Pages(entries)
 	for _, entry in ipairs(entries) do
 		local line = Chronicle.Line(entry)
 		if line then
-			local entryDay = date("%Y-%m-%d", entry.t or 0)
+			local entryDay = Day(entry.t or 0)
 			local newDay = entryDay ~= day
-			if used + (newDay and HeadingLines() or 0) + 1 > Room() then
+			local html, lines = Escape(line), 1
+			if entry.k == "note" then
+				local breaks
+				html, breaks = html:gsub("|", "||"):gsub("\n", "<br/>")
+				lines = lines + breaks
+			end
+			if used + (newDay and HeadingLines() or 0) + lines > Room() then
 				Finish()
 			end
 			if newDay or used == 0 then
 				Heading(entry.t or 0)
 			end
 			day = entryDay
-			body[#body + 1] = "<p>" .. Escape(line) .. "</p>"
-			used = used + 1
+			body[#body + 1] = "<p>" .. html .. "</p>"
+			used = used + lines
 		end
 	end
 	Finish()
@@ -165,23 +177,136 @@ function Chronicle.LastSpread(count)
 	return count % 2 == 1 and count or count - 1
 end
 
-function Chronicle.Open()
-	local pages = Chronicle.Pages(Chronicle.Store().entries)
-	if #pages == 0 then
-		ns.PrintAlways(L.CHRONICLE_EMPTY)
+---------------------------------------------------------------------------
+-- Today's note
+---------------------------------------------------------------------------
+local BOOK_KEY = "chronicle"
+
+local function FindNote(entries, day)
+	for index = #entries, 1, -1 do
+		local entry = entries[index]
+		if entry.k == "note" and Day(entry.t or 0) == day then
+			return entry, index
+		end
+	end
+end
+
+local function SaveNote(value, day)
+	if not Chronicle.db.enabled then
+		return false
+	end
+	local now = time()
+	if Day(now) ~= day then
+		return false, L.CHRONICLE_NOTE_DAY_CHANGED
+	end
+	local text = strtrim(value:gsub("\r\n?", "\n"):gsub("[%z\001-\008\011-\031\127]", ""):gsub("\t", " "))
+	local _, letters = text:gsub("[^\128-\191]", "") -- count UTF-8 characters without splitting them
+	if letters > NOTE_LETTERS then
+		return false, L.CHRONICLE_NOTE_TOO_LONG:format(NOTE_LETTERS)
+	end
+	local entries = Chronicle.Store().entries
+	local note, index = FindNote(entries, day)
+	if text == "" then
+		if index then table.remove(entries, index) end
+	elseif note then
+		note.v = text
+	else
+		Chronicle.Add("note", text, nil, now)
+	end
+	return true
+end
+
+local editor
+
+local function CloseNoteEditor()
+	if editor then
+		editor:Hide()
+		editor.Box:ClearFocus()
+		editor.Box:SetText("")
+	end
+end
+
+local function CreateNoteEditor(parent)
+	local panel = CreateFrame("Frame", "ForeverPlusChronicleNoteEditor", parent, "DefaultPanelTemplate")
+	panel:Hide()
+	panel:SetSize(370, 199)
+	panel:SetPoint("CENTER")
+	panel:SetFrameStrata("DIALOG")
+	panel:EnableMouse(true)
+	local input = CreateFrame("ScrollFrame", nil, panel, "ForeverPlusChronicleNoteInputTemplate")
+	input:SetPoint("TOPLEFT", 22, -43)
+	local box = input.EditBox
+	panel.Box = box
+	box:SetMaxLetters(NOTE_LETTERS)
+	local close = ns.Measured("Chronicle: cancel note", CloseNoteEditor)
+	box:SetScript("OnEscapePressed", close)
+	local status = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+	status:SetPoint("TOPLEFT", 22, -138)
+	status:SetPoint("TOPRIGHT", -22, -138)
+	status:SetJustifyH("LEFT")
+	panel.Status = status
+
+	local save = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+	save:SetSize(116, 23)
+	save:SetPoint("BOTTOMRIGHT", -16, 12)
+	save:SetText(SAVE)
+	save:SetScript("OnClick", ns.Measured("Chronicle: save note", function()
+		local saved, message = SaveNote(box:GetText(), panel.day)
+		if saved then
+			Chronicle.Open()
+		elseif message then
+			status:SetText(message)
+		end
+	end))
+	local cancel = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+	cancel:SetSize(116, 23)
+	cancel:SetPoint("RIGHT", save, "LEFT", -8, 0)
+	cancel:SetText(CANCEL)
+	cancel:SetScript("OnClick", close)
+	return panel
+end
+
+local function EditNote(parent)
+	if not Chronicle.db.enabled then return end
+	editor = editor or CreateNoteEditor(parent)
+	if editor:IsShown() then
+		editor.Box:SetFocus()
 		return
 	end
+	local now = time()
+	editor.day = Day(now)
+	local note = FindNote(Chronicle.Store().entries, editor.day)
+	editor:SetTitle(L.CHRONICLE_NOTE_TITLE:format(date(L.CHRONICLE_DATE, now)))
+	editor.Status:SetText(note and L.CHRONICLE_NOTE_CLEAR or "")
+	editor.Box:SetText(note and note.v or "")
+	editor:Show()
+	editor.Box:SetFocus()
+end
+
+function Chronicle.Open()
+	local readable = ns:GetModule("Readable")
+	local pages = Chronicle.Pages(Chronicle.Store().entries)
+	if #pages == 0 then
+		if not Chronicle.db.enabled and not readable.IsBookShown(BOOK_KEY) then
+			ns.PrintAlways(L.CHRONICLE_EMPTY)
+			return
+		end
+		pages[1] = "<html><body><p>" .. Escape(L.CHRONICLE_EMPTY) .. "</p></body></html>"
+	end
 	local name = Text(UnitName("player")) or ""
-	ns:GetModule("Readable").ShowBook({
+	readable.ShowBook({
+		key = BOOK_KEY,
 		title = L.CHRONICLE_BOOK_TITLE:format(name),
 		pages = pages,
 		first = Chronicle.LastSpread(#pages),
+		action = Chronicle.db.enabled and { text = L.CHRONICLE_NOTE_BUTTON, run = EditNote } or nil,
+		onHide = CloseNoteEditor,
 	})
 end
 
 function Chronicle.Toggle()
 	local readable = ns:GetModule("Readable")
-	if readable.IsBookShown() then
+	if readable.IsBookShown(BOOK_KEY) then
 		readable.Hide()
 		return
 	end
@@ -200,7 +325,7 @@ function Chronicle.Arrive()
 		return
 	end
 	local store = Chronicle.Store()
-	if #store.entries == 0 then
+	if #store.entries == 0 or (store.entries[1].k == "note" and not next(store.seen.zones)) then
 		store.seen.zones[zone] = true
 		Chronicle.Add("start", nil, zone)
 		return
@@ -212,6 +337,7 @@ end
 -- PLAYER_CONTROL_GAINED: after a landing the zone of arrival; the game may still report "on taxi" for a moment.
 local LANDING_TRIES, LANDING_STEP = 10, 0.5
 function Chronicle.Landed(tries)
+	if not Chronicle.db.enabled then return end
 	tries = tries or 0
 	if UnitOnTaxi("player") then
 		if tries < LANDING_TRIES then
@@ -231,12 +357,20 @@ function Chronicle.LevelUp(_, _, level)
 	end
 end
 
--- A boss defeated for the first time by this character (ENCOUNTER_END with success, or BOSS_KILL).
+-- Both events report the same encounter ID. Keep the short duplicate window across reloads
+-- using the victory entry itself, so there is no separate history to grow or migrate.
+local BOSS_DUPLICATE_SECONDS = 10
 function Chronicle.BossKilled(id, name)
 	id, name = ns.Number(id), Text(name)
-	if id and name then
-		Chronicle.AddFirst("bosses", id, "boss", name)
+	if not id or not name then return end
+	local entries, now = Chronicle.Store().entries, time()
+	for index = #entries, 1, -1 do
+		local entry = entries[index]
+		local age = now - (entry.t or 0)
+		if age > BOSS_DUPLICATE_SECONDS then break end
+		if age >= 0 and entry.k == "boss" and entry.id == id then return end
 	end
+	Chronicle.Add("boss", name, nil, now).id = id
 end
 
 local lootPatterns = {} -- format of the game -> compiled pattern
@@ -387,8 +521,11 @@ function Chronicle:OnLogin()
 	ns.OnAddOnLoaded("Blizzard_Minimap", UpdateCalendarButton)
 end
 
-function Chronicle:OnOptionChanged()
+function Chronicle:OnOptionChanged(key)
 	self:Apply()
+	if key == "enabled" and ns:GetModule("Readable").IsBookShown(BOOK_KEY) then
+		Chronicle.Open()
+	end
 end
 
 Chronicle.options = {

@@ -145,6 +145,7 @@ Modules\RoutePlanner.lua
 Modules\RoutePlannerGraph.lua
 Modules\RoutePlannerUI.lua
 Modules\Moments.lua
+Modules\Chronicle.xml
 Modules\Chronicle.lua
 Modules\Landing.lua
 Modules\WorldReactions.lua

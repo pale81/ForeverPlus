@@ -1,0 +1,5 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/">
+	<ScrollFrame name="ForeverPlusChronicleNoteInputTemplate" inherits="InputScrollFrameTemplate" virtual="true">
+		<Size x="326" y="86"/>
+	</ScrollFrame>
+</Ui>

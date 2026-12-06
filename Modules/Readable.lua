@@ -80,8 +80,14 @@ end
 local savedScale, savedWindow -- the window's scale while it is collapsed
 local holding = false
 local questView
--- Own pages as an open book (the chronicle): { title =, pages = { HTML, ... }, first = number of the left page }.
+-- Own pages as an open book (the chronicle).
 local customView
+
+local function ClearBook()
+	local book = customView
+	customView = nil
+	if book and book.onHide then book.onHide() end
+end
 
 local function Collapse(window)
 	window = window or savedWindow or ItemTextFrame
@@ -247,6 +253,7 @@ end
 -- A page: scrollable text, running head on later pages, page number below; fades in when its text changes.
 local function CreateTextPage(parent)
 	local holder = CreateFrame("Frame", nil, parent)
+	holder.draw = 0
 	holder.Scroll = CreateFrame("ScrollFrame", nil, holder)
 	holder.Scroll:EnableMouseWheel(true)
 	holder.Scroll:SetScript("OnMouseWheel", function(self, delta)
@@ -298,7 +305,7 @@ local function CreateView()
 	tinsert(UISpecialFrames, "ForeverPlusReadable")
 	frame:SetScript("OnHide", function()
 		dim:Hide()
-		customView = nil
+		ClearBook()
 	end)
 	ns.FadeIn(frame, 0.25)
 	frame.Shadow = frame:CreateTexture(nil, "BACKGROUND", nil, -8)
@@ -345,6 +352,13 @@ local function CreateView()
 	frame.Close:SetScript("OnClick", function()
 		Readable.Close()
 	end)
+	frame.BookAction = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
+	frame.BookAction:SetSize(160, 23)
+	frame.BookAction:SetPoint("BOTTOM", 0, 18)
+	frame.BookAction:SetScript("OnClick", ns.Measured("Readable: book action", function()
+		local action = customView and customView.action
+		if action then action.run(frame) end
+	end))
 	frame.QuestButtons = {}
 	for index = 1, 2 do
 		local button = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
@@ -454,8 +468,10 @@ local function SetPageText(holder, text, width, height)
 	holder.Text:SetAlpha(1)
 	holder.Fade:Stop()
 	holder.Fade:Play()
+	holder.draw = holder.draw + 1
+	local draw = holder.draw
 	ns.After("Readable: SetPageText (timer)", 0, function()
-		if holder.Text.GetContentHeight then
+		if holder.draw == draw and holder.Text.GetContentHeight then
 			local wanted = Readable.TextHeight(height, holder.Text:GetContentHeight())
 			if wanted ~= height then
 				-- A SimpleHTML lays its text out when the text is set, not when its size changes: set again.
@@ -579,6 +595,9 @@ local function Draw(look, material, pages, quest)
 		button:SetShown(quest ~= nil)
 		if quest then button:SetText(quest.buttons[index].text) end
 	end
+	local action = customView and customView.action
+	frame.BookAction:SetShown(action ~= nil)
+	if action then frame.BookAction:SetText(action.text) end
 	frame.Dim:SetShown(Readable.db.dim)
 	frame:Show()
 end
@@ -681,7 +700,8 @@ function Readable.Show()
 end
 
 function Readable.Hide()
-	questView, customView = nil, nil
+	questView = nil
+	ClearBook()
 	if view then
 		view:Hide()
 		view.Dim:Hide()
@@ -705,12 +725,12 @@ function Readable.DrawBook()
 	Draw("BOOK", "Parchment", pages)
 end
 
-function Readable.IsBookShown()
-	return customView ~= nil and view ~= nil and view:IsShown()
+function Readable.IsBookShown(key)
+	return customView ~= nil and (key == nil or customView.key == key) and view ~= nil and view:IsShown()
 end
 
 -- Own pages as an open book (the chronicle); a text or quest of the game on the screen is closed first.
--- book: { title =, pages = { HTML, ... }, first = number of the left page }.
+-- book: { title, pages = { HTML, ... }, first = left page, optional key, action and onHide }.
 function Readable.ShowBook(book)
 	if view and view:IsShown() and not customView then
 		Readable.Close()

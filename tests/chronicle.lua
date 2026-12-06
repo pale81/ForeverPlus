@@ -1,5 +1,5 @@
--- Travel chronicle: what is written down (once or always), the lines, the pages and the open book.
-local _, ns, uv = ...
+-- Travel chronicle: automatic events, personal notes, pages and the open book.
+local root, ns, uv = ...
 local chronicle = ns:GetModule("Chronicle")
 local readable = ns:GetModule("Readable")
 local L = ns.L
@@ -24,6 +24,19 @@ chronicle.cdb = {} -- an older save without the fields
 chronicle.db.enabled = true
 local entries = chronicle.Store().entries
 local function Last() return entries[#entries] end
+
+local function Reload(store)
+	local reloaded
+	local freshNS = setmetatable({
+		NewModule = function(_, _, spec)
+			reloaded = spec
+			reloaded.cdb, reloaded.db = store, { enabled = true }
+			return reloaded
+		end,
+	}, { __index = ns })
+	assert(loadfile(root .. "/Modules/Chronicle.lua"))("ForeverPlus", freshNS)
+	return reloaded
+end
 
 -- Start, arrivals: the first call opens the chronicle, each zone and instance once.
 chronicle.Arrive()
@@ -67,7 +80,7 @@ chronicle.Arrive()
 assert(#entries == 3, "no zone or a protected one: nothing")
 zone, instance = "The Deadmines", true
 
--- Events through the dispatcher: level, boss once (both events, wipe ignored, protected values ignored).
+-- Events through the dispatcher: level and boss victories (both signals, wipes and protected values).
 local eventFrame = uv(ns.RegisterEvent, "eventFrame")
 local function Fire(event, ...)
 	eventFrame:GetScript("OnEvent")(eventFrame, event, ...)
@@ -80,12 +93,26 @@ Fire("ENCOUNTER_END", 7, "Edwin VanCleef", 1, 5, 0)
 assert(#entries == count + 1, "a wipe is no victory")
 Fire("ENCOUNTER_END", 7, "Edwin VanCleef", 1, 5, secret)
 Fire("ENCOUNTER_END", 7, secret, 1, 5, 1)
+Fire("BOSS_KILL", secret, "Edwin VanCleef")
 assert(#entries == count + 1, "protected values are skipped")
+local legacyBosses = { [7] = true }
+chronicle.Store().seen.bosses = legacyBosses
 Fire("ENCOUNTER_END", 7, "Edwin VanCleef", 1, 5, 1)
+now = now + 2
 Fire("BOSS_KILL", 7, "Edwin VanCleef")
 assert(#entries == count + 2 and Last().k == "boss" and Last().z == "The Deadmines", "a boss counts once for both events")
+Reload(chronicle.cdb).BossKilled(7, "Edwin VanCleef")
+assert(#entries == count + 2, "duplicate detection survives a reload")
+now = now + 86400
 Fire("BOSS_KILL", 7, "Edwin VanCleef")
-assert(#entries == count + 2, "a boss defeated again is not written")
+Fire("ENCOUNTER_END", 7, "Edwin VanCleef", 1, 5, 1)
+assert(#entries == count + 3 and Last().t == now and Last().id == 7, "the same boss counts again the next day, in either event order")
+assert(chronicle.Store().seen.bosses == legacyBosses and legacyBosses[7] == true, "legacy boss history is preserved")
+Fire("BOSS_KILL", 8, "Another boss")
+assert(#entries == count + 4 and Last().id == 8, "another boss counts within the duplicate window")
+now = now + 11
+Fire("BOSS_KILL", 7, "Edwin VanCleef")
+assert(#entries == count + 5 and Last().id == 7, "another victory counts after the duplicate window")
 
 -- Epic loot of the player only.
 LOOT_ITEM_SELF, LOOT_ITEM_SELF_MULTIPLE = "You receive loot: %s.", "You receive loot: %sx%d."
@@ -129,6 +156,7 @@ chronicle:Apply()
 count = #entries
 Fire("PLAYER_LEVEL_UP", 19)
 Fire("PLAYER_DEAD")
+Fire("BOSS_KILL", 7, "Edwin VanCleef")
 assert(#entries == count, "off: nothing written")
 chronicle.db.enabled = true
 chronicle:Apply()
@@ -210,6 +238,183 @@ readable.ShowBook({ title = "T", pages = { "1", "2", "3" }, first = 3 })
 view:Hide() -- Esc (special frame); the harness does not run OnHide itself
 view:GetScript("OnHide")(view)
 assert(not readable.IsBookShown() and not readable.CanTurn(false), "hidden by Esc: the own pages are gone")
+
+-- A pending text resize must not restore a page after saving or deleting a note redraws the book.
+;(function()
+	local previousAfter = ns.After
+	local resize = {}
+	ns.After = function(label, _, fn)
+		if label == "Readable: SetPageText (timer)" then resize[#resize + 1] = fn end
+	end
+	local text = view.Pages[1].Text
+	local setText, getHeight = rawget(text, "SetText"), rawget(text, "GetContentHeight")
+	text.SetText = function(self, html) self.displayedText = html end
+	text.GetContentHeight = function() return 1000 end
+	readable.ShowBook({ title = "Old", pages = { "Previous text" }, first = 1 })
+	readable.ShowBook({ title = "New", pages = { "Current text" }, first = 1 })
+	assert(#resize == 2, "each draw queues a text resize")
+	resize[1]()
+	assert(text.displayedText == readable.AsHTML("Current text"), "a resize from the old page cannot restore its text")
+	resize[2]()
+	assert(text.displayedText == readable.AsHTML("Current text"), "the current resize keeps the current text")
+	text.SetText, text.GetContentHeight, text.displayedText = setText, getHeight, nil
+	ns.After = previousAfter
+	readable.Hide()
+end)()
+
+-- Personal notes through the book's controls, with the native input template mocked.
+;(function()
+	local previousStore, previousTime, previousCreate, previousZone = chronicle.cdb, now, CreateFrame, zone
+	local notesStore = {}
+	chronicle.cdb = notesStore
+	local save, cancel
+	local function TrackText(widget)
+		widget.SetText = function(self, value) self.text = value end
+	end
+	CreateFrame = function(kind, name, parent, template)
+		local frame = previousCreate(kind, name, parent, template)
+		if name == "ForeverPlusChronicleNoteEditor" then
+			assert(parent == view and template == "DefaultPanelTemplate", "the editor is a native panel in the book")
+			local createLabel = frame.CreateFontString
+			frame.CreateFontString = function(self, ...)
+				local label = createLabel(self, ...)
+				TrackText(label)
+				return label
+			end
+			frame.SetTitle = function(self, title) self.title = title end
+		elseif template == "ForeverPlusChronicleNoteInputTemplate" then
+			frame.EditBox = previousCreate("EditBox")
+			local box = frame.EditBox
+			TrackText(box)
+			box.GetText = function(self) return self.text end
+			box.SetMaxLetters = function(self, value) self.maxLetters = value end
+			box.SetFocus = function(self) self.focused = true end
+			box.ClearFocus = function(self) self.focused = false end
+		elseif kind == "Button" and parent and parent == rawget(_G, "ForeverPlusChronicleNoteEditor") then
+			if save then cancel = frame else save = frame end
+		end
+		return frame
+	end
+
+	local function Click(button) button:GetScript("OnClick")(button) end
+	chronicle.Open()
+	local entries = notesStore.entries
+	assert(#entries == 0 and readable.IsBookShown("chronicle") and view.BookAction:IsShown(), "an empty chronicle can open a note")
+	Click(view.BookAction)
+	local editor = _G.ForeverPlusChronicleNoteEditor
+	local box = editor.Box
+	assert(editor:IsShown() and box.focused and box.maxLetters == 240
+		and editor.title == L.CHRONICLE_NOTE_TITLE:format(date(L.CHRONICLE_DATE, now)), "the editor opens for today")
+	box:SetText(" \r\n\t ")
+	Click(save)
+	assert(#entries == 0 and not editor:IsShown() and not box.focused, "a blank note creates no entry")
+	Click(view.BookAction)
+	chronicle.db.enabled = false
+	chronicle:OnOptionChanged("enabled")
+	assert(readable.IsBookShown("chronicle") and not view.BookAction:IsShown()
+		and not editor:IsShown() and not box.focused and #entries == 0,
+		"disabling an empty chronicle also closes its editor")
+	chronicle.db.enabled = true
+	zone = nil -- the first arrival has not reported a zone yet
+	chronicle:OnOptionChanged("enabled")
+	zone = previousZone
+
+	Click(view.BookAction)
+	box:SetText("  Grüße <A> & |cffff0000B|r\r\nZweite Zeile  ")
+	Click(save)
+	local note = entries[1]
+	assert(#entries == 1 and note.k == "note" and note.t == now
+		and note.v == "Grüße <A> & |cffff0000B|r\nZweite Zeile", "a note works on a day without events")
+	local html = chronicle.Pages(entries)[1]
+	assert(html:find(date(L.CHRONICLE_DATE, now), 1, true)
+		and html:find("Grüße &lt;A&gt; &amp; ||cffff0000B||r<br/>Zweite Zeile", 1, true), "notes preserve Unicode and breaks as literal book text")
+	chronicle.Arrive()
+	assert(entries[2].k == "start", "a note before the first arrival keeps the introductory event")
+
+	now = now + 86400
+	chronicle.Add("level", 20)
+	now = now + 60
+	Click(view.BookAction)
+	assert(box:GetText() == "", "the next day starts with an empty note")
+	box:SetText("Zwischen den Ereignissen")
+	Click(save)
+	local today = entries[4]
+	now = now + 60
+	chronicle.Add("level", 21)
+	local reload = Reload(notesStore)
+	reload.Open()
+	assert(table.concat(reload.Pages(reload.Store().entries)):find(today.v, 1, true), "a fresh module renders the saved note")
+	chronicle.Open()
+	Click(view.BookAction)
+	assert(box:GetText() == today.v and #entries == 5, "reopening the editor loads the saved note")
+	box:SetText("Überarbeitete Notiz")
+	Click(save)
+	local all = table.concat(chronicle.Pages(entries))
+	local before = all:find(L.CHRONICLE_LEVEL:format(20, chronicle.Place()), 1, true)
+	local edited = all:find("Überarbeitete Notiz", 1, true)
+	local after = all:find(L.CHRONICLE_LEVEL:format(21, chronicle.Place()), 1, true)
+	assert(#entries == 5 and entries[4] == today and today.t == now - 60
+		and before < edited and edited < after, "editing preserves the time and position between events")
+
+	Click(view.BookAction)
+	local long = ("ä"):rep(240)
+	box:SetText(long .. "é")
+	Click(save)
+	assert(editor:IsShown() and today.v == "Überarbeitete Notiz"
+		and editor.Status.text == L.CHRONICLE_NOTE_TOO_LONG:format(240), "an overlong value is rejected without replacing the saved note")
+	box:SetText(long)
+	Click(save)
+	assert(today.v == long and not editor:IsShown(), "240 multibyte characters are saved intact")
+	Click(view.BookAction)
+	box:SetText("Entwurf")
+	Click(cancel)
+	assert(today.v == long and not editor:IsShown() and not box.focused, "cancel discards only the draft")
+	Click(view.BookAction)
+	box:SetText("Entwurf")
+	box:GetScript("OnEscapePressed")(box)
+	assert(today.v == long and not editor:IsShown() and readable.IsBookShown("chronicle"), "Esc in the editor cancels only the note")
+
+	Click(view.BookAction)
+	chronicle.db.enabled = false
+	chronicle:OnOptionChanged("enabled")
+	assert(readable.IsBookShown("chronicle") and not view.BookAction:IsShown() and not editor:IsShown()
+		and not box.focused and today.v == long, "disabling the chronicle closes the editor and leaves the book readable")
+	chronicle.db.enabled = true
+	chronicle:OnOptionChanged("enabled")
+	Click(view.BookAction)
+	box:SetText("")
+	Click(save)
+	assert(#entries == 4 and entries[4].k == "level" and entries[1] == note, "saving empty removes only today's note")
+
+	Click(view.BookAction)
+	box:SetText("Über Mitternacht")
+	now = now + 86400
+	Click(save)
+	assert(#entries == 4 and editor:IsShown() and box:GetText() == "Über Mitternacht"
+		and editor.Status.text == L.CHRONICLE_NOTE_DAY_CHANGED, "a stale editor does not overwrite another day's note")
+	view:Hide()
+	view:GetScript("OnHide")(view)
+	assert(not editor:IsShown() and not box.focused and box:GetText() == "", "closing the book clears the note draft")
+
+	local otherStore = {}
+	chronicle.cdb, now = otherStore, note.t
+	chronicle.Open()
+	Click(view.BookAction)
+	assert(box:GetText() == "", "another character cannot see the first character's note")
+	box:SetText("Ein anderer Charakter")
+	Click(save)
+	assert(otherStore.entries[1].v == "Ein anderer Charakter" and entries[1] == note, "chars save to separate tables")
+	local limit = chronicle.MAX_ENTRIES
+	chronicle.MAX_ENTRIES = 1
+	chronicle.Add("death")
+	assert(#otherStore.entries == 1 and otherStore.entries[1].k == "death", "notes count towards the existing entry limit")
+	chronicle.MAX_ENTRIES = limit
+
+	readable.ShowBook({ title = "Other book", pages = { "Page" }, first = 1 })
+	assert(not view.BookAction:IsShown() and not editor:IsShown(), "other books do not get the chronicle control")
+	readable.Hide()
+	chronicle.cdb, now, CreateFrame = previousStore, previousTime, previousCreate
+end)()
 
 -- Calendar right-click: own overlay button, toggles the chronicle, appends tooltip hint only while hovered.
 ;(function()

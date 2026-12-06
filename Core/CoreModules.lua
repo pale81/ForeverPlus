@@ -283,6 +283,8 @@ local function RunSlashCommand(msg)
 		ns:GetModule("Roleplay").OpenEditor()
 	elseif msg == "werkstatt" or msg == "workshop" then
 		ns:GetModule("Workshop").Open()
+	elseif msg == "fangbuch" or msg == "fishingjournal" then
+		ns:GetModule("FishingJournal").Open()
 	elseif msg == "chronik" or msg == "chronicle" then
 		ns:GetModule("Chronicle").Open()
 	elseif msg == "mausrad" or msg == "wheel" then

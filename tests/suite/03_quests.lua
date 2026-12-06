@@ -664,7 +664,7 @@ print("helpers OK")
 			optionByKey[option.key] = option
 		end
 	end
-	assert(table.concat(fishingSettings, ",") == "fishing,fishingEquip,fishingRestore,fishingHideUI,fishingSound,fishingBear,fishingBearSound",
+	assert(table.concat(fishingSettings, ",") == "fishing,fishingJournal,fishingEquip,fishingRestore,fishingHideUI,fishingSound,fishingBear,fishingBearSound",
 		"settings expose all angler mode options without the removed player-frame shortcut")
 	assert(optionByKey.fishingEquip.parent == "fishing" and optionByKey.fishingRestore.parent == "fishing"
 		and optionByKey.fishingHideUI.parent == "fishing" and optionByKey.fishingSound.parent == "fishing"
@@ -681,8 +681,8 @@ print("helpers OK")
 			end
 		end
 	end
-	assert(table.concat(subKeys, ",") == "fishingEquip,fishingRestore,fishingHideUI,fishingSound,fishingBear,fishingBearSound",
-		"PortraitModes angler mode exposes all six angler sub-options")
+	assert(table.concat(subKeys, ",") == "fishingJournal,fishingEquip,fishingRestore,fishingHideUI,fishingSound,fishingBear,fishingBearSound",
+		"PortraitModes angler mode exposes the complete list of angler sub-options")
 end)()
 ;(function()
 	local savedChannel, savedVisibility, savedGet, savedSet, savedAfter =

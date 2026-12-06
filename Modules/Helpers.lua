@@ -15,6 +15,7 @@ local Helpers = ns:NewModule("Helpers", {
 		openButton = true,
 		openButtonMute = true,
 		fishing = true,
+		fishingJournal = true,
 		fishingEquip = true,
 		fishingRestore = true,
 		fishingHideUI = false,

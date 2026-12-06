@@ -351,6 +351,8 @@ function Items:LOOT_READY()
 	end
 	lastLoot = now
 	if GetCVarBool("autoLootDefault") ~= IsModifiedClick("AUTOLOOTTOGGLE") then
+		-- Event listeners have no fixed order. Read the fishing slots before fast loot takes them.
+		pcall(ns:GetModule("FishingJournal").CaptureWindow)
 		for i = GetNumLootItems(), 1, -1 do
 			LootSlot(i)
 		end

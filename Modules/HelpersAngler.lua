@@ -606,6 +606,10 @@ function Helpers:OnLogin()
 end
 
 function Helpers:OnOptionChanged(key)
+	if key == "fishingJournal" then
+		ns:GetModule("FishingJournal"):UpdateTracking()
+		return
+	end
 	if key == "openButtonMute" and not self.db.openButtonMute then
 		self.cdb.openButtonMutedUntil = nil
 	end
@@ -632,6 +636,9 @@ Helpers.options = {
 	{ key = "knownRecipes", type = "toggle", name = L.HELPERS_KNOWN_RECIPES, desc = L.HELPERS_KNOWN_RECIPES_DESC },
 	{ type = "header", name = L.HELPERS_FISHING_MODE },
 	{ key = "fishing", type = "toggle", name = L.HELPERS_FISHING, desc = L.HELPERS_FISHING_DESC },
+	{ key = "fishingJournal", type = "toggle", name = L.FISHING_JOURNAL_RECORD, desc = L.FISHING_JOURNAL_RECORD_DESC, new = true },
+	{ type = "button", id = "fishingJournalOpen", name = L.FISHING_JOURNAL, text = L.FISHING_JOURNAL_OPEN,
+		func = function() ns:GetModule("FishingJournal").Open() end },
 	{ key = "fishingEquip", type = "toggle", name = L.HELPERS_FISHING_EQUIP, desc = L.HELPERS_FISHING_EQUIP_DESC, parent = "fishing" },
 	{ key = "fishingRestore", type = "toggle", name = L.HELPERS_FISHING_RESTORE, desc = L.HELPERS_FISHING_RESTORE_DESC, parent = "fishing" },
 	{ key = "fishingHideUI", type = "toggle", name = L.HELPERS_FISHING_HIDE_UI, desc = L.HELPERS_FISHING_HIDE_UI_DESC, parent = "fishing", new = true },

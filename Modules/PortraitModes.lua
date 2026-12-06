@@ -155,16 +155,21 @@ local FEATURES = {
 		name = L.HELPERS_FISHING_MODE,
 		desc = L.HELPERS_FISHING_DESC,
 		modules = { Helpers = true },
-		settings = { "fishing", "fishingBearPreview" },
+		settings = { "fishing", "fishingBearPreview", "fishingJournalOpen" },
 		isOn = function() return ModuleOn("Helpers", "fishing") end,
 		setOn = function(on) SetModuleOn("Helpers", "fishing", on) end,
 		subOptions = {
+			{ module = "Helpers", key = "fishingJournal", name = L.FISHING_JOURNAL_RECORD, desc = L.FISHING_JOURNAL_RECORD_DESC },
 			{ module = "Helpers", key = "fishingEquip", name = L.HELPERS_FISHING_EQUIP, desc = L.HELPERS_FISHING_EQUIP_DESC },
 			{ module = "Helpers", key = "fishingRestore", name = L.HELPERS_FISHING_RESTORE, desc = L.HELPERS_FISHING_RESTORE_DESC },
 			{ module = "Helpers", key = "fishingHideUI", name = L.HELPERS_FISHING_HIDE_UI, desc = L.HELPERS_FISHING_HIDE_UI_DESC },
 			{ module = "Helpers", key = "fishingSound", name = L.HELPERS_FISHING_SOUND, desc = L.HELPERS_FISHING_SOUND_DESC },
 			{ module = "Helpers", key = "fishingBear", name = L.HELPERS_FISHING_BEAR, desc = L.HELPERS_FISHING_BEAR_DESC },
 			{ module = "Helpers", key = "fishingBearSound", name = L.HELPERS_FISHING_BEAR_SOUND, desc = L.HELPERS_FISHING_BEAR_SOUND_DESC },
+		},
+		action = {
+			text = L.FISHING_JOURNAL_OPEN,
+			onClick = function() ns:GetModule("FishingJournal").Open() end,
 		},
 	},
 	{

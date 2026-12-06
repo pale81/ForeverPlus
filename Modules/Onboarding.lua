@@ -11,40 +11,94 @@ local LEFT, TOP, FORM_WIDTH, GUIDE_WIDTH, CONTENT_HEIGHT = 24, -84, 442, 318, 36
 local DISABLED = { 0.67, 0.66, 0.64 }
 local GOLD, PAPER_INK, PAPER_MUTED = { 1, 0.82, 0.42 }, { 0.20, 0.11, 0.06 }, { 0.34, 0.22, 0.13 }
 
+local hasRoutePlanner = ns:GetModule("RoutePlanner") ~= nil
+local hasInstanceCheck = ns:GetModule("EquipGuard") ~= nil
+
 local goals = {
 	{
 		title = L.ONBOARDING_QUESTS, icon = [[Interface\Icons\INV_Misc_Note_01]],
 		guide = { L.ONBOARDING_QUEST_GUIDE_TITLE, L.ONBOARDING_QUEST_GUIDE, L.ONBOARDING_QUEST_ACTION },
-		recommendation = { title = L.ONBOARDING_QUEST_PACKAGE, settings = {
-			{ "Quests", "regionOnly", L.QUESTS_REGION_ONLY, true },
-			{ "Quests", "trackerPreview", L.QUESTS_TRACKER_PREVIEW, true },
-		} },
+		recommendations = {
+			{ title = L.ONBOARDING_QUEST_PACKAGE, settings = {
+				{ "Quests", "regionOnly", L.QUESTS_REGION_ONLY, true },
+				{ "Quests", "trackerPreview", L.QUESTS_TRACKER_PREVIEW, true },
+				{ "Quests", "nameplateIcons", L.QUESTS_NAMEPLATE_ICONS, true },
+			} },
+		},
 	},
 	{
 		title = L.ONBOARDING_TRAVEL, icon = 237386,
-		guide = { L.ONBOARDING_TRAVEL_GUIDE_TITLE, L.ONBOARDING_TRAVEL_GUIDE, L.ONBOARDING_TRAVEL_ACTION },
-		recommendation = { title = L.ONBOARDING_TRAVEL_PACKAGE, settings = {
-			{ "WorldMap", "discoveries", L.ONBOARDING_DISCOVERY_MARKERS, true },
-			{ "WorldMap", "discoveryWaypoint", L.WORLDMAP_DISCOVERY_WAYPOINT, true },
-		} },
+		guide = { L.ONBOARDING_TRAVEL_GUIDE_TITLE,
+			hasRoutePlanner and L.ONBOARDING_TRAVEL_GUIDE or L.ONBOARDING_TRAVEL_GUIDE_MAP,
+			hasRoutePlanner and L.ONBOARDING_TRAVEL_ACTION or L.ONBOARDING_TRAVEL_ACTION_MAP },
+		recommendations = {
+			{ title = L.ONBOARDING_TRAVEL_PACKAGE, settings = {
+				{ "WorldMap", "discoveries", L.ONBOARDING_DISCOVERY_MARKERS, true },
+				{ "WorldMap", "discoveryWaypoint", L.WORLDMAP_DISCOVERY_WAYPOINT, true },
+			} },
+			{ title = L.ROUTE_ENABLE, settings = {
+				{ "RoutePlanner", "enabled", L.ONBOARDING_ROUTE_ACTIVE, true },
+				{ "RoutePlanner", "mapPanel", L.ROUTE_MAP_PANEL, true },
+			} },
+		},
 	},
 	{
-		title = L.ONBOARDING_DUNGEONS, icon = [[Interface\Icons\INV_Sword_04]],
-		guide = { L.ONBOARDING_DUNGEON_GUIDE_TITLE, L.ONBOARDING_DUNGEON_GUIDE, L.ONBOARDING_DUNGEON_ACTION },
-		recommendation = { title = L.ONBOARDING_DUNGEON_PACKAGE, settings = {
-			{ "DungeonJournal", "enabled", L.JOURNAL_TITLE, true },
-			{ "DungeonJournal", "hideCompletedQuests", L.ONBOARDING_HIDE_COMPLETED, true },
-			{ "DungeonJournal", "dungeonMapKey", L.JOURNAL_DUNGEON_MAP_KEY, true },
-		} },
+		title = L.ONBOARDING_DUNGEONS, icon = [[Interface\Icons\INV_Misc_Book_09]],
+		guide = { L.ONBOARDING_DUNGEON_GUIDE_TITLE, L.ONBOARDING_DUNGEON_GUIDE,
+			hasInstanceCheck and L.ONBOARDING_DUNGEON_ACTION or L.ONBOARDING_DUNGEON_ACTION_JOURNAL },
+		recommendations = {
+			{ title = L.ONBOARDING_DUNGEON_PACKAGE, settings = {
+				{ "DungeonJournal", "enabled", L.JOURNAL_TITLE, true },
+				{ "DungeonJournal", "dungeonMapKey", L.JOURNAL_DUNGEON_MAP_KEY, true },
+				{ "GroupFinder", "journalTab", L.GROUPFINDER_JOURNAL_TAB, true },
+			} },
+			{ title = L.EQUIPGUARD_TITLE, settings = {
+				{ "EquipGuard", "enabled", L.EQUIPGUARD_ENABLE, true },
+				{ "EquipGuard", "checkInstancePrep", L.EQUIPGUARD_INSTANCE, true },
+			} },
+		},
 	},
 	{
 		title = L.ONBOARDING_PROFESSIONS, icon = [[Interface\Icons\INV_Misc_Gear_01]],
 		guide = { L.ONBOARDING_PROFESSION_GUIDE_TITLE, L.ONBOARDING_PROFESSION_GUIDE, L.ONBOARDING_PROFESSION_ACTION },
-		recommendation = { title = L.ONBOARDING_RECIPE_PACKAGE, settings = {
-			{ "RecipeRadar", "enabled", L.RADAR_ENABLE, true },
-			{ "RecipeRadar", "worldMap", L.ONBOARDING_RADAR_MAP, true },
-			{ "RecipeRadar", "showLowSkill", L.RADAR_LOW_SKILL, false },
-		} },
+		recommendations = {
+			{ title = L.ONBOARDING_RECIPE_PACKAGE, settings = {
+				{ "RecipeRadar", "enabled", L.RADAR_ENABLE, true },
+				{ "RecipeRadar", "worldMap", L.ONBOARDING_RADAR_MAP, true },
+				{ "RecipeRadar", "showLowSkill", L.RADAR_LOW_SKILL, false },
+			} },
+			{ title = L.WORKSHOP_TITLE, settings = {
+				{ "Workshop", "enabled", L.WORKSHOP_TITLE, true },
+			} },
+		},
+	},
+	{
+		title = L.ONBOARDING_GEAR, icon = [[Interface\Icons\INV_Misc_Bag_08]],
+		guide = { L.ONBOARDING_GEAR_GUIDE_TITLE, L.ONBOARDING_GEAR_GUIDE, L.ONBOARDING_GEAR_ACTION },
+		merchantInfo = true,
+		recommendations = {
+			{ title = L.ONBOARDING_GEAR_PACKAGE, settings = {
+				{ "LootSources", "tooltip", L.LOOTSRC_TOOLTIP, true },
+				{ "Tooltip", "vendorSource", L.TOOLTIP_VENDOR_SOURCE, true },
+				{ "Tooltip", "questRewardSource", L.TOOLTIP_QUEST_REWARD_SOURCE, true },
+			} },
+			{ title = L.UPGRADES_TITLE, settings = {
+				{ "Upgrades", "enabled", L.UPGRADES_ENABLE, true },
+			} },
+		},
+	},
+	{
+		title = L.ONBOARDING_COMBAT_GOAL, icon = [[Interface\Icons\INV_Sword_04]],
+		guide = { L.ONBOARDING_COMBAT_GUIDE_TITLE, L.ONBOARDING_COMBAT_GUIDE, L.ONBOARDING_COMBAT_ACTION },
+		recommendations = {
+			{ title = L.BUFFS_TITLE, settings = {
+				{ "Buffs", "enabled", L.BUFFS_ENABLE, true },
+			} },
+			{ title = L.TALENTS_PLANNER, settings = {
+				{ "Talents", "enabled", L.TALENTS_ENABLE, true },
+				{ "Talents", "planner", L.TALENTS_PLANNER, true },
+			} },
+		},
 	},
 }
 
@@ -97,7 +151,9 @@ end
 
 local function BuildPlan(focus, answers)
 	local plan = {}
-	if focus then Suggest(plan, focus.recommendation) end
+	if focus then
+		for _, definition in ipairs(focus.recommendations) do Suggest(plan, definition) end
+	end
 	for _, preference in ipairs(preferences) do
 		local choice = answers[preference]
 		if choice ~= nil and not (preference.managed and preference.managed()) then Suggest(plan, preference, choice) end
@@ -179,9 +235,11 @@ local function Choice(parent, x, y, width, height, title, description, icon, han
 	check:SetSize(checkSize, checkSize)
 	check:SetPoint("RIGHT", -7, 0)
 	check:EnableMouse(false)
-	if icon then Icon(button, icon, 25, 10, -5) end
+	if icon then Icon(button, icon, 25, 10, -(height - 25) / 2) end
 	local textX = icon and 46 or 11
-	button.label = Label(button, "GameFontNormal", textX, description and -7 or -10, width - textX - 37, 20, title)
+	local titleTop = description and -7 or -10
+	button.label = Label(button, "GameFontNormal", textX, titleTop, width - textX - 37, icon and height - 16 or 20, title)
+	if icon then button.label:SetJustifyV("MIDDLE") end
 	if description then
 		button.detail = Label(button, "GameFontHighlightSmall", textX, -25, width - textX - 38, height - 27, description)
 	end
@@ -201,6 +259,16 @@ local function UpdateGuide()
 	frame.guide.title:SetText(guide[1])
 	frame.guide.body:SetText(guide[2])
 	frame.guide.tip:SetText(guide[3])
+	local items = focus and focus.merchantInfo and ns:GetModule("Items")
+	local db = items and items.db
+	if db then
+		local sell = db.autoSell and L.ONBOARDING_ON or L.ONBOARDING_OFF
+		local repair = db.autoRepair and L.ONBOARDING_ON or L.ONBOARDING_OFF
+		local status = L.ONBOARDING_MERCHANT:format(sell, repair)
+		if db.autoSell and db.markUnusableBound then status = status .. "\n" .. L.ONBOARDING_MERCHANT_BOUND end
+		frame.guide.merchant:SetText(status)
+	end
+	frame.guide.merchant:SetShown(db ~= nil)
 end
 
 local function ShowForm()
@@ -259,6 +327,7 @@ local function ShowReview(message, plan)
 		end
 	end
 	ReviewSelection()
+	UpdateGuide()
 end
 
 local function Apply()
@@ -305,20 +374,23 @@ local function CreateGuide(panel)
 	local paper = Region(guide, "BACKGROUND", 5, -5, GUIDE_WIDTH - 10, CONTENT_HEIGHT - 10)
 	paper:SetColorTexture(0.94, 0.78, 0.55, 1)
 	if C_Texture.GetAtlasInfo("QuestBG-Parchment") then paper:SetAtlas("QuestBG-Parchment") end
-	local cloth = Region(guide, "BORDER", 5, -5, GUIDE_WIDTH - 10, 166)
+	local cloth = Region(guide, "BORDER", 5, -5, GUIDE_WIDTH - 10, 125)
 	cloth:SetTexture(SHADOW)
 	cloth:SetVertexColor(0.42, 0.34, 0.27)
-	local glow = Region(guide, "ARTWORK", 5, -5, GUIDE_WIDTH - 10, 166)
+	local glow = Region(guide, "ARTWORK", 5, -5, GUIDE_WIDTH - 10, 125)
 	glow:SetColorTexture(1, 1, 1, 1)
 	glow:SetGradient("HORIZONTAL", CreateColor(0.25, 0.16, 0.085, 0.65), CreateColor(0.77, 0.53, 0.22, 0.08))
-	local portrait = Region(guide, "OVERLAY", 76, -5, 168, 166)
+	local portrait = Region(guide, "OVERLAY", 96, -5, 126, 125)
 	portrait:SetTexture(BRANN)
 	portrait:SetTexCoord(0, 1, 0, 0.98)
-	Rule(guide, 5, -171, GUIDE_WIDTH - 10, 0.37, 0.23, 0.12, 0.78)
-	guide.title = Label(guide, "QuestTitleFont", 21, -187, GUIDE_WIDTH - 42, 30, nil, PAPER_INK)
-	guide.body = Label(guide, "QuestFont", 21, -224, GUIDE_WIDTH - 42, 65, nil, PAPER_INK)
-	Rule(guide, 21, -292, GUIDE_WIDTH - 42, 0.51, 0.34, 0.20, 0.45)
-	guide.tip = Label(guide, "QuestFont", 21, -306, GUIDE_WIDTH - 42, 45, nil, PAPER_MUTED)
+	Rule(guide, 5, -130, GUIDE_WIDTH - 10, 0.37, 0.23, 0.12, 0.78)
+	local textWidth = GUIDE_WIDTH - 42
+	guide.title = Label(guide, "QuestTitleFont", 21, -144, textWidth, 30, nil, PAPER_INK)
+	guide.body = Label(guide, "QuestFont", 21, -182, textWidth, 64, nil, PAPER_INK)
+	Rule(guide, 21, -248, textWidth, 0.51, 0.34, 0.20, 0.45)
+	Label(guide, "GameFontNormal", 21, -258, textWidth, 17, L.ONBOARDING_FIRST_STEP, PAPER_INK)
+	guide.tip = Label(guide, "QuestFont", 21, -276, textWidth, 41, nil, PAPER_INK)
+	guide.merchant = Label(guide, "GameFontHighlightSmall", 21, -318, textWidth, 39, nil, PAPER_MUTED)
 	panel.guide = guide
 end
 
@@ -327,7 +399,10 @@ local function CreateForm(panel)
 	panel.form, panel.goals, panel.preferences = form, {}, {}
 	Label(form, "GameFontNormalLarge", 15, -16, FORM_WIDTH - 30, 24, L.ONBOARDING_GOAL, GOLD)
 	for index, goal in ipairs(goals) do
-		panel.goals[index] = Choice(form, 10, -47 - (index - 1) * 37, FORM_WIDTH - 20, 35, goal.title, nil, goal.icon, function()
+		local width = (FORM_WIDTH - 28) / 2
+		local x = 10 + (index - 1) % 2 * (width + 8)
+		local y = -47 - math.floor((index - 1) / 2) * 50
+		panel.goals[index] = Choice(form, x, y, width, 44, goal.title, nil, goal.icon, function()
 			if focus == goal then focus = nil else focus = goal end
 			ShowForm()
 		end)
@@ -352,7 +427,9 @@ local function CreateReview(panel)
 	local review = Pane(panel, LEFT, TOP, FORM_WIDTH, CONTENT_HEIGHT)
 	panel.review, panel.rows = review, {}
 	panel.empty = Label(review, "GameFontHighlight", 17, -18, FORM_WIDTH - 34, 60, L.ONBOARDING_EMPTY)
-	for index = 1, #preferences + 1 do
+	local maxRecommendations = 0
+	for _, goal in ipairs(goals) do maxRecommendations = math.max(maxRecommendations, #goal.recommendations) end
+	for index = 1, #preferences + maxRecommendations do
 		panel.rows[index] = Choice(review, 10, -12 - (index - 1) * 84, FORM_WIDTH - 20, 76, "", "", nil, function()
 			local definition = preview[index].definition
 			excluded[definition] = not excluded[definition]

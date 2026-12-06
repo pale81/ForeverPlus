@@ -97,19 +97,46 @@
 	local quests, worldMap = ns:GetModule("Quests"), ns:GetModule("WorldMap")
 	local journal, radar = ns:GetModule("DungeonJournal"), ns:GetModule("RecipeRadar")
 	local tooltip, dialog = ns:GetModule("Tooltip"), ns:GetModule("Dialog")
-	local tracked = {
-		{ quests, "regionOnly" }, { quests, "trackerPreview" },
-		{ worldMap, "discoveries" }, { worldMap, "discoveryWaypoint" },
-		{ journal, "enabled" }, { journal, "hideCompletedQuests" }, { journal, "dungeonMapKey" },
-		{ radar, "enabled" }, { radar, "worldMap" }, { radar, "showLowSkill" },
-		{ tooltip, "shiftInfo" }, { dialog, "enabled" },
-	}
-	for _, field in ipairs(tracked) do field[3] = field[1].db[field[2]] end
-	quests.db.regionOnly, quests.db.trackerPreview = false, true
-	worldMap.db.discoveries, worldMap.db.discoveryWaypoint = false, true
-	journal.db.enabled, journal.db.hideCompletedQuests, journal.db.dungeonMapKey = true, false, true
-	radar.db.enabled, radar.db.worldMap, radar.db.showLowSkill = true, true, true
-	tooltip.db.shiftInfo, dialog.db.enabled = false, false
+	local group, workshop, loot = ns:GetModule("GroupFinder"), ns:GetModule("Workshop"), ns:GetModule("LootSources")
+	local items, buffs, talents = ns:GetModule("Items"), ns:GetModule("Buffs"), ns:GetModule("Talents")
+	local route, equipGuard = ns:GetModule("RoutePlanner"), ns:GetModule("EquipGuard")
+	local upgrades = ns:GetModule("Upgrades")
+	local tracked = {}
+	local function Option(module, key, value)
+		if module then
+			tracked[#tracked + 1] = { module, key, module.db[key] }
+			module.db[key] = value
+		end
+	end
+	Option(quests, "regionOnly", false)
+	Option(quests, "trackerPreview", true)
+	Option(quests, "nameplateIcons", true)
+	Option(worldMap, "discoveries", false)
+	Option(worldMap, "discoveryWaypoint", true)
+	Option(route, "enabled", true)
+	Option(route, "mapPanel", true)
+	Option(journal, "enabled", true)
+	Option(journal, "hideCompletedQuests", false)
+	Option(journal, "dungeonMapKey", false)
+	Option(group, "journalTab", true)
+	Option(equipGuard, "enabled", true)
+	Option(equipGuard, "checkInstancePrep", true)
+	Option(radar, "enabled", true)
+	Option(radar, "worldMap", true)
+	Option(radar, "showLowSkill", true)
+	Option(workshop, "enabled", true)
+	Option(loot, "tooltip", false)
+	Option(tooltip, "vendorSource", true)
+	Option(tooltip, "questRewardSource", true)
+	Option(tooltip, "shiftInfo", false)
+	Option(dialog, "enabled", false)
+	Option(upgrades, "enabled", true)
+	Option(items, "autoSell", true)
+	Option(items, "autoRepair", false)
+	Option(items, "markUnusableBound", true)
+	Option(buffs, "enabled", false)
+	Option(talents, "enabled", true)
+	Option(talents, "planner", true)
 
 	local function Click(button)
 		assert(button:IsShown(), "hidden buttons shouldn't be clicked")
@@ -120,24 +147,31 @@
 	assert(frame.empty:IsShown() and frame.next.text == ns.L.ONBOARDING_FINISH, "no answer means no changes")
 	Click(frame.back)
 
+	local L = ns.L
 	local expected = {
-		{ ns.L.ONBOARDING_QUEST_PACKAGE, ns.L.QUESTS_REGION_ONLY, ns.L.ONBOARDING_ON, ns.L.ONBOARDING_QUEST_ACTION },
-		{ ns.L.ONBOARDING_TRAVEL_PACKAGE, ns.L.ONBOARDING_DISCOVERY_MARKERS, ns.L.ONBOARDING_ON, ns.L.ONBOARDING_TRAVEL_ACTION },
-		{ ns.L.ONBOARDING_DUNGEON_PACKAGE, ns.L.ONBOARDING_HIDE_COMPLETED, ns.L.ONBOARDING_ON, ns.L.ONBOARDING_DUNGEON_ACTION },
-		{ ns.L.ONBOARDING_RECIPE_PACKAGE, ns.L.RADAR_LOW_SKILL, ns.L.ONBOARDING_OFF, ns.L.ONBOARDING_PROFESSION_ACTION },
+		{ L.ONBOARDING_QUEST_PACKAGE, L.ONBOARDING_DELTA:format(L.QUESTS_REGION_ONLY, L.ONBOARDING_ON), L.ONBOARDING_QUEST_ACTION },
+		{ L.ONBOARDING_TRAVEL_PACKAGE, L.ONBOARDING_DELTA:format(L.ONBOARDING_DISCOVERY_MARKERS, L.ONBOARDING_ON),
+			route and L.ONBOARDING_TRAVEL_ACTION or L.ONBOARDING_TRAVEL_ACTION_MAP },
+		{ L.ONBOARDING_DUNGEON_PACKAGE, L.ONBOARDING_DELTA:format(L.JOURNAL_DUNGEON_MAP_KEY, L.ONBOARDING_ON),
+			equipGuard and L.ONBOARDING_DUNGEON_ACTION or L.ONBOARDING_DUNGEON_ACTION_JOURNAL },
+		{ L.ONBOARDING_RECIPE_PACKAGE, L.ONBOARDING_DELTA:format(L.RADAR_LOW_SKILL, L.ONBOARDING_OFF), L.ONBOARDING_PROFESSION_ACTION },
+		{ L.ONBOARDING_GEAR_PACKAGE, L.ONBOARDING_DELTA:format(L.LOOTSRC_TOOLTIP, L.ONBOARDING_ON), L.ONBOARDING_GEAR_ACTION },
+		{ L.BUFFS_TITLE, L.ONBOARDING_ON, L.ONBOARDING_COMBAT_ACTION },
 	}
 	for index, result in ipairs(expected) do
 		Click(frame.goals[index])
-		assert(frame.guide.tip.text == result[4], "the selected goal has its own in-game instructions")
+		assert(frame.guide.tip.text == result[3], "the selected goal has its own in-game instructions")
+		assert(frame.guide.merchant:IsShown() == (index == 5), "merchant settings appear only with the gear guide")
 		Click(frame.next)
-		assert(frame.rows[1].label.text == result[1] and not frame.rows[2]:IsShown(), "one focused recommendation")
-		assert(frame.rows[1].detail.text == ns.L.ONBOARDING_DELTA:format(result[2], result[3]), "each goal improves a default setting")
-		assert(frame.next.text == ns.L.ONBOARDING_APPLY and not frame.empty:IsShown())
+		assert(frame.rows[1].label.text == result[1] and not frame.rows[2]:IsShown(), "one setting group differs in this scenario")
+		assert(frame.rows[1].detail.text == result[2], "show the actual change, including whether it turns the option on or off")
+		assert(frame.next.text == L.ONBOARDING_APPLY and not frame.empty:IsShown())
 		Click(frame.back)
 	end
-	assert(not quests.db.regionOnly and not worldMap.db.discoveries and radar.db.showLowSkill, "browsing recommendations changes nothing")
+	assert(not quests.db.regionOnly and not worldMap.db.discoveries and radar.db.showLowSkill and not loot.db.tooltip,
+		"browsing recommendations changes nothing")
 
-	Click(frame.goals[4])
+	Click(frame.goals[6])
 	Click(frame.preferences[1])
 	Click(frame.preferences[1])
 	Click(frame.next)
@@ -222,18 +256,61 @@
 	Click(frame.CloseButton)
 	_G.Spoken, dialog.db.profile = spoken, profile
 
-	-- The dungeon bundle has a parent and two children. When all are off, the preview
-	-- lists each upgrade and makes it possible to leave the whole bundle untouched.
-	journal.db.enabled, journal.db.hideCompletedQuests, journal.db.dungeonMapKey = false, false, false
+	-- Both groups for a focus and both display settings fit on the same review.
+	journal.db.enabled, journal.db.dungeonMapKey, group.db.journalTab = false, false, false
+	if equipGuard then equipGuard.db.checkInstancePrep = false end
 	SlashCmdList.FOREVERPLUS("setup")
 	Click(frame.goals[3])
+	Click(frame.preferences[1])
+	Click(frame.preferences[2])
 	Click(frame.next)
 	local _, count = frame.rows[1].detail.text:gsub("\n", "")
-	assert(count == 2, "bundle lists all three changing options")
-	Click(frame.rows[1])
-	assert(frame.next.text == ns.L.ONBOARDING_FINISH)
+	assert(count == 2, "bundle lists the journal, map key and group finder tab")
+	assert(frame.rows[4]:IsShown() == (equipGuard ~= nil), "all available groups and preferences fit")
+	if equipGuard then
+		assert(frame.rows[2].label.text == L.EQUIPGUARD_TITLE, "instance check has its own checkbox")
+	end
+	Click(frame.CloseButton)
+	assert(not journal.db.enabled and not journal.db.hideCompletedQuests and not journal.db.dungeonMapKey and not group.db.journalTab)
+
+	if route then
+		route.db.mapPanel = false
+		SlashCmdList.FOREVERPLUS("setup")
+		Click(frame.goals[2])
+		Click(frame.next)
+		assert(frame.rows[2].label.text == L.ROUTE_ENABLE, "route planner has its own checkbox")
+		Click(frame.CloseButton)
+	end
+
+	workshop.db.enabled = false
+	SlashCmdList.FOREVERPLUS("setup")
+	Click(frame.goals[4])
 	Click(frame.next)
-	assert(not journal.db.enabled and not journal.db.hideCompletedQuests and not journal.db.dungeonMapKey)
+	assert(frame.rows[2].label.text == L.WORKSHOP_TITLE, "workshop has its own checkbox")
+	Click(frame.CloseButton)
+
+	talents.db.planner = false
+	SlashCmdList.FOREVERPLUS("setup")
+	Click(frame.goals[6])
+	Click(frame.next)
+	assert(frame.rows[2].label.text == L.TALENTS_PLANNER, "talent planning has its own checkbox")
+	Click(frame.CloseButton)
+
+	upgrades.db.enabled = false
+	SlashCmdList.FOREVERPLUS("setup")
+	Click(frame.goals[5])
+	assert(frame.guide.merchant.text == L.ONBOARDING_MERCHANT:format(L.ONBOARDING_ON, L.ONBOARDING_OFF)
+		.. "\n" .. L.ONBOARDING_MERCHANT_BOUND)
+	items.db.autoSell = false
+	items.db.autoRepair = true
+	Click(frame.next)
+	assert(frame.guide.merchant.text == L.ONBOARDING_MERCHANT:format(L.ONBOARDING_OFF, L.ONBOARDING_ON),
+		"show the live merchant settings on the review")
+	assert(frame.rows[2].label.text == L.UPGRADES_TITLE, "offer the upgrades list when disabled")
+	Click(frame.rows[2])
+	Click(frame.next)
+	assert(loot.db.tooltip and not upgrades.db.enabled and not items.db.autoSell and items.db.autoRepair,
+		"apply only the selected gear help without changing merchant automation")
 
 	for _, option in ipairs(tracked) do option[1].db[option[2]] = option[3] end
 	CreateFrame, UIParent, UISpecialFrames = create, uiParent, specialFrames

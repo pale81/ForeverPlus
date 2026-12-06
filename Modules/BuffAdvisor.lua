@@ -23,10 +23,12 @@ local IMBUE_LIST = {
 		values = { 46, 119, 249, 333 } },
 }
 
-local imbuesByEnchant = {}
+local imbuesByEnchant, imbuesBySpell = {}, {}
 for _, group in ipairs(IMBUE_LIST) do
 	for rank, enchantID in ipairs(group.enchants) do
-		imbuesByEnchant[enchantID] = { kind = group.kind, spellID = group.spells[rank], rank = rank }
+		local spellID = group.spells[rank]
+		local imbue = { kind = group.kind, spellID = spellID, rank = rank }
+		imbuesByEnchant[enchantID], imbuesBySpell[spellID] = imbue, imbue
 	end
 end
 imbuesByEnchant[7566] = imbuesByEnchant[1668]
@@ -191,7 +193,7 @@ local function ResolveContext(mode)
 	return "solo"
 end
 
-function Advisor.ReadMainHandEnchant()
+function Advisor.ReadMainHandEnchant(imbueOnly)
 	if not (Enum and Enum.WeaponSlot and C_Item and type(C_Item.GetWeaponEnchantInfo) == "function") then
 		return nil
 	end
@@ -200,7 +202,7 @@ function Advisor.ReadMainHandEnchant()
 	for _, enchant in pairs(list) do
 		if type(enchant) == "table" and not ns.Secret(enchant) and not ns.Secret(enchant.hasEnchant) and enchant.hasEnchant then
 			local id = ns.Number(enchant.enchantID)
-			if id then return id end
+			if id and (not imbueOnly or imbuesByEnchant[id]) then return id end
 		end
 	end
 	return nil
@@ -545,6 +547,67 @@ local function ShamanImbueDPS(kind, rank, state, baseDamage, elemRank, hasStorms
 	return 0
 end
 
+local function UnimbuedWeaponDamage(state, activeImbue, elemRank)
+	local baseDamage = state.avgDamage
+	if state.hasWeapon and activeImbue and activeImbue.kind == "rock" then
+		local rockAP = IMBUE_LIST[1].values[activeImbue.rank] * (1 + ROCK_TALENT_STEP * elemRank)
+		baseDamage = math.max(1, baseDamage - rockAP / 14 * state.baseSpeed * state.dmgMult)
+	end
+	return baseDamage
+end
+
+local tooltipEstimate
+
+-- A nil spell ID asks for the exact enchant on the main hand. The buff bar rebuilds
+-- its item tooltip while hovered, so throttle stat/talent queries without caching the enchant itself.
+function Advisor.MainHandImbueDPS(spellID)
+	if (spellID and not imbuesBySpell[spellID]) or InCombatLockdown() then return nil end
+	local _, class = UnitClass("player")
+	if ns.Secret(class) or class ~= "SHAMAN" then return nil end
+	local itemID = ns.Number(GetInventoryItemID("player", INVSLOT_MAINHAND))
+	if not itemID then return nil end
+	local active = imbuesByEnchant[Advisor.ReadMainHandEnchant(true)]
+	local imbue = spellID and imbuesBySpell[spellID] or active
+	if not imbue then return nil end
+
+	local sim = ns:GetModule("DPSSim")
+	local armor = ns.Number(sim and sim.cdb and sim.cdb.armor, 30)
+	local now = GetTime()
+	if tooltipEstimate and tooltipEstimate.itemID == itemID and tooltipEstimate.imbue == imbue
+		and tooltipEstimate.active == active and tooltipEstimate.armor == armor and now < tooltipEstimate.expires then
+		return tooltipEstimate.dps
+	end
+
+	local _, _, _, equipLoc, _, itemClass, subClass = C_Item.GetItemInfoInstant(itemID)
+	if ns.Secret(itemClass) or ns.Secret(subClass) or ns.Secret(equipLoc) or itemClass ~= Enum.ItemClass.Weapon
+		or subClass == Enum.ItemWeaponSubclass.Fishingpole or equipLoc == "INVTYPE_RANGED"
+		or equipLoc == "INVTYPE_RANGEDRIGHT" or equipLoc == "INVTYPE_THROWN" then return nil end
+
+	local low, high, _, _, _, _, mult = UnitDamage("player")
+	local speed, haste = ns.Number(UnitAttackSpeed("player")), ns.Number(GetMeleeHaste())
+	local crit = ns.Number(GetCritChance())
+	low, high, mult = ns.Number(low), ns.Number(high), ns.Number(mult)
+	if not low or not high or not mult or mult <= 0 or not speed or speed <= 0
+		or not haste or haste <= -100 or not crit then return nil end
+
+	local state = {
+		hasWeapon = true, avgDamage = (low + high) / 2, speed = speed, baseSpeed = speed * (1 + haste / 100),
+		dmgMult = mult, crit = math.min(100, math.max(0, crit)) / 100, armorFactor = 1 - armor / 100, spellCrit = {},
+	}
+	if imbue.kind == "fire" or imbue.kind == "frost" then
+		local school = imbue.kind == "fire" and 3 or 5
+		local power, chance = ns.Number(GetSpellBonusDamage(school)), ns.Number(GetSpellCritChance(school))
+		if not power or not chance then return nil end
+		state.fireSP, state.frostSP = power, power
+		state.spellCrit[school] = math.min(100, math.max(0, chance)) / 100
+	end
+	local elemRank = math.min(3, ReadTalentRanks()[TALENT_IDS.ELEMENTAL_WEAPONS] or 0)
+	local damage = UnimbuedWeaponDamage(state, active, elemRank)
+	local dps = ShamanImbueDPS(imbue.kind, imbue.rank, state, damage, elemRank, IsKnownSpell(STORMSTRIKE_ID))
+	tooltipEstimate = { itemID = itemID, imbue = imbue, active = active, armor = armor, expires = now + 0.5, dps = dps }
+	return dps
+end
+
 local function EvaluateShaman(state)
 	local w, isEle, isResto = state.weights, state.tree == 1, state.tree == 3
 	local elemRank = math.min(3, state.talents[TALENT_IDS.ELEMENTAL_WEAPONS] or 0)
@@ -553,11 +616,7 @@ local function EvaluateShaman(state)
 	local groups = {}
 
 	-- 1. Weapon imbues compared simultaneously on neutral weapon damage.
-	local baseDamage = state.avgDamage
-	if state.hasWeapon and activeImbue and activeImbue.kind == "rock" then
-		local rockAP = (IMBUE_LIST[1].values[activeImbue.rank] or 0) * (1 + ROCK_TALENT_STEP * elemRank)
-		baseDamage = math.max(1, baseDamage - rockAP / 14 * state.baseSpeed * state.dmgMult)
-	end
+	local baseDamage = UnimbuedWeaponDamage(state, activeImbue, elemRank)
 	local imbues = {}
 	for index, group in ipairs(IMBUE_LIST) do
 		local id, rank = HighestKnown(group.spells)
@@ -706,6 +765,7 @@ local cachedResult, cachedKey
 
 function Advisor.Invalidate()
 	cachedResult, cachedKey = nil, nil
+	tooltipEstimate = nil
 end
 
 function Advisor.Evaluate(armorPct, contextMode, force)

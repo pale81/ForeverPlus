@@ -223,6 +223,69 @@ local function RunBuffAdvisorTests()
 	assert(wfWithRock and wfWithRock.key == "wind" and math.abs(wfWithRock.dps - wfUnbuffed.dps) < 0.05,
 		"active Rockbiter is cleanly subtracted before comparing imbues")
 
+	do
+		local tooltip = ns:GetModule("Tooltip")
+		local onSpell = upvalue(tooltip.OnInitialize, "OnWeaponBuffSpell")
+		local onItem = upvalue(tooltip.OnInitialize, "OnWeaponBuffItem")
+		local enabled, armor = tooltip.db.weaponBuffDPS, sim.cdb.armor
+		assert(enabled, "weapon buff tooltip defaults to enabled")
+		sim.cdb.armor = 30
+
+		local tooltipData, owner, info
+		local lines = {}
+		local savedTooltip = GameTooltip
+		GameTooltip = {
+			IsForbidden = function() return false end,
+			GetOwner = function() return owner end,
+			GetPrimaryTooltipData = function() return tooltipData end,
+			GetPrimaryTooltipInfo = function() return info end,
+			AddLine = function(_, line) lines[#lines + 1] = line end,
+		}
+		local function ExpectedLine(dps)
+			return ns.L.TOOLTIP_WEAPON_BUFF_DPS_VALUE:format(dps)
+		end
+
+		tooltipData = { id = 16362 } -- Windfury rank 4, compared without active Rockbiter's AP
+		onSpell(GameTooltip, tooltipData)
+		assert(lines[1] == ExpectedLine(wfUnbuffed.dps), "spell tooltip matches the advisor estimate")
+		tooltipData = { id = 8232 }
+		onSpell(GameTooltip, tooltipData)
+		assert(lines[2] and lines[2] ~= lines[1], "spell tooltip uses its explicit rank")
+		local fireDPS = (99.92 / 4 + 0.10 * fireSP / speed) * (1 + spellCrit / 200)
+		assert(math.abs(advisor.MainHandImbueDPS(16342) - fireDPS) < 0.001, "Flametongue uses weapon speed and spell power")
+		onSpell(GameTooltip, { id = 16362 })
+		assert(#lines == 2, "appended spell data is ignored")
+
+		tooltipData = { id = 1001 }
+		info = { getterName = "GetInventoryItem", getterArgs = { "player", INVSLOT_MAINHAND } }
+		onItem(GameTooltip, tooltipData)
+		assert(#lines == 2, "ordinary equipped item tooltips do not show the buff estimate")
+		owner = { auraType = "TempEnchant" }
+		onItem(GameTooltip, tooltipData)
+		local rockDPS = 554 / 14 * 1.18 * 0.70
+		assert(lines[3] == ExpectedLine(rockDPS), "native buff tooltip uses the active enchant")
+		mainEnchant = 7566
+		onItem(GameTooltip, tooltipData)
+		local frostDPS = (158 + 0.10 * frostSP) * (1 + 0.12 / 2) * 9 / 60
+		assert(lines[4] == ExpectedLine(frostDPS), "enchant alias uses the rank and invalidates the previous result")
+
+		tooltip.db.weaponBuffDPS = false
+		onItem(GameTooltip, tooltipData)
+		assert(#lines == 4, "the tooltip option disables the estimate")
+		tooltip.db.weaponBuffDPS = true
+		inCombat = true
+		onItem(GameTooltip, tooltipData)
+		inCombat = false
+		info.getterArgs[2] = INVSLOT_OFFHAND
+		onItem(GameTooltip, tooltipData)
+		info.getterArgs[2], mainEnchant = INVSLOT_MAINHAND, 9999
+		onItem(GameTooltip, tooltipData)
+		assert(#lines == 4, "combat, the off hand, and unknown enchants do not reuse a cached estimate")
+
+		GameTooltip, tooltip.db.weaponBuffDPS, sim.cdb.armor, mainEnchant = savedTooltip, enabled, armor, 1664
+		advisor.Invalidate()
+	end
+
 	-- Air totem: with an active weapon imbue, Windfury Totem is overridden -> Grace of Air wins.
 	local airBest = advisor.Best("airTotems", 30, "group", true)
 	assert(airBest and airBest.key == "graceOfAir", "Grace of Air beats Windfury Totem when an imbue is active")

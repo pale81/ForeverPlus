@@ -141,7 +141,7 @@ local function HasSecretData(value, seen)
 	return false
 end
 
-local function CanRefreshTooltip(tooltip, unitLootOnly)
+local function CanRefreshTooltip(tooltip, unitLootOnly, includeSpells)
 	local entries = tooltip.infoList
 	if IsSecretData(entries) or type(entries) ~= "table" then
 		return false
@@ -165,6 +165,8 @@ local function CanRefreshTooltip(tooltip, unitLootOnly)
 				hasExtras = true
 			end
 		elseif kind == types.Item or kind == types.Unit then
+			hasExtras = true
+		elseif includeSpells and (kind == types.Spell or kind == types.Macro) then
 			hasExtras = true
 		end
 	end
@@ -202,8 +204,8 @@ local function CanRefreshTooltip(tooltip, unitLootOnly)
 	return true
 end
 
-local function RefreshTooltip(tooltip, unitLootOnly)
-	if tooltip:IsShown() and not tooltip:IsForbidden() and CanRefreshTooltip(tooltip, unitLootOnly) then
+local function RefreshTooltip(tooltip, unitLootOnly, includeSpells)
+	if tooltip:IsShown() and not tooltip:IsForbidden() and CanRefreshTooltip(tooltip, unitLootOnly, includeSpells) then
 		tooltip:RefreshData()
 	end
 end
@@ -244,6 +246,10 @@ function Tooltip:OnLogin()
 end
 
 function Tooltip:OnOptionChanged(key)
+	if key == "weaponBuffDPS" then
+		RefreshTooltip(GameTooltip, false, true)
+		RefreshTooltip(ItemRefTooltip, false, true)
+	end
 	if P.wanderlustHover and (key == "hoverName" or key == "hoverObjects") then
 		RefreshWanderlustHover()
 	end
@@ -281,6 +287,40 @@ function Tooltip:OnOptionChanged(key)
 	if key == "talentTree" or key == "hoverTalentIcon" then
 		self:ToggleEvent("INSPECT_READY", self.db.talentTree or self.db.hoverTalentIcon, OnInspectReady)
 	end
+end
+
+local function ShowWeaponBuffDPS(tooltip, data, spellID)
+	local primary = tooltip:GetPrimaryTooltipData()
+	if IsSecretData(data) or IsSecretData(primary) or data ~= primary then return end
+	local advisor = ns.BuffAdvisor
+	local dps = advisor and advisor.MainHandImbueDPS(spellID)
+	if dps and dps >= 0.05 then
+		tooltip:AddLine(L.TOOLTIP_WEAPON_BUFF_DPS_VALUE:format(dps), 0.8, 0.8, 0.8)
+	end
+end
+
+local function OnWeaponBuffSpell(tooltip, data)
+	if not Tooltip.db.weaponBuffDPS or tooltip:IsForbidden() or tooltip.IsEmbedded
+		or type(data) ~= "table" or IsSecretData(data) then return end
+	local spellID = ns.Number(data.id)
+	if spellID then
+		ShowWeaponBuffDPS(tooltip, data, spellID)
+	end
+end
+
+local function OnWeaponBuffItem(tooltip, data)
+	if tooltip ~= GameTooltip or not Tooltip.db.weaponBuffDPS or tooltip:IsForbidden() then return end
+	local owner = tooltip:GetOwner()
+	if IsSecretData(owner) or not owner then return end
+	local auraType = owner.auraType
+	if Secret(auraType) or auraType ~= "TempEnchant" then return end
+	local info = tooltip:GetPrimaryTooltipInfo()
+	if IsSecretData(info) or type(info) ~= "table" or Secret(info.getterName)
+		or info.getterName ~= "GetInventoryItem" then return end
+	local args = info.getterArgs
+	if IsSecretData(args) or type(args) ~= "table" or Secret(args[1]) or args[1] ~= "player"
+		or ns.Number(args[2]) ~= INVSLOT_MAINHAND then return end
+	ShowWeaponBuffDPS(tooltip, data)
 end
 
 function Tooltip:OnInitialize()
@@ -329,6 +369,14 @@ function Tooltip:OnInitialize()
 		hooksecurefunc("GameTooltip_OnTooltipAddMoney", OnTooltipAddMoney)
 	end
 	TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, ns.Measured("Tooltip: item", OnItemTooltip))
+	TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, ns.Measured("Tooltip: weapon buff item", OnWeaponBuffItem))
+	local weaponBuffSpell = ns.Measured("Tooltip: weapon buff spell", OnWeaponBuffSpell)
+	if Enum.TooltipDataType.Spell then
+		TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Spell, weaponBuffSpell)
+	end
+	if Enum.TooltipDataType.Macro then
+		TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Macro, weaponBuffSpell)
+	end
 	TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Unit, ns.Measured("Tooltip: unit", OnUnitTooltip))
 	TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Object, ns.Measured("Tooltip: object", OnObjectTooltip))
 	if Enum.TooltipDataType.Quest then
@@ -354,6 +402,7 @@ Tooltip.options = {
 	{ key = "questRewardSource", type = "toggle", name = L.TOOLTIP_QUEST_REWARD_SOURCE, desc = L.TOOLTIP_QUEST_REWARD_SOURCE_DESC, new = true },
 	{ key = "recipeUsage", type = "toggle", name = L.TOOLTIP_RECIPE_USAGE, desc = L.TOOLTIP_RECIPE_USAGE_DESC },
 	{ key = "foodBuffs", type = "toggle", name = L.TOOLTIP_FOOD_BUFF_OPT, desc = L.TOOLTIP_FOOD_BUFF_DESC },
+	{ key = "weaponBuffDPS", type = "toggle", name = L.TOOLTIP_WEAPON_BUFF_DPS, desc = L.TOOLTIP_WEAPON_BUFF_DPS_DESC },
 	{ key = "trainerCompare", type = "toggle", name = L.TOOLTIP_TRAINER_COMPARE, desc = L.TOOLTIP_TRAINER_COMPARE_DESC },
 	{ key = "chatItemLinks", type = "toggle", name = L.TOOLTIP_CHAT_ITEM_LINKS, desc = L.TOOLTIP_CHAT_ITEM_LINKS_DESC },
 	{ key = "chatQuestLinks", type = "toggle", name = L.TOOLTIP_CHAT_QUEST_LINKS, desc = L.TOOLTIP_CHAT_QUEST_LINKS_DESC, new = true },

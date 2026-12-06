@@ -417,5 +417,7 @@ read_globals = {
 	"GameTime_GetFormattedTime", "RequestRaidInfo", "GetNumSavedInstances", "GetSavedInstanceInfo",
 	"GetNumSavedWorldBosses", "GetSavedWorldBossInfo",
 	"GetInboxItem", "GetInboxItemLink", "HasInboxItem", "InboxItemCanDelete", "ATTACHMENTS_MAX_RECEIVE",
+	"MailFrame", "SendMailFrame", "OpenMailFrame", "SendMailNameEditBox", "SendMailFrameLockSendMail",
+	"SendMail", "SendMailFrame_Update", "ClickSendMailItemButton", "HasSendMailItem", "ATTACHMENTS_MAX_SEND",
 	"GetMinimapZoneText",
 }

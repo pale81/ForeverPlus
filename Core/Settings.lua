@@ -290,6 +290,7 @@ local PAGES = {
 		{ "Auction", header = L.AUCTION_TITLE },
 		{ "Restock", header = L.RESTOCK_TITLE },
 		{ "Services", header = L.SERVICES_TITLE },
+		{ "MailSend", header = L.MAILSEND_TITLE },
 		{ "Helpers", header = L.HELPERS_TITLE },
 	},
 	{ group = 2, title = L.QUESTS_TITLE, { "Quests" }, { "SpeechBubbles", header = L.SPEECH_TITLE },

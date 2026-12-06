@@ -92,6 +92,8 @@ Modules\LootRollLayoutTimer.lua
 Modules\BankView.lua
 Modules\Restock.lua
 Modules\Services.lua
+Modules\MailSend.lua
+Modules\MailSendUI.lua
 Modules\Auction.lua
 Modules\AuctionProfitFilter.lua
 Modules\AuctionQuickBuy.lua

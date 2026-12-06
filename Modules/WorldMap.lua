@@ -30,10 +30,12 @@ local WorldMap = ns:NewModule("WorldMap", {
 		discoveries = false,
 		discoveryWaypoint = true,
 		filterMenu = true,
+		personalAtlas = true,
 		zoneLevels = true, -- the level range after the name of the zone under the mouse
 	},
 	charDefaults = {
 		collectedDiscoveries = {},
+		atlasPins = {},
 	},
 })
 
@@ -664,6 +666,7 @@ function WorldMap:OnLogin()
 	ns.OnAddOnLoaded("Blizzard_WorldMap", function()
 		self:Apply()
 		HookAreaLabel()
+		ns.MapAtlas.Setup(WorldMapFrame)
 	end)
 	if Menu and Menu.ModifyMenu then
 		Menu.ModifyMenu("MENU_WORLD_MAP_TRACKING", function(_, rootDescription)
@@ -672,8 +675,12 @@ function WorldMap:OnLogin()
 	end
 end
 
-function WorldMap:OnOptionChanged()
-	self:Apply()
+function WorldMap:OnOptionChanged(key)
+	if key == "personalAtlas" then
+		ns.MapAtlas.Refresh()
+	else
+		self:Apply()
+	end
 end
 
 -- /fp karte: how the data fit the open map (or the player's map).
@@ -709,6 +716,7 @@ end
 
 WorldMap.options = {
 	{ key = "filterMenu", type = "toggle", name = L.WORLDMAP_FILTER_MENU, desc = L.WORLDMAP_FILTER_MENU_DESC },
+	{ key = "personalAtlas", type = "toggle", name = L.MAP_ATLAS, desc = L.MAP_ATLAS_DESC },
 	{ key = "entrances", type = "toggle", name = L.WORLDMAP_ENTRANCES, desc = L.WORLDMAP_ENTRANCES_DESC },
 	{ key = "entranceDetails", type = "toggle", name = L.WORLDMAP_ENTRANCE_DETAILS, desc = L.WORLDMAP_ENTRANCE_DETAILS_DESC, parent = "entrances", new = true },
 	{ key = "flightPoints", type = "toggle", name = L.WORLDMAP_FLIGHTS, desc = L.WORLDMAP_FLIGHTS_DESC },

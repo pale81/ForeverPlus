@@ -704,9 +704,21 @@
 		local panel = _G.ForeverPlusRoutePanel
 		local hud = _G.ForeverPlusRouteHUD
 		assert(mapBtn and mapBtn:IsShown(), "WorldMap route button created and shown")
+		assert(mapBtn.ActiveTexture and mapBtn.ActiveTexture:IsShown(), "WorldMap route button lights ActiveTexture while panel is open")
+		assert(mapBtn.RouteDot and mapBtn.RouteDot:IsShown(), "WorldMap route button shows RouteDot when a route is active")
 		assert(panel and panel:IsShown() and panel.rows and panel.rows[1] and panel.rows[1]:IsShown(),
 			"Docked route panel shown with step rows")
+		assert(panel.RouteInset and panel.GuideToggle and panel.TeleportToggle and panel.TransportToggle,
+			"Native ButtonFrameTemplate panel exposes recessed Inset and 3 icon quick toggles")
+		assert(panel.rows[1].ActiveBg:IsShown() and panel.rows[1].ActiveEdge:IsShown(),
+			"Active step row renders warm highlight background and left gold edge")
+		assert(panel.rows[1].CastGlow:IsShown() and panel.rows[1].CastBadge:IsShown(),
+			"Castable Hearthstone step displays glowing icon frame and Cast badge")
+		assert(panel.rows[1].LineBottom:IsShown() and not panel.rows[1].LineTop:IsShown(),
+			"First timeline step connects downward only")
 		assert(hud and hud:IsShown(), "Compact Route HUD shown for multi-step route")
+		assert(hud.Accent and hud.CastGlow and hud.CastGlow:IsShown() and hud.dots and hud.dots[1]:IsShown(),
+			"Compact Route HUD shows mode accent, cast glow and step progress dots")
 		assert(hud:GetScript("OnDragStart") and hud:GetScript("OnDragStop")
 			and not (ns.db.unlocked and ns.db.unlocked["M:RouteHUD"]),
 			"ForeverPlusRouteHUD registered via ns:RegisterDisplay and starts locked")
@@ -715,9 +727,21 @@
 			and panel.rows[1].step.spellOrItem and panel.rows[1].step.spellOrItem.id == 6948,
 			"Route panel displays active Hearthstone step")
 
-		-- Give row[1].IconBox & hud.IconBox explicit centers so SyncCastButton runs geometry math.
+		-- Map pick mode creates a high-contrast banner and updates button text.
+		P.StartMapPick()
+		assert(panel.PickBtn, "Pick button exists")
+		-- Toggle quick-toggle off and back on via click handler.
+		local prevTp = rp.db.useTeleports
+		panel.TeleportToggle:GetScript("OnClick")(panel.TeleportToggle)
+		assert(rp.db.useTeleports == not prevTp, "Header icon quick toggle switches useTeleports option")
+		panel.TeleportToggle:GetScript("OnClick")(panel.TeleportToggle)
+		assert(rp.db.useTeleports == prevTp, "Header icon quick toggle restores useTeleports option")
+
+		-- Give row[1].IconBox, row[1].CastBadge & hud.IconBox explicit centers so SyncCastButton runs geometry math.
 		panel.rows[1].IconBox.GetCenter = function() return 800, 500 end
 		panel.rows[1].IconBox.GetEffectiveScale = function() return 1 end
+		panel.rows[1].CastBadge.GetCenter = function() return 980, 495 end
+		panel.rows[1].CastBadge.GetEffectiveScale = function() return 1 end
 		hud.IconBox.GetCenter = function() return 400, 300 end
 		hud.IconBox.GetEffectiveScale = function() return 1 end
 
@@ -754,6 +778,9 @@
 		assert(castBtn and castBtn:IsShown(), "Panel secure cast button synced after combat ends")
 		assert(castBtn:GetAttribute("type") == "item" and castBtn:GetAttribute("item") == "item:6948",
 			"Secure cast button uses safe item=\"item:6948\" attribute")
+		local pillCast = _G.ForeverPlusRoutePanelPillCast
+		assert(pillCast and pillCast:IsShown() and pillCast:GetAttribute("item") == "item:6948",
+			"Panel Cast pill secure button also casts Hearthstone safely")
 		assert(hudCast and hudCast:IsShown() and hudCast:GetAttribute("item") == "item:6948",
 			"HUD secure cast button uses safe item=\"item:6948\" attribute")
 		assert(hudCast:GetFrameStrata() == hud:GetFrameStrata(),

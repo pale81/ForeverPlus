@@ -144,6 +144,8 @@ Modules\GuidingWindWisp.lua
 Modules\GuidingWindDragon.lua
 Modules\RoutePlanner.lua
 Modules\RoutePlannerGraph.lua
+Modules\RoutePlannerOverlay.lua
+Modules\RoutePlannerHUD.lua
 Modules\RoutePlannerUI.lua
 Modules\Moments.lua
 Modules\Chronicle.xml

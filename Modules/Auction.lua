@@ -27,6 +27,8 @@ local Auction = ns:NewModule("Auction", {
 		duration24 = true,
 		startTab = "buy",
 		craftPrices = true, -- merchant and last known auction price in the tooltip of what one can make
+		priceTrend = true, -- 7-/30-day price corridor and trend arrow in item tooltips when holding Shift
+		craftProfit = true, -- material cost vs. auction sale value and profit margin in professions and workshop
 		saleSound = true, -- cash register sound on auction sales and unread auction sale mail with gold
 		saleMailSummary = true, -- chat summary of revenue, costs and net profit when looting auction sale mail
 	},

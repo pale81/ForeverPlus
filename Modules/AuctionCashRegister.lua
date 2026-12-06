@@ -461,6 +461,16 @@ function Auction:OnLogin()
 	self:RegisterEvent("MERCHANT_UPDATE", recordMerchant)
 	self:RegisterEvent("TRADE_SKILL_LIST_UPDATE", ns.Measured("Auction: crafted items", ReadCrafted))
 	TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, ns.Measured("Auction: craft prices", OnCraftTooltip))
+	if Auction.PrunePriceHistory then
+		ns.After("Auction: prune price history", 5, function()
+			Auction.PrunePriceHistory(ns.db and ns.db.auctionPrices, time())
+		end)
+	end
+	ns.OnAddOnLoaded("Blizzard_Professions", function()
+		if Auction.HookProfessionProfit then
+			Auction.HookProfessionProfit()
+		end
+	end)
 	-- The filter's switch in Blizzard's search filter menu.
 	if Menu and Menu.ModifyMenu then
 		Menu.ModifyMenu("MENU_AUCTION_HOUSE_SEARCH_FILTER", function(_, rootDescription)
@@ -558,6 +568,20 @@ function Auction:OnOptionChanged(key)
 		if browseFrame and browseFrame.ItemList and browseFrame.ItemList.RefreshScrollFrame then
 			browseFrame.ItemList:RefreshScrollFrame()
 		end
+	elseif key == "priceTrend" and IsShiftKeyDown() and Auction.IsPriceTrendTooltip and ns.RefreshTooltipFrame then
+		for _, tooltip in ipairs({ GameTooltip, ItemRefTooltip }) do
+			if Auction.IsPriceTrendTooltip(tooltip, true) then
+				ns.RefreshTooltipFrame(tooltip)
+			end
+		end
+	elseif key == "craftProfit" then
+		if Auction.RefreshProfessionProfit then
+			Auction.RefreshProfessionProfit()
+		end
+		local workshop = ns:GetModule("Workshop")
+		if workshop and workshop.RefreshIfShown then
+			workshop.RefreshIfShown()
+		end
 	end
 end
 
@@ -578,6 +602,8 @@ Auction.options = {
 	{ key = "recipeUpgrades", type = "toggle", name = L.AUCTION_RECIPE_UPGRADES, desc = L.AUCTION_RECIPE_UPGRADES_DESC, new = true },
 	{ key = "hideVendorItems", type = "toggle", name = L.AUCTION_HIDE_VENDOR_ITEMS, desc = L.AUCTION_HIDE_VENDOR_ITEMS_DESC, new = true },
 	{ key = "craftPrices", type = "toggle", name = L.AUCTION_CRAFT_PRICES, desc = L.AUCTION_CRAFT_PRICES_DESC, new = true },
+	{ key = "priceTrend", type = "toggle", name = L.AUCTION_PRICE_TREND, desc = L.AUCTION_PRICE_TREND_DESC, new = true },
+	{ key = "craftProfit", type = "toggle", name = L.AUCTION_CRAFT_PROFIT, desc = L.AUCTION_CRAFT_PROFIT_DESC, new = true },
 	{ key = "duration24", type = "toggle", name = L.AUCTION_DURATION_24, desc = L.AUCTION_DURATION_24_DESC },
 	{ key = "startTab", type = "dropdown", name = L.AUCTION_START_TAB, desc = L.AUCTION_START_TAB_DESC, new = true, values = {
 		{ "buy", L.AUCTION_TAB_BUY },

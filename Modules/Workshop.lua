@@ -104,6 +104,7 @@ local function ReadRecipe(form)
 	end
 	return {
 		key = key, name = name, level = level, icon = PositiveInteger(schematic.icon),
+		outputItemID = PositiveInteger(schematic.outputItemID),
 		yield = PositiveInteger(schematic.quantityMin) or 1, ingredients = ingredients,
 	}
 end
@@ -126,13 +127,33 @@ local function BuildShoppingList(recipes, bags, bank)
 	return rows
 end
 
-local WIDTH, HEIGHT, ROW = 530, 510, 24
+local WIDTH, HEIGHT, ROW = 530, 536, 24
 local LIST_WIDTH = WIDTH - 55
 local MAX_QUANTITY = 9999
 local COLUMNS = { 56, 58, 61, 61 }
 local window, page, form, shortcut, formKey, editorRecipe, editorFromForm, pending
 local waitingForItems = {}
+local outputBackfillChecked = {}
 local Refresh, UpdateWatches
+
+local function ResolveLegacyOutput(recipe)
+	if recipe.outputItemID ~= nil or outputBackfillChecked[recipe.key] then
+		return
+	end
+	outputBackfillChecked[recipe.key] = true
+	if not (C_TradeSkillUI and C_TradeSkillUI.GetRecipeSchematic) then
+		return
+	end
+	local recipeID = type(recipe.key) == "string" and tonumber(recipe.key:match("^(%d+)"))
+	if not recipeID then
+		return
+	end
+	local ok, schematic = pcall(C_TradeSkillUI.GetRecipeSchematic, recipeID, false, recipe.level)
+	local outID = ok and PlainTable(schematic) and PositiveInteger(schematic.outputItemID)
+	if outID then
+		recipe.outputItemID = outID
+	end
+end
 
 local function RecipeName(recipe)
 	return recipe.level and L.WORKSHOP_RANK:format(recipe.name, recipe.level) or recipe.name
@@ -208,6 +229,9 @@ end
 local function SetEditor(recipe, fromForm, message)
 	editorRecipe, editorFromForm = recipe, fromForm
 	local saved = recipe and Workshop.cdb.recipes[recipe.key]
+	if saved and not saved.outputItemID and recipe.outputItemID then
+		saved.outputItemID = recipe.outputItemID
+	end
 	window.selected:SetText(recipe and RecipeName(recipe) or message or L.WORKSHOP_SELECT)
 	window.quantity:ClearFocus()
 	window.quantity:SetNumber(saved and saved.quantity or 1)
@@ -256,12 +280,26 @@ local function Remove(row)
 	Refresh()
 end
 
+local function HideTooltip(row)
+	if GameTooltip:IsOwned(row) then GameTooltip:Hide() end
+end
+
+local function ProfitModule()
+	local auction = ns:GetModule("Auction")
+	if auction and auction.db and auction.db.craftProfit and auction.EvaluateCraft then
+		return auction
+	end
+end
+
 local function RecipeRow(scroll, index, recipe)
 	local row = scroll.rows[index]
 	if not row then
 		row = MakeRow(scroll, index)
 		row.label:SetPoint("RIGHT", row, "RIGHT", -148, 0)
-		row.count = Column(row, 84, 64, "GameFontHighlight")
+		row.profit = Column(row, 130, 92, "GameFontHighlightSmall")
+		row.profit:SetJustifyH("RIGHT")
+		row.profit:SetWordWrap(false)
+		row.count = Column(row, 84, 44, "GameFontHighlight")
 		row.remove = Button(row, L.WORKSHOP_REMOVE, 82, Remove)
 		row.remove:SetPoint("RIGHT")
 		row:SetScript("OnClick", ns.Measured("Workshop: edit quantity", function(self)
@@ -269,16 +307,35 @@ local function RecipeRow(scroll, index, recipe)
 			window.quantity:SetFocus()
 			window.quantity:HighlightText()
 		end))
+		row:SetScript("OnEnter", ns.Measured("Workshop: recipe profit tooltip", function(self)
+			local auction = ProfitModule()
+			if auction and self.profitEval and self.profitEval.hasAnyData then
+				auction.ShowCraftProfitTooltip(self, self.profitTitle, self.profitEval, "ANCHOR_RIGHT")
+			end
+		end))
+		row:SetScript("OnLeave", ns.Measured("Workshop: hide recipe profit tooltip", HideTooltip))
+		row:SetScript("OnHide", ns.Measured("Workshop: hide recipe row", HideTooltip))
 	end
+	if row.key ~= recipe.key then HideTooltip(row) end
 	row.key = recipe.key
-	row.label:SetText(RecipeName(recipe))
+	local name = RecipeName(recipe)
+	row.label:SetText(name)
 	row.icon:SetTexture(recipe.icon or 134400)
 	row.count:SetText(recipe.quantity)
+	local auction = ProfitModule()
+	local shortProfit
+	if auction then
+		local crafts = math.ceil(recipe.quantity / recipe.yield)
+		row.profitEval = auction.EvaluateCraft(recipe.ingredients, recipe.outputItemID, recipe.yield, crafts)
+		row.profitTitle = L.AUCTION_PROFIT_TOOLTIP_CRAFT_TITLE:format(name, crafts * recipe.yield)
+		shortProfit = auction.FormatShortProfit(row.profitEval)
+	else
+		row.profitEval, row.profitTitle = nil, nil
+	end
+	row.profit:SetText(shortProfit or "")
+	row.profit:SetShown(shortProfit ~= nil)
+	row.label:SetPoint("RIGHT", row, "RIGHT", shortProfit and -226 or -148, 0)
 	row:Show()
-end
-
-local function HideTooltip(row)
-	if GameTooltip:IsOwned(row) then GameTooltip:Hide() end
 end
 
 function Workshop.FormatMissing(material)
@@ -319,7 +376,10 @@ end
 
 local function RenderLists(materials, stock, recorded)
 	local recipes = {}
-	for _, recipe in pairs(Workshop.cdb.recipes) do recipes[#recipes + 1] = recipe end
+	for _, recipe in pairs(Workshop.cdb.recipes) do
+		ResolveLegacyOutput(recipe)
+		recipes[#recipes + 1] = recipe
+	end
 	table.sort(recipes, function(a, b)
 		if a.name ~= b.name then return a.name < b.name end
 		return a.key < b.key
@@ -334,6 +394,16 @@ local function RenderLists(materials, stock, recorded)
 	window.noMaterials:SetShown(#materials == 0 and #recipes > 0)
 	window.bank:SetText(recorded and stock and L.WORKSHOP_BANK_AT:format(date(L.BANKVIEW_DATE, recorded))
 		or L.WORKSHOP_BANK_UNKNOWN)
+	local auction = ProfitModule()
+	local eval = auction and #recipes > 0 and auction.EvaluateWorkshop(Workshop.cdb.recipes, materials)
+	local summary = eval and auction.FormatCraftSummary(eval)
+	window.profitHover.eval = summary and eval or nil
+	window.profit:SetText(summary or "")
+	window.profit:SetShown(summary ~= nil)
+	window.profitHover:SetShown(summary ~= nil)
+	if summary and GameTooltip:IsOwned(window.profitHover) then
+		auction.ShowCraftProfitTooltip(window.profitHover, L.AUCTION_PROFIT_TOOLTIP_TITLE, eval, "ANCHOR_TOP")
+	end
 end
 
 function Workshop.IsTracking()
@@ -464,6 +534,24 @@ local function BuildWindow()
 	window.materials = List(window, -280, 190)
 	window.noMaterials = Text(window.materials, "GameFontDisable", L.WORKSHOP_NO_MATERIALS)
 	window.noMaterials:SetPoint("CENTER")
+	window.profit = Text(window, "GameFontHighlightSmall")
+	window.profit:SetPoint("BOTTOMLEFT", 16, 33)
+	window.profit:SetPoint("BOTTOMRIGHT", window, "BOTTOMRIGHT", -16, 33)
+	window.profit:SetJustifyH("LEFT")
+	window.profit:SetWordWrap(false)
+	window.profit:Hide()
+	window.profitHover = CreateFrame("Frame", nil, window)
+	window.profitHover:SetAllPoints(window.profit)
+	window.profitHover:EnableMouse(true)
+	window.profitHover:SetScript("OnEnter", ns.Measured("Workshop: profit summary tooltip", function(self)
+		local auction = ProfitModule()
+		if auction and self.eval then
+			auction.ShowCraftProfitTooltip(self, L.AUCTION_PROFIT_TOOLTIP_TITLE, self.eval, "ANCHOR_TOP")
+		end
+	end))
+	window.profitHover:SetScript("OnLeave", ns.Measured("Workshop: hide profit summary tooltip", HideTooltip))
+	window.profitHover:SetScript("OnHide", ns.Measured("Workshop: hide profit summary", HideTooltip))
+	window.profitHover:Hide()
 	window.bank = Text(window, "GameFontHighlightSmall")
 	window.bank:SetPoint("BOTTOMLEFT", 16, 15)
 
@@ -482,6 +570,12 @@ function Workshop.Open()
 	SelectCurrent(true)
 	window:Show()
 	Refresh()
+end
+
+function Workshop.RefreshIfShown()
+	if window and window:IsShown() then
+		Refresh()
+	end
 end
 
 function Workshop.AddMenuEntries(menu)

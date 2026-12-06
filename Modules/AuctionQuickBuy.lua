@@ -436,16 +436,34 @@ end
 ---------------------------------------------------------------------------
 local VISIT = 1800 -- seconds within which prices count as one look at the auction house
 
--- store: itemID -> { price, time }. Returns whether the entry changed.
+-- store: itemID -> { price, time, history }. Returns whether the entry changed.
 function Auction.RecordPrice(store, itemID, price, now)
-	if not itemID or type(price) ~= "number" or price <= 0 then
+	itemID = ns.Number(itemID)
+	price = ns.Number(price)
+	now = ns.Number(now)
+	if not (itemID and itemID > 0 and itemID < math.huge and itemID == floor(itemID)) then
+		return false
+	end
+	if not (price and price > 0 and price < math.huge) then
+		return false
+	end
+	if not (now and now < math.huge and now > -math.huge) then
 		return false
 	end
 	local entry = store[itemID]
-	if entry and now - entry[2] < VISIT and entry[1] <= price then
+	local oldPrice = type(entry) == "table" and not ns.Secret(entry) and ns.Number(entry[1]) or nil
+	local oldTime = type(entry) == "table" and not ns.Secret(entry) and ns.Number(entry[2]) or nil
+	local validEntry = oldPrice and oldPrice > 0 and oldPrice < math.huge
+		and oldTime and oldTime < math.huge and oldTime > -math.huge and oldTime == oldTime
+	if validEntry and now - oldTime < VISIT and oldPrice <= price then
 		return false
 	end
-	store[itemID] = { price, now }
+	local oldHistory = validEntry and type(entry[3]) == "string" and not ns.Secret(entry[3]) and entry[3] or nil
+	local updated = { price, now, oldHistory }
+	if Auction.UpdatePriceHistory then
+		Auction.UpdatePriceHistory(updated, price, now, validEntry and oldPrice or nil, validEntry and oldTime or nil)
+	end
+	store[itemID] = updated
 	return true
 end
 
@@ -522,6 +540,15 @@ local function SaveQueuedPrices(flush)
 			priceBatches[firstBatch] = nil
 			if firstBatch == lastBatch then
 				firstBatch, lastBatch = 1, 0
+				if not flush then
+					if Auction.RefreshProfessionProfit then
+						Auction.RefreshProfessionProfit()
+					end
+					local workshop = ns:GetModule("Workshop")
+					if workshop and workshop.RefreshIfShown then
+						workshop.RefreshIfShown()
+					end
+				end
 				return
 			end
 			firstBatch = firstBatch + 1
@@ -656,18 +683,22 @@ function Auction.ShowsPriceLine(crafted, known, extraShown)
 end
 
 local function OnCraftTooltip(tooltip, data)
-	if tooltip:IsForbidden() or not Auction.db.craftPrices then
+	if tooltip:IsForbidden() then
 		return
 	end
 	local itemID = data and Plain(data.id)
 	if not itemID then
 		return
 	end
-	local entry = PriceStore()[itemID]
-	if not Auction.ShowsPriceLine(Auction.cdb.crafted[itemID], entry ~= nil, ns.ExtraInfoShown()) then
-		return
+	if Auction.db.craftPrices then
+		local entry = PriceStore()[itemID]
+		if Auction.ShowsPriceLine(Auction.cdb.crafted[itemID], entry ~= nil, ns.ExtraInfoShown()) then
+			tooltip:AddLine(Auction.CraftPriceText(VendorPrice(itemID), entry, time()), 1, 0.82, 0)
+		end
 	end
-	tooltip:AddLine(Auction.CraftPriceText(VendorPrice(itemID), entry, time()), 1, 0.82, 0)
+	if Auction.AddTrendTooltip then
+		Auction.AddTrendTooltip(tooltip, data)
+	end
 end
 
 -- For the Auction*.lua files loaded after this one.

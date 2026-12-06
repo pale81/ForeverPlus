@@ -212,12 +212,24 @@ function ns.RefreshGameTooltip(unitLootOnly)
 	RefreshTooltip(GameTooltip, unitLootOnly)
 end
 
+function ns.RefreshTooltipFrame(tooltip, unitLootOnly)
+	RefreshTooltip(tooltip, unitLootOnly)
+end
+
+local function HasShiftItemExtras(tooltip)
+	if Tooltip.db.recipeUsage and P.IsRecipeUsageTooltip(tooltip) then
+		return true
+	end
+	local auction = ns:GetModule("Auction")
+	return auction and auction.IsPriceTrendTooltip and auction.IsPriceTrendTooltip(tooltip) or false
+end
+
 -- Pressing or releasing Shift rebuilds the open tooltip if its data can be replayed.
 local function OnShiftChanged(_, _, key)
 	if key == "LSHIFT" or key == "RSHIFT" then
-		local recipeUsage = Tooltip.db.recipeUsage and P.IsRecipeUsageTooltip(GameTooltip)
-		ns.RefreshGameTooltip(not Tooltip.db.shiftInfo and not recipeUsage)
-		if Tooltip.db.recipeUsage and P.IsRecipeUsageTooltip(ItemRefTooltip) then
+		local itemShift = HasShiftItemExtras(GameTooltip)
+		ns.RefreshGameTooltip(not Tooltip.db.shiftInfo and not itemShift)
+		if HasShiftItemExtras(ItemRefTooltip) then
 			RefreshTooltip(ItemRefTooltip)
 		end
 	end

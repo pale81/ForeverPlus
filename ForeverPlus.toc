@@ -99,6 +99,7 @@ Modules\AuctionProfitFilter.lua
 Modules\AuctionQuickBuy.lua
 Modules\AuctionCashRegister.lua
 Modules\AuctionRecipes.lua
+Modules\AuctionTrends.lua
 Modules\Helpers.lua
 Modules\HelpersAngler.lua
 Modules\FishingJournal.lua

@@ -90,6 +90,7 @@ Modules\ItemsBags.lua
 Modules\ItemsMerchant.lua
 Modules\ItemsSort.lua
 Modules\ItemsLoot.lua
+Modules\ItemsFreeSlots.lua
 Modules\ItemsEvents.lua
 Modules\LootRoll.lua
 Modules\LootRollLayoutTimer.lua

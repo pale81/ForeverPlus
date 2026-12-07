@@ -82,6 +82,7 @@ function Items:Refresh()
 	end
 	self:ToggleEvent("UI_ERROR_MESSAGE", db.destroyPrompt)
 	self:UpdateFullSound()
+	self:UpdateFreeSlotsLabel()
 	self:ToggleEvent("EQUIP_BIND_CONFIRM", db.autoEquipBind, EquipBound)
 	self:ToggleEvent("EQUIP_BIND_TRADEABLE_CONFIRM", db.autoEquipBind, EquipBound)
 	self:ToggleEvent("EQUIP_BIND_REFUNDABLE_CONFIRM", db.autoEquipBind, EquipBound)
@@ -234,6 +235,7 @@ Items.options = {
 	{ key = "sortSkip", type = "toggle", name = L.ITEMS_SORT_SKIP, desc = L.ITEMS_SORT_SKIP_DESC, new = true },
 	{ key = "bagMenu", type = "toggle", name = L.ITEMS_BAG_MENU, desc = L.ITEMS_BAG_MENU_DESC },
 	{ key = "moneyPickup", type = "toggle", name = L.ITEMS_MONEY_PICKUP, desc = L.ITEMS_MONEY_PICKUP_DESC, new = true },
+	{ key = "freeSlotsCount", type = "toggle", name = L.ITEMS_FREE_SLOTS, desc = L.ITEMS_FREE_SLOTS_DESC, new = true },
 	{ key = "fullSound", type = "toggle", name = L.ITEMS_FULL_SOUND, desc = L.ITEMS_FULL_SOUND_DESC, new = true },
 	{ key = "fullSoundChoice", type = "dropdown", name = L.ITEMS_FULL_SOUND_CHOICE, parent = "fullSound", new = true, values = function()
 		local choices = { { "warning", L.ITEMS_FULL_SOUND_WARNING } }

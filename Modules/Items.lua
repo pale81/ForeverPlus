@@ -16,6 +16,7 @@ local Items = ns:NewModule("Items", {
 		sortSkip = true,
 		fullSound = true,   -- a sound when the bags are full
 		fullSoundChoice = "warning",
+		freeSlotsCount = true, -- the free bag slots on the backpack button
 		bagMenu = true,
 		autoRepair = true,
 		repairGuild = true,

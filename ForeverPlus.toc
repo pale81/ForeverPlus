@@ -98,6 +98,7 @@ Modules\BankView.lua
 Data\HunterPets.lua
 Modules\HunterPets.lua
 Modules\HunterPetsUI.lua
+Modules\HunterPetHappiness.lua
 Modules\Restock.lua
 Modules\Services.lua
 Modules\MailSend.lua

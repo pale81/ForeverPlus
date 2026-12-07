@@ -427,4 +427,5 @@ read_globals = {
 	"AcceptResurrect", "C_GameRules", "IsEncounterInProgress", "C_SummonInfo", "PlayerCanTeleport", "C_BattleNet",
 	"IsGuildMember", "WillAcceptInviteRemoveQueues", "AcceptGroup", "CancelDuel",
 	"Dismount",
+	"HasPetUI",
 }

@@ -679,6 +679,7 @@ L.FLIGHT_ENABLE_DESC = "Misst jeden Flug und merkt sich die Zeit je Strecke. Auf
 L.FLIGHT_RESET = "Gemessene Zeiten löschen"
 L.FLIGHT_RESET_DESC = "Vergisst alle gespeicherten Flugzeiten."
 L.FLIGHT_TIME = "Flugzeit: %s"
+L.FLIGHT_TIME_ESTIMATED = "Geschätzte Flugzeit: %s"
 L.FLIGHT_UNKNOWN = "Flugzeit noch unbekannt"
 L.PAGE_BARS = "Aktionsleisten"
 L.PAGE_COMBAT = "Kampf"

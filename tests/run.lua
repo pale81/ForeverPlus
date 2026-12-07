@@ -53,6 +53,7 @@ for _, part in ipairs({
 	"dungeon_offer_icons.lua",
 	"07_dialog.lua",
 	"08_dialog.lua",
+	"flight_route_times.lua",
 	"09_solo_party.lua",
 	"10_world_map.lua",
 	"flight_point_colors.lua",

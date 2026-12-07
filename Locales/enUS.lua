@@ -599,6 +599,7 @@ L.FLIGHT_ENABLE_DESC = "Times every flight and remembers it per route. The taxi 
 L.FLIGHT_RESET = "Clear measured times"
 L.FLIGHT_RESET_DESC = "Forgets all stored flight times."
 L.FLIGHT_TIME = "Flight time: %s"
+L.FLIGHT_TIME_ESTIMATED = "Estimated flight time: %s"
 L.FLIGHT_UNKNOWN = "Flight time not known yet"
 L.PAGE_BARS = "Action bars"
 L.PAGE_COMBAT = "Combat"

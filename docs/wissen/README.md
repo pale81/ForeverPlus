@@ -21,6 +21,7 @@ Belegte Spielregeln (Klassen, Völker, Zauber, Forever-Abweichungen), damit sie 
 | Dungeons, Bosse, Stufen | `Data/Instances.lua`, `Data/DungeonJournal*.lua`, `Data/ZoneLevels.lua` |
 | Einstieg und Abschluss von Karten-Geheimnissen | `Data/MapDiscoveries.lua` und „Map discoveries“ in `DATA-SOURCES.md`. Belegt für WoW Forever, Stand 04.12.2026. Quest- und Gegenstands-IDs sind mit den dort verlinkten Forever-Datensätzen und `Data/QuestRewardsEG.lua` abgeglichen. |
 | Orte, Gasthäuser, Flug- und Schiffsrouten | `Data/Places.lua`, `Data/Inns.lua`, `Data/TransportPaths.lua` |
+| Welche Etappen die Flugkarte für ein Ziel auswählt | Blizzards `TaxiFrame.lua` und `FM_FlightPathDataProvider.lua` lesen mit `GetNumRoutes` und `TaxiGetNodeSlot` die Start- und Zielpunkte jeder Etappe. Forever-FrameXML, Build `1.60.1.71139`, geprüft am 07.12.2026. |
 | Talent-Vorlagen | `Data/TalentPresets.lua` |
 | Welche Emotes bereits eine Stimme haben | Bei Menschen (Volk 1), Zwergen (Volk 3) und Nachtelfen (Volk 4) dieselben 30 registrierten Emotes für beide Geschlechter. 217 weitere sind stumm. [EmotesTextSound](https://wago.tools/db2/EmotesTextSound?build=1.60.1.71309) und die registrierten Tokens in Blizzards `ChatEmoteConstants.lua`, Build `1.60.1.71309`, geprüft am 07.12.2026. |
 | Blizzard-API, Templates, Atlanten, Schriften | `~/ForeverPlus-dev/wow-ui-source` (Branch `forever`) |

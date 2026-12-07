@@ -79,6 +79,7 @@ read_globals = {
 	"C_Trainer", "GetTrainerServiceTypeFilter", "SetTrainerServiceTypeFilter", "GetNumTrainerServices", "GetTrainerServiceInfo", "GetTrainerServiceSkillLine",
 	"IsControlKeyDown",
 	"NumTaxiNodes", "TaxiNodeCost", "TaxiNodeOnButtonLeave", "FlightMapFrame", "TaxiFrame", "TaxiNodeGetType", "TaxiNodeName", "TaxiNodeOnButtonEnter", "FlightMap_FlightPointPinMixin", "FlightMap_FlightPathDataProviderMixin", "UnitHealth", "UnitGUID", "SetPortraitTexture",
+	"GetNumRoutes", "TaxiGetNodeSlot",
 	"IsIndoors", "CameraZoomIn", "CameraZoomOut", "MoveViewLeftStart", "MoveViewLeftStop",
 	"LOCKED", "IsMounted", "SetItemButtonDesaturated", "MERCHANT_ITEMS_PER_PAGE", "GetMerchantItemLink", "GetMerchantItemID",
 	"MerchantFrame_UpdateMerchantInfo", "ITEM_SPELL_KNOWN", "ClearOverrideBindings", "SetOverrideBindingClick", "NUM_BAG_SLOTS",

@@ -16,36 +16,63 @@ local Flight = ns:NewModule("Flight", {
 })
 
 local MIN_FLIGHT = 5
-local current -- { route =, start =, duration =, destination = }
+local current -- { route =, start =, duration =, estimated =, destination = }
 local bar
 
 local function CurrentNode()
 	for index = 1, NumTaxiNodes() do
 		if TaxiNodeGetType(index) == "CURRENT" then
-			return TaxiNodeName(index)
+			return TaxiNodeName(index), index
 		end
 	end
 	-- The flight map of newer clients: the node marked as the current one.
 	local mapID = GetTaxiMapID and GetTaxiMapID()
 	for _, node in ipairs(mapID and C_TaxiMap and C_TaxiMap.GetAllTaxiNodes and C_TaxiMap.GetAllTaxiNodes(mapID) or {}) do
 		if node.state == Enum.FlightPathState.Current then
-			return node.name
+			return node.name, node.slotIndex
 		end
 	end
 end
 
 local function RouteKey(from, to)
-	return from and to and (from .. " -> " .. to)
+	if type(from) == "string" and type(to) == "string" and not ns.Secret(from) and not ns.Secret(to)
+		and from ~= "" and to ~= "" then
+		return from .. " -> " .. to
+	end
 end
 
-local function KnownTime(index)
-	local key = RouteKey(CurrentNode(), TaxiNodeName(index))
-	return key and Flight.db.times[key]
+local function RecordedTime(from, to)
+	local key = RouteKey(from, to)
+	local seconds = key and ns.Number(Flight.db.times[key])
+	return seconds and seconds > 0 and seconds or nil
 end
 
-local function FormatTime(seconds)
+local function KnownTime(index, from, to, sourceSlot)
+	local measured = RecordedTime(from, to)
+	if measured then return measured end
+	if not (GetNumRoutes and TaxiGetNodeSlot) then return end
+	local previousSlot = ns.Number(sourceSlot, 0)
+	local legs = ns.Number(GetNumRoutes(index), 0)
+	if previousSlot < 1 or legs < 1 then return end
+
+	-- Use the itinerary drawn by the client. Timings in the opposite direction are estimates.
+	local total, previousName = 0, from
+	for leg = 1, legs do
+		local source = ns.Number(TaxiGetNodeSlot(index, leg, true))
+		local destination = ns.Number(TaxiGetNodeSlot(index, leg, false), 0)
+		if source ~= previousSlot or destination < 1 then return end
+		local name = TaxiNodeName(destination)
+		local seconds = RecordedTime(previousName, name) or RecordedTime(name, previousName)
+		if not seconds then return end
+		total, previousName, previousSlot = total + seconds, name, destination
+	end
+	if previousSlot == index then return total, true end
+end
+
+local function FormatTime(seconds, estimated)
 	seconds = max(0, floor(seconds + 0.5))
-	return ("%d:%02d"):format(floor(seconds / 60), seconds % 60)
+	local time = ("%d:%02d"):format(floor(seconds / 60), seconds % 60)
+	return estimated and "~" .. time or time
 end
 
 ---------------------------------------------------------------------------
@@ -55,9 +82,11 @@ local function AddTimeLine(index)
 	if not Flight.db.enabled or not index or TaxiNodeGetType(index) ~= "REACHABLE" then
 		return
 	end
-	local known = KnownTime(index)
+	local from, sourceSlot = CurrentNode()
+	local known, estimated = KnownTime(index, from, TaxiNodeName(index), sourceSlot)
 	if known then
-		GameTooltip:AddLine(L.FLIGHT_TIME:format(FormatTime(known)), 0.4, 0.8, 1)
+		local label = estimated and L.FLIGHT_TIME_ESTIMATED or L.FLIGHT_TIME
+		GameTooltip:AddLine(label:format(FormatTime(known)), 0.4, 0.8, 1)
 	else
 		GameTooltip:AddLine(L.FLIGHT_UNKNOWN, 0.6, 0.6, 0.6)
 	end
@@ -73,16 +102,19 @@ local COLUMN_NAME, COLUMN_COST, COLUMN_TIME, COLUMN_TURNIN = 170, 90, 44, 34
 local ROW_HEIGHT = 14
 local popup
 
--- Reachable destinations from the current node: { name, cost, time, hovered, turnIns }
+-- Reachable destinations from the current node.
 -- sorted by price, then name; at most `limit` entries (hovered one always in).
 local function Destinations(hoveredIndex, limit)
 	local turnIns = ns.FlightTurnIns
 	local list = {}
+	local from, sourceSlot = CurrentNode()
 	for index = 1, NumTaxiNodes() do
 		if TaxiNodeGetType(index) == "REACHABLE" then
+			local name = TaxiNodeName(index)
+			local time, estimated = KnownTime(index, from, name, sourceSlot)
 			list[#list + 1] = {
-				name = TaxiNodeName(index), cost = ns.Number(TaxiNodeCost(index), 0),
-				time = KnownTime(index), hovered = index == hoveredIndex,
+				name = name, cost = ns.Number(TaxiNodeCost(index), 0),
+				time = time, estimated = estimated, hovered = index == hoveredIndex,
 				turnIns = turnIns and turnIns.Count(index) or 0,
 			}
 		end
@@ -171,7 +203,7 @@ local function ShowRoutes(hoveredIndex)
 		row.name:SetText(entry.name)
 		row.name:SetTextColor(color:GetRGB())
 		row.cost:SetText(entry.cost > 0 and GetMoneyString(entry.cost, true) or "")
-		row.time:SetText(entry.time and FormatTime(entry.time) or "–")
+		row.time:SetText(entry.time and FormatTime(entry.time, entry.estimated) or "–")
 		row.time:SetTextColor((entry.time and HIGHLIGHT_FONT_COLOR or GRAY_FONT_COLOR):GetRGB())
 		row.name:Show(); row.cost:Show(); row.time:Show()
 		if entry.turnIns and entry.turnIns > 0 and turnIns then
@@ -219,7 +251,7 @@ local function UpdateBar()
 		local left = current.duration - elapsed
 		bar.StatusBar:SetMinMaxValues(0, current.duration)
 		bar.StatusBar:SetValue(max(0, current.duration - elapsed))
-		bar.Time:SetText(left >= 0 and FormatTime(left) or ("+" .. FormatTime(-left)))
+		bar.Time:SetText(left >= 0 and FormatTime(left, current.estimated) or ("+" .. FormatTime(-left)))
 	else
 		bar.StatusBar:SetMinMaxValues(0, 1)
 		bar.StatusBar:SetValue(1)
@@ -291,8 +323,10 @@ local function OnTakeTaxi(index)
 	if not Flight.db.enabled then
 		return
 	end
-	local from, to = CurrentNode(), TaxiNodeName(index)
-	pending = { route = RouteKey(from, to), destination = to }
+	local from, sourceSlot = CurrentNode()
+	local to = TaxiNodeName(index)
+	local duration, estimated = KnownTime(index, from, to, sourceSlot)
+	pending = { route = RouteKey(from, to), destination = to, duration = duration, estimated = estimated }
 end
 
 function Flight:PLAYER_CONTROL_LOST()
@@ -306,7 +340,6 @@ function Flight:PLAYER_CONTROL_LOST()
 		current = pending
 		pending = nil
 		current.start = GetTime() - 0.5
-		current.duration = current.route and self.db.times[current.route]
 		if self.db.enabled then
 			if not bar then
 				CreateBar()
@@ -392,7 +425,7 @@ local function OnQuestLogUpdate()
 end
 
 function Flight:OnLogin()
-	hooksecurefunc("TakeTaxiNode", OnTakeTaxi)
+	hooksecurefunc("TakeTaxiNode", ns.Measured("Flight: take taxi", OnTakeTaxi))
 	if TaxiFrame then
 		TaxiFrame:HookScript("OnShow", ns.Measured("Flight: taxi show", function()
 			if ns.FlightTurnIns then

@@ -421,4 +421,5 @@ read_globals = {
 	"MailFrame", "SendMailFrame", "OpenMailFrame", "SendMailNameEditBox", "SendMailFrameLockSendMail",
 	"SendMail", "SendMailFrame_Update", "ClickSendMailItemButton", "HasSendMailItem", "ATTACHMENTS_MAX_SEND",
 	"GetMinimapZoneText",
+	"PartyFrame", "CompactPartyFrame", "CompactRaidFrameContainer", "CompactUnitFrame_UpdateAll", "CompactUnitFrame_SetUnit",
 }

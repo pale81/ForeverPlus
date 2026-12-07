@@ -704,8 +704,16 @@ end
 
 -- Worn items by slot, in the order the game lists the comparison tooltips; used when a
 -- comparison tooltip does not reveal its item.
+local MAIN_HAND = { INVSLOT_MAINHAND }
+local BOTH_HANDS = { INVSLOT_MAINHAND, INVSLOT_OFFHAND }
 local function WornLinksFor(link)
-	local slots = ns.EquipSlots(select(4, C_Item.GetItemInfoInstant(link)))
+	local equipLoc = select(4, C_Item.GetItemInfoInstant(link))
+	local slots = ns.EquipSlots(equipLoc)
+	if equipLoc == "INVTYPE_2HWEAPON" then
+		slots = BOTH_HANDS
+	elseif slots and slots[1] == INVSLOT_OFFHAND and ns.ItemsPrivate.HasEquippedTwoHand() then
+		slots = MAIN_HAND
+	end
 	local links = {}
 	for _, slot in ipairs(slots or {}) do
 		local worn = GetInventoryItemLink("player", slot)
@@ -740,9 +748,15 @@ local function UpdateCompareArrows(manager)
 		compareTrace.result = L.TOOLTIP_COMPARE_NO_ITEM
 		return
 	end
+	local info = manager.compareInfo
+	local method = not IsSecretData(info) and type(info) == "table" and info.method
+	local methods = Enum.TooltipComparisonMethod
+	local bagPartner = type(method) == "number" and not Secret(method) and methods
+		and (method == methods.WithBagMainHandItem or method == methods.WithBagOffHandItem)
 	local worn, wornTips, unknown, sources = {}, {}, false, {}
-	for _, shopping in ipairs(tooltip.shoppingTooltips) do
-		if not shopping:IsForbidden() and shopping:IsShown() then
+	for index, shopping in ipairs(tooltip.shoppingTooltips) do
+		-- The secondary tooltip can show a bag item as part of the proposed setup.
+		if (index == 1 or not bagPartner) and not shopping:IsForbidden() and shopping:IsShown() then
 			local wornLink = ItemLinkOf(shopping)
 			unknown = unknown or not wornLink
 			sources[#sources + 1] = wornLink and "link" or "none"
@@ -767,14 +781,14 @@ local function UpdateCompareArrows(manager)
 		compareTrace.result = L.TOOLTIP_COMPARE_NONE_SHOWN
 		return
 	end
-	local winner, value, percent = ns.CompareWinner(link, worn)
+	local winner, value, percent, showWorse = ns.CompareWinner(link, worn)
 	compareTrace.result = tostring(winner) .. " " .. tostring(value)
 	if winner == "hovered" then
 		HideCompareArrows(tooltip)
 		ShowCompareArrow(tooltip, value, percent)
 	elseif winner == "worn" then
 		local wornTip = wornTips[value]
-		local showWorse = tooltip ~= bagDowngradeTooltip and ns.ItemLinkUpgradeState(link) == "worse"
+		showWorse = showWorse and tooltip ~= bagDowngradeTooltip
 		HideCompareArrows(wornTip, showWorse and tooltip or nil)
 		ShowCompareArrow(wornTip, true)
 		if showWorse then

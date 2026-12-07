@@ -382,6 +382,13 @@ local function BagUseBlock(bag, slot)
 	return Items.UseBlock(data and data.lines, LevelPattern())
 end
 
+local function LinkUseBlock(link)
+	local data = C_TooltipInfo.GetHyperlink(link)
+	if data and data.lines then
+		return Items.UseBlock(data.lines, LevelPattern())
+	end
+end
+
 local function CanUse(bag, slot)
 	return BagUseBlock(bag, slot) == "ok"
 end
@@ -541,7 +548,8 @@ end
 -- Returns the weighted value of the item and of the weakest equipped item it
 -- could replace, with a second comparison against Humanoids when different.
 -- False if it is unsuitable for comparison, nil while loading.
-local function CompareScores(link)
+-- Tooltips can include the item on its own; the fifth result flags a missing bag partner.
+local function CompareScores(link, showWithoutPartner)
 	partnerDependent, armorGain = false, 0
 	local _, _, _, equipLoc, _, classID, subClassID = C_Item.GetItemInfoInstant(link)
 	local slots = ns.EquipSlots(equipLoc)
@@ -554,7 +562,7 @@ local function CompareScores(link)
 	end
 
 	local ranged = slots[1] == INVSLOT_RANGED
-	local score, bonus, equippedScore, equippedHumanoidScore, humanoidScore
+	local score, bonus, equippedScore, equippedHumanoidScore, humanoidScore, noPartner
 	if equipLoc == "INVTYPE_2HWEAPON" then
 		-- Replaces main and off hand together.
 		local mainScore, mainBonus, mainArmor = EquippedScore(INVSLOT_MAINHAND)
@@ -570,7 +578,7 @@ local function CompareScores(link)
 		armorGain = armor - mainArmor - offArmor
 	elseif (FitsHand(equipLoc, true) or FitsHand(equipLoc, false)) and HasEquippedTwoHand() then
 		-- Against a worn two-hand weapon: together with the best partner for the other hand from the bags.
-		-- Without a partner only an item better on its own counts (half a pair is not "worse").
+		-- Bag and upgrade decisions only count an item without a partner if it is better on its own.
 		partnerDependent = true
 		local worn, wornBonus = EquippedScore(INVSLOT_MAINHAND)
 		if worn == false then
@@ -587,7 +595,11 @@ local function CompareScores(link)
 			end
 		end
 		if not score then
-			return false
+			if not showWithoutPartner then
+				return false
+			end
+			score, bonus = Score(link, false, not FitsHand(equipLoc, true))
+			noPartner = true
 		end
 		equippedScore, equippedHumanoidScore, humanoidScore = worn, worn + wornBonus, score + bonus
 	elseif slots[1] == INVSLOT_OFFHAND and HasEquippedTwoHand() then
@@ -611,9 +623,9 @@ local function CompareScores(link)
 		end
 	end
 	if bonus ~= 0 or equippedScore ~= equippedHumanoidScore or humanoidScore ~= score + bonus then
-		return score, equippedScore, humanoidScore, equippedHumanoidScore
+		return score, equippedScore, humanoidScore, equippedHumanoidScore, noPartner
 	end
-	return score, equippedScore
+	return score, equippedScore, nil, nil, noPartner
 end
 
 -- Arrow states: true for an upgrade, "later" for a level-gated upgrade, "worse"
@@ -688,11 +700,11 @@ local function LinkComparisonState(link)
 	end
 	local result = ScoreDirection(score, equippedScore)
 	if result then
-		local data = C_TooltipInfo.GetHyperlink(link)
-		if not data or not data.lines then
+		local block = LinkUseBlock(link)
+		if not block then
 			return nil
 		end
-		result = UsableArrowState(result, Items.UseBlock(data.lines, LevelPattern()))
+		result = UsableArrowState(result, block)
 	end
 	if not partnerDependent then
 		linkUpgradeCache[link] = result
@@ -744,11 +756,11 @@ function ns.ItemLinkRating(link)
 	if gain <= 0.01 then
 		return gain
 	end
-	local data = C_TooltipInfo.GetHyperlink(link)
-	if not data or not data.lines then
+	local block = LinkUseBlock(link)
+	if not block then
 		return nil
 	end
-	return gain, Items.UseBlock(data.lines, LevelPattern()), Items.UpgradeGain(score, equippedScore)
+	return gain, block, Items.UpgradeGain(score, equippedScore)
 end
 
 -- Gain over the worn item in percent, rounded; nil without a positive worn rating or below 1 %.
@@ -762,14 +774,14 @@ end
 
 -- Comparison tooltips: the hovered item (a link) against the worn items shown beside it (`worn`, links).
 -- Returns "hovered", its upgrade state (true or "later") and the gain in percent (option "upgradePercent"),
--- or "worn" and the position of the best worn item in `worn`; nil if neither is clearly better or the data
--- is missing. Same rule as the bag arrows.
+-- or "worn", the position of the best worn item, and whether to show the red arrow as the fourth result.
+-- The red arrow requires a usable item. The comparison can show a weapon without a bag partner.
 function ns.CompareWinner(link, worn)
 	if not Items.db or not Items.db.upgradeArrow or type(link) ~= "string" or ns.Secret(link)
 		or not C_Item.IsEquippableItem(link) then
 		return nil
 	end
-	local score, equippedScore = CompareScores(link)
+	local score, equippedScore, _, _, noPartner = CompareScores(link, true)
 	if not score then
 		return nil
 	end
@@ -782,35 +794,45 @@ function ns.CompareWinner(link, worn)
 		return nil
 	end
 	if direction == "worse" then
-		local slots = ns.EquipSlots(select(4, C_Item.GetItemInfoInstant(link)))
+		local equipLoc = select(4, C_Item.GetItemInfoInstant(link))
+		local slots = ns.EquipSlots(equipLoc)
 		local ranged = slots and slots[1] == INVSLOT_RANGED
+		local offhandLink = (equipLoc == "INVTYPE_2HWEAPON" or (slots and slots[2] == INVSLOT_OFFHAND))
+			and EquippedLink(INVSLOT_OFFHAND)
+		local mainhandLink = offhandLink and EquippedLink(INVSLOT_MAINHAND)
 		local best, bestScore
 		for index, wornLink in ipairs(worn) do
 			if type(wornLink) == "string" and not ns.Secret(wornLink) then
-				local value = Score(wornLink, ranged)
+				local offhand = wornLink == offhandLink and (wornLink ~= mainhandLink or index == 2)
+				local value = Score(wornLink, ranged, offhand)
 				if not bestScore or value > bestScore then
 					best, bestScore = index, value
 				end
 			end
 		end
 		if best then
-			return "worn", best
+			local showWorse = (not noPartner and LinkUpgradeState(link) == "worse")
+				or (noPartner and LinkUseBlock(link) == "ok")
+			return "worn", best, nil, showWorse
 		end
 	end
 	return nil
 end
 
-local function AddRatingLines(tooltip, link, score, equippedScore, humanoidScore, equippedHumanoidScore)
+local function AddRatingLines(tooltip, link, score, equippedScore, humanoidScore, equippedHumanoidScore, noPartner)
 	local _, treeName = GetWeights()
 	local gain = score - equippedScore
 	local percent = gain ~= 0 and Items.UpgradeGain(score, equippedScore)
-	tooltip:AddLine(L.ITEMS_SCORE_LINE:format(score, equippedScore, ns.FormatItemRatingGain(gain, percent),
-		treeName or L.ITEMS_SCORE_DEFAULT), 0.5, 0.7, 1, true)
+	local format = noPartner and L.ITEMS_SCORE_NO_PARTNER or L.ITEMS_SCORE_LINE
+	tooltip:AddLine(format:format(score, equippedScore, ns.FormatItemRatingGain(gain, percent), treeName or L.ITEMS_SCORE_DEFAULT),
+		0.5, 0.7, 1, true)
 	if humanoidScore then
 		tooltip:AddLine(L.ITEMS_SCORE_HUMANOID_LINE:format(humanoidScore, equippedHumanoidScore), 0.8, 0.85, 0.95, true, 8)
 	end
-	local slots = ns.EquipSlots(select(4, C_Item.GetItemInfoInstant(link)))
-	local _, _, procPoints, speedPoints, creatures = Score(link, slots and slots[1] == INVSLOT_RANGED)
+	local equipLoc = select(4, C_Item.GetItemInfoInstant(link))
+	local slots = ns.EquipSlots(equipLoc)
+	local offhand = noPartner and not FitsHand(equipLoc, true) or false
+	local _, _, procPoints, speedPoints, creatures = Score(link, slots and slots[1] == INVSLOT_RANGED, offhand)
 	local apWeight = GetWeights().AP or 0
 	for _, bonus in ipairs(creatures or {}) do
 		tooltip:AddLine(L.ITEMS_SCORE_CREATURE_LINE:format(bonus[2], score + apWeight * bonus[1]), 0.8, 0.85, 0.95, true, 8)
@@ -830,9 +852,9 @@ function ns.AddRecipeScoreLine(tooltip, link)
 		or not C_Item.IsEquippableItem(link) then
 		return
 	end
-	local score, equippedScore, humanoidScore, equippedHumanoidScore = CompareScores(link)
+	local score, equippedScore, humanoidScore, equippedHumanoidScore, noPartner = CompareScores(link, true)
 	if score then
-		AddRatingLines(tooltip, link, score, equippedScore, humanoidScore, equippedHumanoidScore)
+		AddRatingLines(tooltip, link, score, equippedScore, humanoidScore, equippedHumanoidScore, noPartner)
 	end
 end
 
@@ -863,12 +885,12 @@ local function AddScoreLine(tooltip)
 	if not link or ns.Secret(link) or not C_Item.IsEquippableItem(link) then
 		return
 	end
-	local score, equippedScore, humanoidScore, equippedHumanoidScore = CompareScores(link)
+	local score, equippedScore, humanoidScore, equippedHumanoidScore, noPartner = CompareScores(link, true)
 	if not score then
 		return
 	end
 	GameTooltip_AddBlankLineToTooltip(tooltip)
-	AddRatingLines(tooltip, link, score, equippedScore, humanoidScore, equippedHumanoidScore)
+	AddRatingLines(tooltip, link, score, equippedScore, humanoidScore, equippedHumanoidScore, noPartner)
 	tooltip:Show()
 end
 

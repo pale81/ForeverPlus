@@ -456,10 +456,8 @@ end)()
 	-- Comparison tooltips that reveal nothing: worn items come from the slots, in order
 	local update = uv(module.OnInitialize, "UpdateCompareArrows")
 	local savedWinner, savedSlots, savedWorn, savedInfo = ns.CompareWinner, ns.EquipSlots, GetInventoryItemLink, C_Item.GetItemInfoInstant
-	local savedState = ns.ItemLinkUpgradeState
 	local seen
-	ns.CompareWinner = function(_, worn) seen = worn return "worn", 2 end
-	ns.ItemLinkUpgradeState = function() return "worse" end
+	ns.CompareWinner = function(_, worn) seen = worn return "worn", 2, nil, true end
 	ns.EquipSlots = function() return { 11, 12 } end
 	GetInventoryItemLink = function(_, slot) return "item:" .. slot .. ":0:0:0" end
 	C_Item.GetItemInfoInstant = function() return 1, nil, nil, "INVTYPE_FINGER" end
@@ -480,6 +478,9 @@ end)()
 	assert(main.arrow:IsShown() and main.arrow.rotation == math.pi and main.arrow.vertexColor[2] < 0.2
 		and second.arrow:IsShown() and second.arrow.rotation == 0,
 		"the hovered item shows a red down arrow beside the better worn item's green up arrow")
+	ns.CompareWinner = function() return "worn", 2, nil, false end
+	update({ tooltip = main })
+	assert(not main.arrow:IsShown() and second.arrow:IsShown(), "a blocked downgrade only marks the better worn item")
 	ns.CompareWinner = function() return "hovered", true end
 	update({ tooltip = main })
 	assert(not second.arrow:IsShown() and main.arrow:IsShown() and main.arrow.rotation == 0
@@ -502,7 +503,6 @@ end)()
 	ns.CompareWinner = function() return nil end
 	update({ tooltip = main })
 	assert(not main.arrow:IsShown() and not label:IsShown(), "hiding the arrow hides the number")
-	ns.ItemLinkUpgradeState = savedState
 	ns.CompareWinner, ns.EquipSlots, GetInventoryItemLink, C_Item.GetItemInfoInstant = savedWinner, savedSlots, savedWorn, savedInfo
 	print("compare tooltip without GetItem OK")
 end)()
@@ -513,7 +513,7 @@ end)()
 	local update = uv(module.OnInitialize, "UpdateCompareArrows")
 	local hide = uv(module.OnInitialize, "HideCompareArrows")
 	local layout = uv(uv(update, "ShowCompareArrow"), "LayoutCompareArrow")
-	local savedWinner, savedState = ns.CompareWinner, ns.ItemLinkUpgradeState
+	local savedWinner = ns.CompareWinner
 	local savedSecret = issecretvalue
 	local link, wornLink = "item:2234:0:0:0", "item:2235:0:0:0"
 	local function makeTip(baseWidth, titleWidth, initPad)
@@ -551,8 +551,7 @@ end)()
 	local main = makeTip(280, 120)
 	main.GetItem = function() return "Volksmiliz-Umhang", link end
 	main.shoppingTooltips = { worn }
-	ns.CompareWinner = function() return "worn", 1 end
-	ns.ItemLinkUpgradeState = function() return "worse" end
+	ns.CompareWinner = function() return "worn", 1, nil, true end
 	update({ tooltip = main })
 	-- neededWidth = 10 + 180 + 6 + 22 + 6 = 224 -> +24 right padding on narrow worn tooltip
 	assert(worn.pad[1] == 24 and worn:GetWidth() == 224 and worn.setCalls == 1, "narrow worn tooltip widened by exact deficit")
@@ -633,9 +632,9 @@ end)()
 	update({ tooltip = bag })
 	assert(bag.arrow:IsShown(), "the bag arrow remains if Blizzard cannot show a comparison")
 	bag.shoppingTooltips = { worn }
-	ns.ItemLinkUpgradeState = function() return nil end
+	ns.CompareWinner = function() return "worn", 1, nil, false end
 	update({ tooltip = bag })
-	assert(bag.arrow:IsShown() and worn.arrow:IsShown(), "the bag arrow survives missing link ratings during comparison")
+	assert(bag.arrow:IsShown() and worn.arrow:IsShown(), "the comparison preserves a red arrow confirmed by the bag slot")
 	hide()
 	assert(bag.arrow:IsShown() and not worn.arrow:IsShown(), "clearing the comparison keeps the current bag downgrade")
 	clear()
@@ -648,7 +647,7 @@ end)()
 	assert(not bag.arrow:IsShown(), "the upgrade arrow option controls the bag tooltip")
 	GameTooltip = savedTip
 	items.IsBagItemDowngrade, items.db.upgradeArrow, ns.itemSections = savedBagState, savedOption, savedSections
-	ns.CompareWinner, ns.ItemLinkUpgradeState = savedWinner, savedState
+	ns.CompareWinner = savedWinner
 	print("compare tooltip widening and standalone bag downgrade OK")
 end)()
 ;(function()

@@ -150,6 +150,7 @@ Modules\Scout.lua
 Modules\Upgrades.lua
 Modules\Flight.lua
 Modules\FlightTurnIns.lua
+Modules\TaxiDismount.lua
 Modules\Waypoint.lua
 Modules\WaypointBlizzardQuest.lua
 Modules\GuidingWind.lua

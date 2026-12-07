@@ -336,6 +336,7 @@ local PAGES = {
 		{ "InstanceStats", header = L.INSTSTATS_TITLE },
 		{ "DungeonJournal", header = L.JOURNAL_TITLE },
 		{ "Flight", header = L.FLIGHT_TITLE },
+		{ "TaxiDismount", header = L.TAXIDISMOUNT_TITLE },
 		{ "Waypoint", header = L.WAYPOINT_TITLE },
 		{ "RoutePlanner", header = L.ROUTE_TITLE },
 		{ "Scout", header = L.SCOUT_TITLE },

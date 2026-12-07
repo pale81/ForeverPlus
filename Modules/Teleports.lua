@@ -10,6 +10,7 @@ local Teleports = ns:NewModule("Teleports", {
 	defaults = {
 		menu = true,
 		portals = true,
+		cooldowns = true,
 		-- Position of the triangle in the frame of the minimap (see /fp nord).
 		northWidth = 40,
 		northHeight = 30,
@@ -59,31 +60,46 @@ function Teleports.IsTravelSpell(spellID)
 	return travelSpells[spellID] == true
 end
 
-local function Accessible(value)
-	if value == nil or ns.Secret(value) then
+-- Seconds left, 0 when ready or only on the global cooldown, nil when the game keeps it secret (in combat).
+function Teleports.Remaining(start, duration, now)
+	if ns.Secret(start) or ns.Secret(duration) then
 		return nil
 	end
-	return value
-end
-
-local function Remaining(start, duration)
-	start, duration = Accessible(start), Accessible(duration)
 	if start and duration and start > 0 and duration > 1.5 then
-		return math.max(0, start + duration - GetTime())
+		return math.max(0, start + duration - now)
 	end
 	return 0
 end
 
-local function CooldownText(seconds)
-	if seconds >= 3600 then
-		return ("%d h %d min"):format(seconds / 3600, (seconds % 3600) / 60)
-	elseif seconds >= 60 then
-		return ("%d min"):format(math.ceil(seconds / 60))
+-- "23 min", "1 h 5 min", "40 s"; nil when ready or unknown. Minutes round up, so "1 min" lasts until ready.
+function Teleports.CooldownText(seconds)
+	if type(seconds) ~= "number" or seconds <= 0 then
+		return nil
+	elseif math.ceil(seconds) < 60 then
+		return L.TELEPORTS_CD_SECONDS:format(math.ceil(seconds))
 	end
-	return ("%d s"):format(math.ceil(seconds))
+	local minutes = math.ceil(seconds / 60)
+	if minutes < 60 then
+		return L.TELEPORTS_CD_MINUTES:format(minutes)
+	elseif minutes % 60 == 0 then
+		return L.TELEPORTS_CD_HOURS:format(minutes / 60)
+	end
+	return L.TELEPORTS_CD_HOURS_MINUTES:format(math.floor(minutes / 60), minutes % 60)
 end
 
--- List of { kind, id, name, icon, remaining, hearth, portal } for this character.
+local function Cooldown(kind, id)
+	if kind == "item" then
+		local start, duration = C_Container.GetItemCooldown(id)
+		return Teleports.Remaining(start, duration, GetTime())
+	end
+	local cooldown = C_Spell.GetSpellCooldown(id)
+	if not cooldown then
+		return 0
+	end
+	return Teleports.Remaining(cooldown.startTime, cooldown.duration, GetTime())
+end
+
+-- List of { kind, id, name, icon, remaining, hearth, portal } for this character; remaining is 0 when secret.
 function Teleports:Collect()
 	local list = {}
 	for _, entry in ipairs(ENTRIES) do
@@ -94,7 +110,7 @@ function Teleports:Collect()
 				if (C_Item.GetItemCount(id) or 0) > 0 then
 					name = C_Item.GetItemNameByID(id) or (C_Item.GetItemInfo(id))
 					icon = C_Item.GetItemIconByID(id)
-					remaining = Remaining(C_Container.GetItemCooldown(id))
+					remaining = Cooldown(kind, id)
 					if not name then
 						C_Item.RequestLoadItemDataByID(id)
 						name = "item:" .. id
@@ -103,8 +119,7 @@ function Teleports:Collect()
 			elseif IsPlayerSpell(id) then
 				name = C_Spell.GetSpellName(id)
 				icon = C_Spell.GetSpellTexture(id)
-				local cooldown = C_Spell.GetSpellCooldown(id)
-				remaining = cooldown and Remaining(cooldown.startTime, cooldown.duration) or 0
+				remaining = Cooldown(kind, id)
 			end
 			if name then
 				list[#list + 1] = {
@@ -121,7 +136,28 @@ end
 -- Menu
 ---------------------------------------------------------------------------
 local ROW_HEIGHT, WIDTH = 26, 300
-local menu, rows
+local menu, rows, ticker
+
+-- Right column: where the hearthstone is bound, then the cooldown in red (nothing while it is secret).
+local function RightText(entry, remaining)
+	local bound = entry.hearth and L.TELEPORTS_BOUND:format(GetBindLocation() or "?")
+	local cooldown = Teleports.db.cooldowns and Teleports.CooldownText(remaining)
+	cooldown = cooldown and ("|cffff4040" .. cooldown .. "|r")
+	if bound and cooldown then
+		return bound .. "  " .. cooldown
+	end
+	return bound or cooldown or ""
+end
+
+-- Once a second while the menu is open, so a cooldown counts down and "ready" shows without reopening.
+local function UpdateCooldowns()
+	for _, row in ipairs(rows) do
+		local entry = row.entry
+		if entry and row:IsShown() then
+			row.Right:SetText(RightText(entry, Cooldown(entry.kind, entry.id)))
+		end
+	end
+end
 
 local function CreateRow(index)
 	local row = CreateFrame("Button", nil, menu, "SecureActionButtonTemplate")
@@ -169,9 +205,16 @@ local function CreateMenu()
 	end)
 	menu:HookScript("OnShow", function(self)
 		self:RegisterEvent("GLOBAL_MOUSE_DOWN")
+		if Teleports.db.cooldowns and not ticker then
+			ticker = ns.NewTicker("Teleports: cooldowns", 1, UpdateCooldowns)
+		end
 	end)
 	menu:HookScript("OnHide", function(self)
 		self:UnregisterEvent("GLOBAL_MOUSE_DOWN")
+		if ticker then
+			ticker:Cancel()
+			ticker = nil
+		end
 	end)
 end
 
@@ -220,17 +263,13 @@ function Teleports:ShowMenu()
 			y = y - ROW_HEIGHT
 			row.Icon:SetTexture(entry.icon)
 			row.Text:SetText(entry.name)
-			local right = ""
-			if entry.remaining > 0 then
-				right = "|cffff4040" .. CooldownText(entry.remaining) .. "|r"
-			elseif entry.hearth then
-				right = L.TELEPORTS_BOUND:format(GetBindLocation() or "?")
-			end
-			row.Right:SetText(right)
+			row.entry = entry
+			row.Right:SetText(RightText(entry, entry.remaining))
 			row:SetAttribute("type", entry.kind)
 			row:SetAttribute(entry.kind, entry.kind == "item" and ("item:" .. entry.id) or entry.name)
 			row:Show()
 		else
+			row.entry = nil
 			row:Hide()
 		end
 	end
@@ -359,4 +398,5 @@ end
 Teleports.options = {
 	{ key = "menu", type = "toggle", name = L.TELEPORTS_MENU, desc = L.TELEPORTS_MENU_DESC, new = true },
 	{ key = "portals", type = "toggle", name = L.TELEPORTS_PORTALS, desc = L.TELEPORTS_PORTALS_DESC, parent = "menu", new = true },
+	{ key = "cooldowns", type = "toggle", name = L.TELEPORTS_COOLDOWNS, desc = L.TELEPORTS_COOLDOWNS_DESC, parent = "menu", new = true },
 }

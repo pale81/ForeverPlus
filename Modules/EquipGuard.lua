@@ -40,33 +40,43 @@ local RIDING_TRINKETS = {
 	[32863] = true, -- Skybreaker Whip
 }
 
--- Verified Forever reagent item IDs (Data/VendorItemsEG.lua) and spell IDs (trainers.json).
+-- Verified Forever reagent item IDs (Data/VendorItemsEG.lua) and spell IDs (trainers.json, talent_scan.enUS.json;
+-- the reagent of each spell in SpellReagents, Forever build 1.60.1.71037).
 -- Each rule triggers only when the character actually knows at least one of its spells.
+-- min: needed for an instance; warn: SupplyWatch warns once the count drops below it.
 local CLASS_REAGENTS = {
 	SHAMAN = {
-		{ spells = { 20608 }, items = { 17030 }, min = 1, fallbackKey = "EQUIPGUARD_REAGENT_ANKH" },
+		{ spells = { 20608 }, items = { 17030 }, min = 1, warn = 2, fallbackKey = "EQUIPGUARD_REAGENT_ANKH" },
 	},
 	WARLOCK = {
-		{ spells = { 693, 20752, 20755, 20756, 20757, 698 }, items = { 6265 }, min = 3, fallbackKey = "EQUIPGUARD_REAGENT_SHARD" },
+		{ spells = { 693, 20752, 20755, 20756, 20757, 698 }, items = { 6265 }, min = 3, warn = 3, fallbackKey = "EQUIPGUARD_REAGENT_SHARD" },
 	},
 	PALADIN = {
-		{ spells = { 19752 }, items = { 17033 }, min = 1, fallbackKey = "EQUIPGUARD_REAGENT_DIVINITY" },
-		{ spells = { 25898, 25782, 25916, 25894, 25918 }, items = { 21177 }, min = 5, fallbackKey = "EQUIPGUARD_REAGENT_KINGS" },
+		{ spells = { 19752 }, items = { 17033 }, min = 1, warn = 1, fallbackKey = "EQUIPGUARD_REAGENT_DIVINITY" },
+		{ spells = { 25898, 25782, 25916, 25894, 25918 }, items = { 21177 }, min = 5, warn = 10, fallbackKey = "EQUIPGUARD_REAGENT_KINGS" },
 	},
 	DRUID = {
-		{ spells = { 20484, 20739, 20742, 20747, 20748 }, items = { 17034, 17035, 17036, 17037, 17038 }, min = 1, fallbackKey = "EQUIPGUARD_REAGENT_SEED" },
-		{ spells = { 21849, 21850 }, items = { 17021, 17026 }, min = 2, fallbackKey = "EQUIPGUARD_REAGENT_WILD" },
+		{ spells = { 20484, 20739, 20742, 20747, 20748 }, items = { 17034, 17035, 17036, 17037, 17038 }, min = 1, warn = 1, fallbackKey = "EQUIPGUARD_REAGENT_SEED" },
+		{ spells = { 21849, 21850 }, items = { 17021, 17026 }, min = 2, warn = 5, fallbackKey = "EQUIPGUARD_REAGENT_WILD" },
 	},
 	PRIEST = {
-		{ spells = { 21562, 21564 }, items = { 17028, 17029 }, min = 2, fallbackKey = "EQUIPGUARD_REAGENT_CANDLE" },
+		{ spells = { 21562, 21564 }, items = { 17028, 17029 }, min = 2, warn = 5, fallbackKey = "EQUIPGUARD_REAGENT_CANDLE" },
 	},
 	MAGE = {
-		{ spells = { 23028 }, items = { 17020 }, min = 2, fallbackKey = "EQUIPGUARD_REAGENT_POWDER" },
+		{ spells = { 23028 }, items = { 17020 }, min = 2, warn = 5, fallbackKey = "EQUIPGUARD_REAGENT_POWDER" },
+		{ spells = { 3561, 3562, 3563, 3565, 3566, 3567, 1297659 }, items = { 17031 }, min = 1, warn = 2, fallbackKey = "EQUIPGUARD_REAGENT_TELEPORT" },
+		{ spells = { 10059, 11416, 11417, 11418, 11419, 11420 }, items = { 17032 }, min = 1, warn = 2, fallbackKey = "EQUIPGUARD_REAGENT_PORTAL" },
 	},
 	ROGUE = {
-		{ spells = { 1856, 1857 }, items = { 5140 }, min = 1, fallbackKey = "EQUIPGUARD_REAGENT_FLASH" },
+		{ spells = { 1856, 1857 }, items = { 5140 }, min = 1, warn = 3, fallbackKey = "EQUIPGUARD_REAGENT_FLASH" },
 	},
 }
+EquipGuard.CLASS_REAGENTS = CLASS_REAGENTS
+
+-- Ammo below this counts as low (instance check and SupplyWatch).
+function EquipGuard.MinAmmo(classToken)
+	return classToken == "HUNTER" and HUNTER_MIN_AMMO or OTHER_MIN_AMMO
+end
 
 local banner
 local hideTimer
@@ -109,6 +119,7 @@ local function HasAmmoWeapon()
 	local crossbow = ns.Number(sub and sub.Crossbow, 18)
 	return subClassID == bows or subClassID == guns or subClassID == crossbow
 end
+EquipGuard.HasAmmoWeapon = HasAmmoWeapon
 
 local function ItemDisplayName(itemID, fallback)
 	local name = C_Item and C_Item.GetItemNameByID and PlainString(C_Item.GetItemNameByID(itemID))
@@ -117,6 +128,7 @@ local function ItemDisplayName(itemID, fallback)
 	end
 	return name or fallback or tostring(itemID)
 end
+EquipGuard.ItemDisplayName = ItemDisplayName
 
 local function KnowsAnySpell(spellList)
 	if not (C_SpellBook and C_SpellBook.IsSpellKnown) then
@@ -130,6 +142,7 @@ local function KnowsAnySpell(spellList)
 	end
 	return false
 end
+EquipGuard.KnowsAnySpell = KnowsAnySpell
 
 local function SavedWeapons()
 	local saved = EquipGuard.cdb and EquipGuard.cdb.lastWeapons
@@ -263,7 +276,7 @@ function EquipGuard.CollectIssues(context)
 
 		if HasAmmoWeapon() and GetInventoryItemCount then
 			local _, classToken = UnitClass("player")
-			local minAmmo = classToken == "HUNTER" and HUNTER_MIN_AMMO or OTHER_MIN_AMMO
+			local minAmmo = EquipGuard.MinAmmo(classToken)
 			local ammoCount = ns.Number(GetInventoryItemCount("player", AMMO_SLOT), 0)
 			if ammoCount < minAmmo then
 				issues[#issues + 1] = {

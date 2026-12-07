@@ -206,6 +206,7 @@ Modules\EmoteVoice.lua
 Modules\AutoEmotes.lua
 Modules\Durability.lua
 Modules\EquipGuard.lua
+Modules\SupplyWatch.lua
 Modules\WeaponSkill.lua
 Data\MacroIcons.lua
 Modules\MacroIcons.lua

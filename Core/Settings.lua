@@ -285,6 +285,7 @@ local PAGES = {
 		{ "Upgrades", header = L.UPGRADES_TITLE },
 		{ "Durability" },
 		{ "EquipGuard", header = L.EQUIPGUARD_TITLE },
+		{ "SupplyWatch", header = L.SUPPLYWATCH_TITLE },
 		{ "Items", header = L.ITEMS_LOOT, keys = Keys("fastLoot", "destroyPrompt", "autoBind", "autoEquipBind", "deleteText", "rollCounts") },
 		{ "LootRoll", header = L.LOOTROLL_TITLE },
 		{ "Auction", header = L.AUCTION_TITLE },

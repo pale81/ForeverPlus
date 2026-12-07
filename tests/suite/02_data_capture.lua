@@ -771,17 +771,87 @@ end)()
 	local oldPrint = ns.PrintAlways
 	ns.PrintAlways = function(fmt, ...) printed[#printed + 1] = fmt:format(...) end
 	UnitClassification = function(unit) return unit == "nameplate1" and "rareelite" or "normal" end
-	UnitIsDead = function() return false end
-	UnitGUID = function(unit) return "Creature-" .. unit end
+	local combat, dead, focus, target, rareGUID = false, false, nil, nil, "Creature-rare"
+	local oldCombat, oldCreateFrame, oldDriver = InCombatLockdown, CreateFrame, rawget(_G, "RegisterStateDriver")
+	local button
+	InCombatLockdown = function() return combat end
+	CreateFrame = function(kind, name, parent, template)
+		local frame = oldCreateFrame(kind, name, parent, template)
+		if template == "UIPanelButtonTemplate, SecureActionButtonTemplate" then
+			button = frame
+			frame.SetText = function(self, text) self.label = text end
+		end
+		return frame
+	end
+	RegisterStateDriver = function(_, state, condition)
+		assert(not combat and state == "visibility" and condition == "[combat] hide; show", "secure combat visibility")
+	end
+	UnitIsDead = function() return dead end
+	UnitGUID = function(unit)
+		if unit == "nameplate1" then return rareGUID end
+		if unit == "focus" then return focus end
+		if unit == "target" then return target end
+	end
 	UnitName = function() return "Mor'Ladim" end
 	UnitLevel = function() return 35 end
 	PlaySound = function() sounds = sounds + 1 end
-	local onNameplate = uv(scout.OnLogin, "OnNameplate")
-	for _, unit in ipairs({ "nameplate1", "nameplate1", "nameplate2" }) do
-		onNameplate(nil, "NAME_PLATE_UNIT_ADDED", unit)
+	local listeners = uv(ns.RegisterEvent, "listeners")
+	local function Fire(event, unit)
+		local handler = listeners[event] and listeners[event][scout]
+		if handler then handler(scout, event, unit) end
 	end
+	local function DetectRare() Fire("NAME_PLATE_UNIT_ADDED", "nameplate1") end
+	local function PreClick() button:GetScript("PreClick")(button) return button:GetAttribute("macrotext") end
+	DetectRare()
+	DetectRare()
+	Fire("NAME_PLATE_UNIT_ADDED", "nameplate2")
 	assert(#printed == 1 and printed[1]:find("Mor'Ladim", 1, true) and printed[1]:find("35", 1, true) and sounds == 1,
 		"a rare is announced once")
+	assert(button:IsShown() and button.label == ns.L.SCOUT_TARGET_BUTTON and button:GetAttribute("type") == "macro"
+		and PreClick() == "/targetexact [nocombat] Mor'Ladim" and not focus, "offer targeting outside combat on click")
+	target = "Creature-other"
+	Fire("PLAYER_TARGET_CHANGED")
+	assert(button.label == ns.L.SCOUT_TARGET_BUTTON, "a different GUID, even for a namesake, cannot be focused")
+	target = rareGUID
+	Fire("PLAYER_TARGET_CHANGED")
+	assert(button.label == ns.L.SCOUT_FOCUS_BUTTON and PreClick() == "/focus [@target,nocombat,exists,nodead]",
+		"focus the verified target outside combat on click")
+	target = "Creature-other"
+	assert(not PreClick(), "reject a target change before the focus click")
+	Fire("PLAYER_TARGET_CHANGED")
+	combat = true
+	Fire("NAME_PLATE_UNIT_REMOVED", "nameplate1")
+	DetectRare()
+	local queue = ns.CorePrivate.regenQueue
+	assert(#queue == 1 and button:IsShown(), "defer and coalesce protected changes in combat")
+	combat = false
+	ns.CorePrivate.regenQueue = {}
+	queue[1]()
+	assert(button:IsShown(), "offer the still present rare after combat")
+	rareGUID = "Creature-other-rare"
+	assert(not PreClick(), "refuse a recycled nameplate before the secure action")
+	rareGUID = "Creature-rare"
+	DetectRare()
+	dead = true
+	Fire("UNIT_HEALTH", "nameplate1")
+	assert(not button:IsShown() and not PreClick(), "dismiss a dead rare even while the plate remains")
+	dead = false
+	DetectRare()
+	focus = rareGUID
+	Fire("PLAYER_FOCUS_CHANGED")
+	assert(not button:IsShown(), "dismiss the button after the rare is focused")
+	focus = nil
+	DetectRare()
+	Fire("NAME_PLATE_UNIT_REMOVED", "nameplate1")
+	assert(not button:IsShown(), "dismiss the button when the plate disappears")
+	DetectRare()
+	scout.db.rareFocus = false
+	scout:OnOptionChanged()
+	DetectRare()
+	assert(not button:IsShown() and #printed == 1, "the focus option stays off and does not change chat cooldown")
+	scout.db.rareFocus = true
+	scout:OnOptionChanged()
+	InCombatLockdown, CreateFrame, RegisterStateDriver = oldCombat, oldCreateFrame, oldDriver
 	ns.PrintAlways = oldPrint
 	for _, key in ipairs(globals) do _G[key] = saved[key] end
 	ns.db.gatherNodes, C_Item = oldNodes, oldItem

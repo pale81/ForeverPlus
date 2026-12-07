@@ -9,6 +9,7 @@ local Scout = ns:NewModule("Scout", {
 	order = 12.5,
 	defaults = {
 		rareAlert = true,
+		rareFocus = true,
 		rareSound = true,
 		rareSoundChoice = "warning",
 		gatherRecord = true,
@@ -834,18 +835,106 @@ end)
 ---------------------------------------------------------------------------
 -- Rare creatures
 ---------------------------------------------------------------------------
+local FOCUS_MACRO = "/focus [@target,nocombat,exists,nodead]"
+local rareFocusButton, pendingRare, focusUpdateQueued, trackingRare
+
+local function UnitMatches(unit, guid)
+	local current = UnitGUID(unit)
+	return not ns.Secret(current) and current == guid
+end
+
+local function RareStillPresent()
+	if not pendingRare or not UnitMatches(pendingRare.unit, pendingRare.guid) then return false end
+	local dead = UnitIsDead(pendingRare.unit)
+	return not ns.Secret(dead) and not dead
+end
+
+local function GetRareMacro()
+	return UnitMatches("target", pendingRare.guid) and FOCUS_MACRO or pendingRare.targetMacro
+end
+
+local function RefreshRareFocus()
+	if focusUpdateQueued then return end
+	focusUpdateQueued = true
+	ns.RunOutOfCombat(function()
+		focusUpdateQueued = false
+		if not RareStillPresent() or UnitMatches("focus", pendingRare.guid) then pendingRare = nil end
+		local track = pendingRare ~= nil
+		if trackingRare ~= track then
+			trackingRare = track
+			Scout:ToggleEvent("PLAYER_TARGET_CHANGED", track, RefreshRareFocus)
+			Scout:ToggleEvent("PLAYER_FOCUS_CHANGED", track, RefreshRareFocus)
+			Scout:ToggleEvent("PLAYER_REGEN_ENABLED", track, RefreshRareFocus)
+			Scout:ToggleEvent("UNIT_HEALTH", track, function(_, _, unit)
+				if pendingRare and not ns.Secret(unit) and unit == pendingRare.unit and not RareStillPresent() then RefreshRareFocus() end
+			end)
+		end
+		if not pendingRare and not rareFocusButton then return end
+
+		if not rareFocusButton then
+			local holder = CreateFrame("Frame", nil, UIParent)
+			RegisterStateDriver(holder, "visibility", "[combat] hide; show")
+			local button = CreateFrame("Button", nil, holder, "UIPanelButtonTemplate, SecureActionButtonTemplate")
+			button:SetPoint("BOTTOM", UIParent, "BOTTOM", 0, 230)
+			button:SetSize(180, 25)
+			button:RegisterForClicks("LeftButtonUp")
+			button:SetAttribute("useOnKeyDown", false)
+			button:SetAttribute("type", "macro")
+			button.rareName = button:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+			button.rareName:SetPoint("BOTTOM", button, "TOP", 0, 3)
+			button.rareName:SetWidth(270)
+			button.rareName:SetWordWrap(false)
+			button:HookScript("PreClick", ns.Measured("Scout: validate focus click", function(self)
+				if InCombatLockdown() then return end
+				if not RareStillPresent() or UnitMatches("focus", pendingRare.guid)
+					or self:GetAttribute("macrotext") ~= GetRareMacro() then
+					ns.RunOutOfCombat(function() self:SetAttribute("macrotext", nil) end)
+				end
+			end))
+			button:HookScript("PostClick", ns.Measured("Scout: refresh focus button", RefreshRareFocus))
+			rareFocusButton = button
+		end
+
+		-- Nameplate tokens can identify the rare in Lua, but cannot be used as action targets.
+		-- Only focus the current target after checking that it has the rare's GUID.
+		local macro = pendingRare and GetRareMacro()
+		rareFocusButton:SetAttribute("macrotext", macro)
+		rareFocusButton:SetText(macro == FOCUS_MACRO and L.SCOUT_FOCUS_BUTTON or L.SCOUT_TARGET_BUTTON)
+		rareFocusButton.rareName:SetText(pendingRare and pendingRare.name or "")
+		rareFocusButton:SetShown(macro ~= nil)
+	end)
+end
+
+local function ClearRareFocus()
+	if not pendingRare then return end
+	pendingRare = nil
+	RefreshRareFocus()
+end
+
+local function OnNameplateRemoved(_, _, unit)
+	if pendingRare and not ns.Secret(unit) and pendingRare.unit == unit then ClearRareFocus() end
+end
+
 local function OnNameplate(_, _, unit)
 	if ns.Secret(unit) or type(unit) ~= "string" then return end
 	local classification, dead, guid = UnitClassification(unit), UnitIsDead(unit), UnitGUID(unit)
 	if ns.Secret(classification) or ns.Secret(dead) or ns.Secret(guid) or not RARE[classification] or dead or not guid then
 		return
 	end
-	if not Scout.ShouldAnnounce(guid, GetTime(), announced) then return end
-	local name, level = UnitName(unit), UnitLevel(unit)
-	if ns.Secret(name) or type(name) ~= "string" then return end
-	level = ns.Number(level)
-	ns.PrintAlways(L.SCOUT_RARE, name, level and level > 0 and tostring(level) or "??")
-	if Scout.db.rareSound then ns.AlertSounds.PlayWarning(Scout.db.rareSoundChoice) end
+	local shouldAnnounce = Scout.ShouldAnnounce(guid, GetTime(), announced)
+	local name = PlainText(UnitName(unit))
+	if not name then return end
+	if shouldAnnounce then
+		local level = ns.Number(UnitLevel(unit))
+		ns.PrintAlways(L.SCOUT_RARE, name, level and level > 0 and tostring(level) or "??")
+		if Scout.db.rareSound then ns.AlertSounds.PlayWarning(Scout.db.rareSoundChoice) end
+	end
+	if Scout.db.rareFocus then
+		local targetMacro
+		if not name:find("[%c%[%];]") then targetMacro = "/targetexact [nocombat] " .. name end
+		pendingRare = { unit = unit, guid = guid, name = name, targetMacro = targetMacro }
+		RefreshRareFocus()
+	end
 end
 
 local function SyncGatherEvents()
@@ -859,8 +948,16 @@ local function SyncGatherEvents()
 	Scout:ToggleEvent("MODIFIER_STATE_CHANGED", Scout.db.gatherMap and Scout.db.gatherTooltipShift ~= false, OnModifierChanged)
 end
 
+local function SyncRareEvents()
+	Scout:ToggleEvent("NAME_PLATE_UNIT_ADDED", Scout.db.rareAlert, OnNameplate)
+	local showFocus = Scout.db.rareAlert and Scout.db.rareFocus
+	Scout:ToggleEvent("NAME_PLATE_UNIT_REMOVED", showFocus, OnNameplateRemoved)
+	Scout:ToggleEvent("PLAYER_LEAVING_WORLD", showFocus, ClearRareFocus)
+	if not showFocus then ClearRareFocus() end
+end
+
 function Scout:OnOptionChanged()
-	self:ToggleEvent("NAME_PLATE_UNIT_ADDED", self.db.rareAlert, OnNameplate)
+	SyncRareEvents()
 	SyncGatherEvents()
 	if self.db.gatherMap then
 		ns.MapSymbols.Setup()
@@ -875,7 +972,7 @@ function Scout:OnLogin()
 	if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum.TooltipDataType and Enum.TooltipDataType.Object then
 		TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Object, ns.Measured("Scout: object tooltip", OnObjectTooltip))
 	end
-	self:ToggleEvent("NAME_PLATE_UNIT_ADDED", self.db.rareAlert, OnNameplate)
+	SyncRareEvents()
 	SyncGatherEvents()
 	ns.OnAddOnLoaded("Blizzard_WorldMap", function()
 		if self.db.gatherMap then
@@ -886,6 +983,7 @@ end
 
 Scout.options = {
 	{ key = "rareAlert", type = "toggle", name = L.SCOUT_RARE_OPTION, desc = L.SCOUT_RARE_OPTION_DESC },
+	{ key = "rareFocus", type = "toggle", name = L.SCOUT_FOCUS_OPTION, desc = L.SCOUT_FOCUS_DESC, parent = "rareAlert" },
 	{ key = "rareSound", type = "toggle", name = L.SCOUT_RARE_SOUND, parent = "rareAlert" },
 	{ key = "rareSoundChoice", type = "dropdown", name = L.ITEMS_FULL_SOUND_CHOICE, parent = "rareSound",
 		values = function() return ns.AlertSounds.WarningChoices() end },

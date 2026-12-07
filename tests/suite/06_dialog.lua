@@ -90,6 +90,47 @@
 	print("dialog OK")
 end)()
 ;(function()
+	local mover = ns:GetModule("Mover")
+	local name = "ForeverPlusDialogBubble"
+	local bubble = {
+		GetName = function() return name end,
+		GetParent = function() return UIParent end,
+		IsForbidden = function() return false end,
+		IsObjectType = function(_, kind) return kind == "Frame" end,
+		IsMouseWheelEnabled = function() return true end,
+		GetTop = function() error("Can't measure restricted regions") end,
+		GetLeft = function() error("Can't measure restricted regions") end,
+	}
+	local child = {
+		GetParent = function() return bubble end,
+		IsForbidden = bubble.IsForbidden,
+		IsObjectType = bubble.IsObjectType,
+	}
+	local catcher = upvalue(upvalue(mover.UpdateCatcher, "UpdateCatcherTarget"), "catcher")
+	local savedFoci, savedAlt = GetMouseFoci, IsAltKeyDown
+	local savedPosition, savedUnlock = ns.db.frames[name], ns.db.unlocked[name]
+	local position = { x = 10, y = 30, scale = 1.1 }
+	ns.db.frames[name], ns.db.unlocked[name] = position, true
+	for _, region in ipairs({ bubble, child }) do
+		GetMouseFoci = function() return { region } end
+		for _, alt in ipairs({ false, true }) do
+			IsAltKeyDown = function() return alt end
+			for _, button in ipairs({ "RightButton", "LeftButton", "MiddleButton" }) do
+				mover:GLOBAL_MOUSE_DOWN("GLOBAL_MOUSE_DOWN", button)
+				assert(not ns.MoverPrivate.moving and ns.db.unlocked[name], "dialog clicks do not move or lock the bubble")
+			end
+		end
+		mover:MODIFIER_STATE_CHANGED("MODIFIER_STATE_CHANGED", "LCTRL", 1)
+		assert(rawget(catcher, "target") == nil, "Ctrl-wheel does not target the dialog")
+		mover:MODIFIER_STATE_CHANGED("MODIFIER_STATE_CHANGED", "LCTRL", 0)
+	end
+	assert(ns.db.frames[name] == position, "dialog input leaves the old position alone")
+	mover:OnInitialize()
+	assert(ns.db.frames[name] == nil and ns.db.unlocked[name] == nil, "reload drops the obsolete bubble position and unlock")
+	ns.db.frames[name], ns.db.unlocked[name] = savedPosition, savedUnlock
+	GetMouseFoci, IsAltKeyDown = savedFoci, savedAlt
+end)()
+;(function()
 	-- Voiced lines stay compact after completion, even in voice-only mode.
 	local dialog = ns:GetModule("Dialog")
 	local blocks = { { title = "Die Jagd" }, { text = "Worte", speech = true }, { text = "Ziel", objective = true },

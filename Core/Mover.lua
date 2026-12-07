@@ -18,12 +18,13 @@ local Mover = ns:NewModule("Mover", {
 
 local MIN_SCALE, MAX_SCALE, SCALE_STEP = 0.5, 2.0, 0.05
 
--- Frames handled elsewhere (chat has its own movement, tooltips follow the cursor).
+-- Frames positioned elsewhere, including the dialog bubble on a restricted NPC nameplate.
 local blocked = {
 	UIParent = true,
 	WorldFrame = true,
 	GameTooltip = true,
 	ItemRefTooltip = true,
+	ForeverPlusDialogBubble = true,
 }
 
 local hooked = {}    -- frames with an OnShow re-apply hook
@@ -569,6 +570,8 @@ local LEGACY_LOCKS = {
 
 local function Migrate()
 	local db = ns.db
+	-- The dialog module controls the bubble's position in every display mode.
+	P.saved.ForeverPlusDialogBubble, db.unlocked.ForeverPlusDialogBubble = nil, nil
 	for _, legacy in ipairs(LEGACY_LOCKS) do
 		local moduleDB = db.modules[legacy[1]]
 		if moduleDB then

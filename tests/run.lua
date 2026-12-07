@@ -49,6 +49,7 @@ for _, part in ipairs({
 	"03_quests.lua",
 	"04_tooltip.lua",
 	"05_tooltip.lua",
+	"05_nameplate_text.lua",
 	"06_dialog.lua",
 	"dungeon_offer_icons.lua",
 	"07_dialog.lua",

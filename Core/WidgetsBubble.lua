@@ -159,6 +159,10 @@ local function RestoreHiddenPlate(plate)
 	if CanTouchFrame(info.highlight) and info.highlight.SetAlpha then
 		info.highlight:SetAlpha(info.highlightAlpha or 0.25)
 	end
+	-- Plain-text nameplates (QoL) take the plate back over.
+	if ns.OnHiddenPlateRestored then
+		ns.OnHiddenPlateRestored(plate)
+	end
 end
 
 local function RestoreAllHiddenPlates()

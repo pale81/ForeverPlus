@@ -869,3 +869,50 @@ end)()
 	qol:UpdateNameplates()
 	print("bubble anchor nameplate hiding OK")
 end)()
+;(function()
+	-- Plain-text nameplates: a friendly NPC plate hidden under a speech bubble returns as text, not as the bar.
+	local qol = ns:GetModule("QoL")
+	local db = qol.db
+	local saved = {
+		C_NamePlate, UnitExists, UnitIsFriend, UnitIsPlayer, UnitCanAttack, UnitName, UnitIsUnit,
+		db.nameplatesTargetText, db.nameplatesTargetTextScope, db.nameplatesFade,
+	}
+	local uf = { unit = "nameplate1", a = 1 }
+	function uf:GetAlpha() return self.a end
+	function uf:SetAlpha(a) self.a = a end
+	function uf:IsForbidden() return false end
+	local plate = { unitToken = "nameplate1", UnitFrame = uf }
+	function plate:IsForbidden() return false end
+	C_NamePlate = {
+		GetNamePlates = function() return { plate } end,
+		GetNamePlateForUnit = function(u) return (u == "nameplate1" or u == "target") and plate or nil end,
+	}
+	UnitExists = function(u) return u == "nameplate1" or u == "target" end
+	UnitIsFriend = function() return true end
+	UnitIsPlayer = function() return false end
+	UnitCanAttack = function() return false end
+	UnitName = function() return "Bethaine Flinthammer" end
+	UnitIsUnit = function(a, b) return a == b end
+	local getOverlay = uv(uv(uv(qol.UpdateNameplates, "UpdateAllTextPlates"), "UpdateTextPlate"), "GetTargetTextOverlay")
+
+	db.nameplatesTargetText, db.nameplatesTargetTextScope, db.nameplatesFade = true, "friendly", false
+	qol:UpdateNameplates()
+	local overlay = getOverlay(plate)
+	assert(uf.a == 0 and overlay:IsShown(), "friendly NPC plate starts as plain text")
+
+	-- The NPC speaks: its plate hides under the bubble, a target change meanwhile clears the text.
+	ns.SetBubblePlate(plate, "say", true)
+	uv(qol.UpdateNameplates, "OnTargetChanged")()
+	assert(uf.a == 0 and not overlay:IsShown(), "plate and text stay hidden under the bubble")
+
+	-- The bubble ends: the plate must come back as text, not as Blizzard's health bar.
+	overlay.Text.SetText = function(self, t) self._text = t end
+	ns.SetBubblePlate(nil, "say")
+	assert(uf.a == 0, "UnitFrame stays hidden after the bubble: " .. tostring(uf.a))
+	assert(overlay:IsShown() and overlay.Text._text == "Bethaine Flinthammer", "text returns after the bubble")
+
+	C_NamePlate, UnitExists, UnitIsFriend, UnitIsPlayer, UnitCanAttack, UnitName, UnitIsUnit,
+		db.nameplatesTargetText, db.nameplatesTargetTextScope, db.nameplatesFade = unpack(saved, 1, 10)
+	qol:UpdateNameplates()
+	print("text nameplate after bubble OK")
+end)()

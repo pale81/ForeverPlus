@@ -314,7 +314,7 @@ local PAGES = {
 		{ "ConsumeMacros", header = L.CONSUMEMACROS_TITLE },
 	},
 	{ group = 3, title = L.PAGE_COMBAT,
-		{ "QoL", header = L.QOL_NAMEPLATES_HEADER, keys = Keys("nameplatesCombat", "nameplatesFade", "nameplatesTargetFull", "nameplatesFadeCombat", "nameplatesFadeAmount") },
+		{ "QoL", header = L.QOL_NAMEPLATES_HEADER, keys = Keys("nameplatesCombat", "nameplatesFade", "nameplatesTargetFull", "nameplatesFadeCombat", "nameplatesFadeAmount", "nameplatesTargetText", "nameplatesTargetTextScope") },
 		{ "QoL", header = L.QOL_ERRORS_HEADER, keys = Keys("hideErrors") },
 		{ "CombatText", header = L.COMBATTEXT_TITLE },
 		{ "MeterReset", header = L.METER_TITLE },

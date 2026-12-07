@@ -1,0 +1,244 @@
+-- QoL: nameplates as plain text.
+(function()
+	-- Nameplates as plain text (friendly default, all option, nearby non-target plates, class/reaction colour, fade & secret safety).
+	local qol = ns:GetModule("QoL")
+	local saved = {
+		C_NamePlate, UnitExists, UnitName, UnitIsFriend, UnitCanAttack, UnitIsPlayer, UnitClass,
+		C_ClassColor, GameTooltip_UnitColor, UnitIsUnit, issecretvalue, InCombatLockdown,
+		qol.db.nameplatesTargetText, qol.db.nameplatesTargetTextScope, qol.db.nameplatesFade, qol.db.nameplatesFadeAmount,
+	}
+	local function MakePlate(unitToken, forbidden)
+		local uf = {
+			a = 1,
+			unit = unitToken,
+			IsForbidden = function() return forbidden or false end,
+			SetAlpha = function(self, a) self.a = a end,
+			GetAlpha = function(self) return self.a end,
+		}
+		return {
+			unitToken = unitToken,
+			IsForbidden = function() return forbidden or false end,
+			UnitFrame = uf,
+		}
+	end
+	local friendlyPlate = MakePlate("nameplate1", false)
+	local enemyPlate = MakePlate("nameplate2", false)
+	local nearbyEnemyPlate = MakePlate("nameplate3", false)
+	local forbiddenPlate = MakePlate("nameplate4", true)
+	local currentTarget = nil
+	local unitInfo = {
+		nameplate1 = { name = "Nori Pridedrift", friend = true, attack = false, player = false, r = 0.2, g = 0.9, b = 0.2 },
+		nameplate2 = { name = "Kobold", friend = false, attack = true, player = false, r = 1, g = 0.2, b = 0.2 },
+		nameplate3 = { name = "Trogg", friend = false, attack = true, player = false, r = 1, g = 0.85, b = 0.2 },
+		nameplate4 = { name = "SecretFriend", friend = true, attack = false, player = true },
+	}
+	local function InfoFor(u)
+		if u == "target" then
+			return currentTarget and unitInfo[currentTarget.unitToken] or nil
+		end
+		return unitInfo[u]
+	end
+	local activePlates = { friendlyPlate, enemyPlate, nearbyEnemyPlate }
+	C_NamePlate = {
+		GetNamePlates = function() return activePlates end,
+		GetNamePlateForUnit = function(unit)
+			if unit == "target" then return currentTarget end
+			if unit == "nameplate1" then return friendlyPlate end
+			if unit == "nameplate2" then return enemyPlate end
+			if unit == "nameplate3" then return nearbyEnemyPlate end
+			if unit == "nameplate4" then return forbiddenPlate end
+			return nil
+		end,
+	}
+	UnitExists = function(u) return InfoFor(u) ~= nil end
+	UnitName = function(u) local info = InfoFor(u); return info and info.name end
+	UnitIsFriend = function(_, u) local info = InfoFor(u); return info and info.friend end
+	UnitCanAttack = function(_, u) local info = InfoFor(u); return info and info.attack end
+	UnitIsPlayer = function(u) local info = InfoFor(u); return info and info.player end
+	UnitClass = function(u) local info = InfoFor(u); return info and info.className, info and info.classFile end
+	C_ClassColor = {
+		GetClassColor = function(cls)
+			if cls == "PALADIN" then
+				return { GetRGB = function() return 0.96, 0.55, 0.73 end }
+			end
+		end,
+	}
+	GameTooltip_UnitColor = function(u)
+		local info = InfoFor(u)
+		return (info and info.r) or 0, (info and info.g) or 1, (info and info.b) or 0
+	end
+	UnitIsUnit = function(a, b)
+		return b == "target" and currentTarget ~= nil and a == currentTarget.unitToken
+	end
+	InCombatLockdown = function() return false end
+	issecretvalue = function(v) return v == "__SECRET__" end
+
+	local updateAllText = uv(qol.UpdateNameplates, "UpdateAllTextPlates")
+	local updateTextPlate = uv(updateAllText, "UpdateTextPlate")
+	local getOverlay = uv(updateTextPlate, "GetTargetTextOverlay")
+	local overlays = uv(getOverlay, "targetTextOverlays")
+	local onTargetChanged = uv(qol.UpdateNameplates, "OnTargetChanged")
+	local onPlateAdded = uv(qol.UpdateNameplates, "OnPlateAdded")
+	local onPlateRemoved = uv(qol.UpdateNameplates, "OnPlateRemoved")
+	local fadeAll = uv(qol.UpdateNameplates, "FadeAllPlates")
+
+	-- Default scope is "friendly", default toggle is false.
+	assert(qol.db.nameplatesTargetText == false, "target text default off")
+	assert(qol.db.nameplatesTargetTextScope == "friendly", "target text default friendly")
+
+	local function TrackText(plate)
+		local ov = getOverlay(plate)
+		ov.Text.SetText = function(self, t) self._text = t end
+		ov.Text.SetTextColor = function(self, r, g, b) self._color = { r, g, b } end
+		ov.SetAlpha = function(self, a) self._a = a end
+		return ov
+	end
+	local ov = TrackText(friendlyPlate)
+	local enemyOv = TrackText(enemyPlate)
+	local nearbyOv = TrackText(nearbyEnemyPlate)
+
+	-- Friendly NPC: UnitFrame hidden, plain text shown in reaction colour even without being targeted.
+	qol.db.nameplatesTargetText = true
+	qol.db.nameplatesTargetTextScope = "friendly"
+	qol.db.nameplatesFade = true
+	qol.db.nameplatesFadeAmount = 70
+	currentTarget = nil
+	qol:UpdateNameplates()
+	assert(friendlyPlate.UnitFrame.a == 0, "nearby friendly UnitFrame hidden")
+	assert(ov:IsShown() and ov.Text._text == "Nori Pridedrift", "nearby friendly overlay shown")
+	assert(math.abs(ov._a - 0.3) < 1e-6, "non-target text plate uses fade alpha")
+	assert(enemyPlate.UnitFrame.a > 0 and not enemyOv:IsShown(), "enemies stay normal in friendly scope")
+
+	-- Targeting the friendly NPC makes its text overlay fully visible.
+	currentTarget = friendlyPlate
+	onTargetChanged()
+	assert(ov._a == 1, "target text overlay fully visible")
+	assert(ov.Text._color and math.abs(ov.Text._color[2] - 0.9) < 1e-4, "friendly NPC uses reaction colour")
+	fadeAll()
+	assert(friendlyPlate.UnitFrame.a == 0 and ov._a == 1, "FadeAllPlates keeps target text UnitFrame hidden and overlay full")
+
+	-- Friendly player uses class colour.
+	unitInfo.nameplate1 = { name = "Uther", friend = true, attack = false, player = true, classFile = "PALADIN" }
+	onTargetChanged()
+	assert(ov.Text._text == "Uther", "friendly player name set")
+	assert(ov.Text._color and math.abs(ov.Text._color[1] - 0.96) < 1e-4, "friendly player uses class colour")
+
+	-- Scope "all" converts targeted AND nearby non-target enemies to plain text.
+	currentTarget = enemyPlate
+	qol.db.nameplatesTargetTextScope = "all"
+	qol:UpdateNameplates()
+	assert(enemyPlate.UnitFrame.a == 0 and enemyOv:IsShown() and enemyOv._a == 1, "target enemy shown as full text in all scope")
+	assert(nearbyEnemyPlate.UnitFrame.a == 0 and nearbyOv:IsShown() and nearbyOv.Text._text == "Trogg", "nearby enemy also shown as text in all scope")
+	assert(math.abs(nearbyOv._a - 0.3) < 1e-6, "nearby non-target enemy text uses fade alpha")
+
+	-- Newly added plate in range converts immediately.
+	nearbyOv:Hide()
+	nearbyEnemyPlate.UnitFrame.a = 1
+	onPlateAdded(nil, "NAME_PLATE_UNIT_ADDED", "nameplate3")
+	assert(nearbyEnemyPlate.UnitFrame.a == 0 and nearbyOv:IsShown(), "OnPlateAdded converts nearby plate immediately")
+
+	-- First appearance race: NAME_PLATE_UNIT_ADDED before Blizzard acquires plate.UnitFrame,
+	-- followed by NamePlateDriverFrame:OnNamePlateAdded acquiring it.
+	local freshUF = {
+		a = 1,
+		unit = "nameplate5",
+		IsForbidden = function() return false end,
+		SetAlpha = function(self, a) self.a = a end,
+		GetAlpha = function(self) return self.a end,
+	}
+	local freshPlate = {
+		unitToken = "nameplate5",
+		IsForbidden = function() return false end,
+		UnitFrame = nil,
+	}
+	local oldGetForUnit = C_NamePlate.GetNamePlateForUnit
+	C_NamePlate.GetNamePlateForUnit = function(u)
+		if u == "nameplate5" then return freshPlate end
+		return oldGetForUnit(u)
+	end
+	unitInfo.nameplate5 = { name = "Fresh Trogg", friend = false, attack = true, player = false, r = 1, g = 0.85, b = 0.2 }
+	local oldDriver = NamePlateDriverFrame
+	local oldHook = hooksecurefunc
+	hooksecurefunc = function(tbl, method, fn)
+		local orig = tbl[method]
+		tbl[method] = function(...)
+			orig(...)
+			fn(...)
+		end
+	end
+	NamePlateDriverFrame = {
+		OnNamePlateAdded = function(_, u)
+			if u == "nameplate5" then
+				freshPlate.UnitFrame = freshUF
+			end
+		end,
+	}
+	qol:UpdateNameplates() -- installs hooksecurefunc on NamePlateDriverFrame.OnNamePlateAdded
+	onPlateAdded(nil, "NAME_PLATE_UNIT_ADDED", "nameplate5")
+	assert(not overlays[freshPlate], "before AcquireUnitFrame no overlay yet")
+	NamePlateDriverFrame:OnNamePlateAdded("nameplate5")
+	assert(freshUF.a == 0 and overlays[freshPlate] and overlays[freshPlate]:IsShown(),
+		"post-hook on NamePlateDriverFrame:OnNamePlateAdded hides fresh UnitFrame on first appearance")
+	hooksecurefunc = oldHook
+	NamePlateDriverFrame = oldDriver
+	C_NamePlate.GetNamePlateForUnit = oldGetForUnit
+
+	-- Secret name keeps normal plate instead of blank text.
+	unitInfo.nameplate2.name = "__SECRET__"
+	onTargetChanged()
+	assert(not enemyOv:IsShown(), "secret name hides overlay")
+	assert(enemyPlate.UnitFrame.a == 1, "secret name restores UnitFrame")
+
+	-- NAME_PLATE_UNIT_REMOVED cleans up active text plate before recycling.
+	unitInfo.nameplate2.name = "Kobold"
+	onTargetChanged()
+	assert(enemyOv:IsShown() and enemyPlate.UnitFrame.a == 0, "enemy overlay active again")
+	onPlateRemoved(nil, "NAME_PLATE_UNIT_REMOVED", "nameplate2")
+	assert(not enemyOv:IsShown(), "removed plate hides overlay")
+	assert(enemyPlate.UnitFrame.a == 1, "removed plate restores alpha")
+
+	-- Forbidden plate is never touched.
+	currentTarget = forbiddenPlate
+	onTargetChanged()
+	assert(forbiddenPlate.UnitFrame.a == 1 and not overlays[forbiddenPlate], "forbidden plate untouched")
+
+	-- UNIT_FACTION / UNIT_NAME_UPDATE ignores party/raid unit tokens and updates nameplate tokens.
+	local onUnitPlateUpdate = uv(qol.UpdateNameplates, "OnUnitPlateUpdate")
+	local badTokenCalled = false
+	local prevGetPlate = C_NamePlate.GetNamePlateForUnit
+	C_NamePlate.GetNamePlateForUnit = function(u)
+		if u:find("^party") or u:find("^raid") then
+			badTokenCalled = true
+			error("Raid<n>/Party<n> unit tokens are not allowed")
+		end
+		return prevGetPlate(u)
+	end
+	onUnitPlateUpdate(nil, "UNIT_FACTION", "party1")
+	onUnitPlateUpdate(nil, "UNIT_NAME_UPDATE", "raid2")
+	assert(not badTokenCalled, "UNIT_FACTION/UNIT_NAME_UPDATE skips party/raid tokens")
+	C_NamePlate.GetNamePlateForUnit = prevGetPlate
+
+	-- CompactUnitFrame_UpdateCenterStatusIcon alpha reset on grouped friendly players is immediately re-hidden.
+	local enforce = uv(uv(qol.UpdateNameplates, "EnsureNamePlateDriverHook"), "EnforceTextUnitFrame")
+	currentTarget = friendlyPlate
+	onTargetChanged()
+	assert(friendlyPlate.UnitFrame.a == 0, "friendly player hidden before range update")
+	friendlyPlate.UnitFrame.a = 0.55 -- simulates CompactUnitFrame_UpdateInRange / UpdateCenterStatusIcon
+	enforce(friendlyPlate.UnitFrame)
+	assert(friendlyPlate.UnitFrame.a == 0, "EnforceTextUnitFrame re-hides UnitFrame after Blizzard alpha reset")
+
+	-- Friendly player name-only CVars are enabled while active and restored on disable.
+	assert(GetCVar("nameplateShowOnlyNameForFriendlyPlayerUnits") == "1", "friendly name-only CVar enabled")
+	assert(GetCVar("nameplateUseClassColorForFriendlyPlayerUnitNames") == "1", "friendly class-color CVar enabled")
+
+	-- Restore state.
+	currentTarget = nil
+	qol.db.nameplatesTargetText = saved[13]
+	qol.db.nameplatesTargetTextScope = saved[14]
+	qol.db.nameplatesFade = saved[15]
+	qol.db.nameplatesFadeAmount = saved[16]
+	qol:UpdateNameplates()
+	C_NamePlate, UnitExists, UnitName, UnitIsFriend, UnitCanAttack, UnitIsPlayer, UnitClass,
+		C_ClassColor, GameTooltip_UnitColor, UnitIsUnit, issecretvalue, InCombatLockdown = unpack(saved, 1, 12)
+	print("target text nameplate OK")
+end)()

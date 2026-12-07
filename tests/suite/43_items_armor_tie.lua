@@ -38,15 +38,30 @@
 	assert(math.abs(gain - 5.9) < 0.001 and block == "ok" and math.floor(percent + 0.5) == 111,
 		"the rated item gains 111 percent on its equipped counterpart")
 	local savedGetItem, savedAddLine, savedShow = GameTooltip.GetItem, GameTooltip.AddLine, GameTooltip.Show
-	local savedRating, line = itemsMod.db.upgradeScore
+	local savedRating = itemsMod.db.upgradeScore
+	local line, hovered = nil, bonus
 	itemsMod.db.upgradeScore = true
-	GameTooltip.GetItem = function() return nil, bonus end
+	GameTooltip.GetItem = function() return nil, hovered end
 	GameTooltip.AddLine = function(_, text) line = text end
 	GameTooltip.Show = function() end
 	ns.ItemsPrivate.AddScoreLine(GameTooltip)
 	local spec = select(2, getW()) or ns.L.ITEMS_SCORE_DEFAULT
 	assert(line == ns.L.ITEMS_SCORE_LINE:format(11.2, 5.3, "+5.9 (+111 %)", spec),
 		"the equipment tooltip shows the point gain and the same percentage as the loot toast")
+
+	ITEMS[worn][4], ITEMS[bonus][4] = { ITEM_MOD_INTELLECT_SHORT = 3130 }, { ITEM_MOD_INTELLECT_SHORT = 3567 }
+	GetInventoryItemLink = function(_, slot) return slot == 15 and bonus or nil end
+	hovered = worn
+	clear()
+	ns.ItemsPrivate.AddScoreLine(GameTooltip)
+	assert(line == ns.L.ITEMS_SCORE_LINE:format(313, 356.7, "-43.7 (-12 %)", spec),
+		"the equipment tooltip shows the signed percentage for a lower rating")
+
+	ITEMS[bonus][4] = {}
+	clear()
+	ns.ItemsPrivate.AddScoreLine(GameTooltip)
+	assert(line == ns.L.ITEMS_SCORE_LINE:format(313, 0, "+313.0", spec),
+		"the equipment tooltip shows only points against a zero rating")
 	itemsMod.db.upgradeScore = savedRating
 	GameTooltip.GetItem, GameTooltip.AddLine, GameTooltip.Show = savedGetItem, savedAddLine, savedShow
 

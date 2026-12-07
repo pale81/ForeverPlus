@@ -803,7 +803,7 @@ end
 local function AddRatingLines(tooltip, link, score, equippedScore, humanoidScore, equippedHumanoidScore)
 	local _, treeName = GetWeights()
 	local gain = score - equippedScore
-	local percent = gain > 0 and Items.UpgradeGain(score, equippedScore)
+	local percent = gain ~= 0 and Items.UpgradeGain(score, equippedScore)
 	tooltip:AddLine(L.ITEMS_SCORE_LINE:format(score, equippedScore, ns.FormatItemRatingGain(gain, percent),
 		treeName or L.ITEMS_SCORE_DEFAULT), 0.5, 0.7, 1, true)
 	if humanoidScore then

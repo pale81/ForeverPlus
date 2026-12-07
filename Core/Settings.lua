@@ -319,6 +319,7 @@ local PAGES = {
 		{ "CombatText", header = L.COMBATTEXT_TITLE },
 		{ "MeterReset", header = L.METER_TITLE },
 		{ "DPSSim", header = L.DPSSIM_TITLE },
+		{ "WeaponSkill", header = L.WEAPONSKILL_TITLE },
 	},
 	{ group = 3, title = L.BUFFS_TITLE, { "Buffs" }, { "GroupBuffs", header = L.GROUPBUFFS_TITLE } },
 	{ group = 3, title = L.PROFPLAN_TITLE, { "ProfessionPlan" }, { "Workshop" } },

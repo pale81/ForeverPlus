@@ -197,6 +197,7 @@ Data\EmoteVoiceEN.lua
 Modules\EmoteVoice.lua
 Modules\Durability.lua
 Modules\EquipGuard.lua
+Modules\WeaponSkill.lua
 Data\MacroIcons.lua
 Modules\MacroIcons.lua
 Modules\ConsumeMacros.lua

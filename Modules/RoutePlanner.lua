@@ -26,6 +26,7 @@ local RoutePlanner = ns:NewModule("RoutePlanner", {
 		discoveredFlights = {},
 		unreachableFlights = {},
 		bindLocation = nil,
+		flightDiscoveryVersion = 1,
 	},
 })
 
@@ -33,18 +34,24 @@ local WALK_SPEED = 7
 local WALK_DETOUR_LONG = 1.20
 local WALK_DETOUR_SHORT = 1.05
 local SHORT_WALK_YARDS = 80
-local FLIGHT_SPEED = 28
-local FLIGHT_DETOUR = 1.15
-local FLIGHT_BASE_SECONDS = 8
-local FLIGHT_BOARDING_OVERHEAD = 6
+local FLIGHT_SPEED = 21
+local FLIGHT_DETOUR = 1.30
+local FLIGHT_BASE_SECONDS = 15
+local FLIGHT_BOARDING_OVERHEAD = 10
+local FLIGHT_MIN_PLAUSIBLE_SPEED = 6
+local FLIGHT_MAX_PLAUSIBLE_SPEED = 55
 local TELEPORT_CAST_SECONDS = 10
 local TELEPORT_READY_TOLERANCE = 5
+local HEARTH_PREFERENCE_PENALTY = 45
+local TELEPORT_PREFERENCE_PENALTY = 15
+local MIN_TELEPORT_DISTANCE_YARDS = 250
 local TRANSPORT_DWELL_SECONDS = 25
 local SKIP_TRIVIAL_WALK_YARDS = 35
 local RECALC_DISTANCE_YARDS = 45
 local RECALC_INTERVAL = 1.0
 local MIN_SPEED_RECORD = 7.5
 local MAX_SPEED_RECORD = 20
+local FLIGHT_DISCOVERY_VERSION = 2
 
 -- Maps isolated from mainland continents by sea (prevent walking across the ocean).
 local ISOLATED_MAPS = {
@@ -96,6 +103,7 @@ P.panelClosedForTarget = false
 P.lastWaypointSig = nil
 P.taxiMapStatus = {} -- nodeID -> "discovered" | "undiscovered"
 P.taxiMapScanned = false
+P.taxiMapHasData = false
 P.worldPosCache = {}
 P.rectCache = {}
 
@@ -326,7 +334,7 @@ function P.GroundSpeed()
 	if cdb and type(cdb.mountedSpeed) == "number" and cdb.mountedSpeed > speed then
 		speed = cdb.mountedSpeed
 	end
-	if GetUnitSpeed then
+	if GetUnitSpeed and not (UnitOnTaxi and UnitOnTaxi("player")) then
 		local _, runSpeed = GetUnitSpeed("player")
 		runSpeed = ns.Number(runSpeed)
 		if runSpeed and runSpeed > WALK_SPEED and runSpeed <= MAX_SPEED_RECORD then
@@ -460,6 +468,9 @@ function P.RecordBindIfMatching(force)
 		return false
 	end
 	if not force then
+		if UnitOnTaxi and UnitOnTaxi("player") then
+			return false
+		end
 		local sub = GetSubZoneText and NormalizeName(GetSubZoneText())
 		local mini = GetMinimapZoneText and NormalizeName(GetMinimapZoneText())
 		local zone = GetZoneText and NormalizeName(GetZoneText())
@@ -481,7 +492,7 @@ function P.RecordBindIfMatching(force)
 	return true
 end
 
-local function CollectTeleports()
+local function CollectTeleports(startPoint)
 	local teleports = ns:GetModule("Teleports")
 	if not (teleports and teleports.Collect) then
 		return {}
@@ -506,13 +517,17 @@ local function CollectTeleports()
 					point = MakePoint(fixed.mapID, fixed.x, fixed.y, entry.name)
 				end
 			end
-			if point then
+			local nearStart = point and startPoint and WorldDistance(startPoint, point)
+			if point and not (nearStart and nearStart <= MIN_TELEPORT_DISTANCE_YARDS) then
+				local seconds = TELEPORT_CAST_SECONDS + math.max(0, remaining)
+				local penalty = isHearth and HEARTH_PREFERENCE_PENALTY or TELEPORT_PREFERENCE_PENALTY
 				out[#out + 1] = {
 					key = key,
-					kind = entry.hearth and "hearth" or (isHearth and "hearth" or "teleport"),
+					kind = isHearth and "hearth" or "teleport",
 					spellOrItem = { kind = entry.kind, id = entry.id, name = entry.name, icon = entry.icon },
 					point = point,
-					seconds = TELEPORT_CAST_SECONDS + math.max(0, remaining),
+					seconds = seconds,
+					cost = seconds + penalty,
 				}
 			end
 		end
@@ -575,26 +590,67 @@ local function CandidateFlightNames(flight, nodeID)
 	return names
 end
 
-local function RefreshTaxiDiscoveryFromMap()
-	if P.taxiMapScanned or not (C_TaxiMap and C_TaxiMap.GetTaxiNodesForMap) then
+function P.MigrateFlightDiscovery()
+	local cdb = RoutePlanner.cdb
+	if not cdb or (cdb.flightDiscoveryVersion or 0) >= FLIGHT_DISCOVERY_VERSION then
 		return
 	end
-	P.taxiMapScanned = true
-	for _, mapID in ipairs(OVERVIEW_MAPS) do
-		local list = C_TaxiMap.GetTaxiNodesForMap(mapID)
-		if type(list) == "table" and not ns.Secret(list) then
-			for _, node in ipairs(list) do
-				local id = type(node) == "table" and ns.Number(node.nodeID)
-				if id and ns.Points and ns.Points.flights and ns.Points.flights[id] then
-					local name = PlainText(node.name)
-					if name and RoutePlanner.db and RoutePlanner.db.flightNames then
-						RoutePlanner.db.flightNames[id] = name
-					end
-					if not ns.Secret(node.isUndiscovered) then
-						P.taxiMapStatus[id] = node.isUndiscovered and "undiscovered" or "discovered"
+	-- Pre-v2 saved DISTANT (undiscovered) nodes as discovered; reset once to rebuild cleanly.
+	cdb.discoveredFlights = {}
+	cdb.unreachableFlights = {}
+	cdb.flightDiscoveryVersion = FLIGHT_DISCOVERY_VERSION
+	wipe(P.taxiMapStatus)
+	P.taxiMapScanned = false
+	P.taxiMapHasData = false
+end
+
+local function ScanTaxiNodesOnMap(mapID, visited)
+	if not (mapID and mapID > 0) or visited[mapID] then
+		return
+	end
+	visited[mapID] = true
+	local list = C_TaxiMap.GetTaxiNodesForMap(mapID)
+	if type(list) ~= "table" or ns.Secret(list) then
+		return
+	end
+	local db, cdb = RoutePlanner.db, RoutePlanner.cdb
+	local flights = ns.Points and ns.Points.flights
+	for _, node in ipairs(list) do
+		if type(node) == "table" and not ns.Secret(node) then
+			local id = ns.Number(node.nodeID)
+			if id and flights and flights[id] then
+				local name = PlainText(node.name)
+				if name and db and db.flightNames then
+					db.flightNames[id] = name
+				end
+				local undiscovered = node.isUndiscovered
+				if type(undiscovered) == "boolean" and not ns.Secret(undiscovered) then
+					P.taxiMapHasData = true
+					P.taxiMapStatus[id] = undiscovered and "undiscovered" or "discovered"
+					if undiscovered and cdb and cdb.discoveredFlights then
+						cdb.discoveredFlights[id] = nil
 					end
 				end
 			end
+		end
+	end
+end
+
+local function RefreshTaxiDiscoveryFromMap()
+	if P.taxiMapScanned or not (C_TaxiMap and type(C_TaxiMap.GetTaxiNodesForMap) == "function") then
+		return
+	end
+	P.taxiMapScanned = true
+	local visited = {}
+	for _, mapID in ipairs(OVERVIEW_MAPS) do
+		ScanTaxiNodesOnMap(mapID, visited)
+	end
+	for _, flight in pairs(ns.Points and ns.Points.flights or {}) do
+		local mapID = flight[2]
+		while mapID and mapID > 0 and mapID ~= 947 and not visited[mapID] do
+			ScanTaxiNodesOnMap(mapID, visited)
+			local info = C_Map and C_Map.GetMapInfo and C_Map.GetMapInfo(mapID)
+			mapID = type(info) == "table" and not ns.Secret(info) and ns.Number(info.parentMapID) or 0
 		end
 	end
 end
@@ -603,18 +659,27 @@ local function IsFlightAllowed(nodeID, onlyKnown)
 	if not onlyKnown then
 		return true
 	end
+	P.MigrateFlightDiscovery()
 	RefreshTaxiDiscoveryFromMap()
+	local status = P.taxiMapStatus[nodeID]
+	if status == "undiscovered" then
+		return false
+	end
+	if status == "discovered" then
+		return true
+	end
 	local cdb = RoutePlanner.cdb
 	if cdb and cdb.discoveredFlights and cdb.discoveredFlights[nodeID] then
 		return true
 	end
-	if P.taxiMapStatus[nodeID] == "discovered" then
-		return true
-	end
-	if P.taxiMapStatus[nodeID] == "undiscovered" then
+	if cdb and cdb.unreachableFlights and cdb.unreachableFlights[nodeID] then
 		return false
 	end
-	if cdb and cdb.unreachableFlights and cdb.unreachableFlights[nodeID] then
+	local hasSaved = cdb and (
+		(cdb.discoveredFlights and next(cdb.discoveredFlights) ~= nil)
+		or (cdb.unreachableFlights and next(cdb.unreachableFlights) ~= nil)
+	)
+	if P.taxiMapHasData or hasSaved then
 		return false
 	end
 	return true
@@ -625,6 +690,7 @@ local function MatchTaxiSlotToNodeID(slotName)
 	if not norm then
 		return nil
 	end
+	local slotPrefix = NormalizeName(slotName:match("^([^,]+)"))
 	local faction = PlayerFactionLetter()
 	local flights = ns.Points and ns.Points.flights or {}
 	local partial
@@ -636,12 +702,10 @@ local function MatchTaxiSlotToNodeID(slotName)
 					return nodeID
 				end
 			end
-			if not partial then
+			if not partial and slotPrefix then
 				local area = AreaName(flight[9]) or (L.WORLDMAP_FLIGHT_PLACES and L.WORLDMAP_FLIGHT_PLACES[nodeID])
 				local enPrefix = type(flight[1]) == "string" and flight[1]:match("^([^,]+)")
-				local areaNorm = area and NormalizeName(area)
-				local enNorm = enPrefix and NormalizeName(enPrefix)
-				if (areaNorm and norm:find(areaNorm, 1, true)) or (enNorm and norm:find(enNorm, 1, true)) then
+				if (area and NormalizeName(area) == slotPrefix) or (enPrefix and NormalizeName(enPrefix) == slotPrefix) then
 					partial = nodeID
 				end
 			end
@@ -659,11 +723,14 @@ function P.RecordTaxiMap()
 	if not cdb then
 		return
 	end
+	P.MigrateFlightDiscovery()
 	cdb.discoveredFlights = cdb.discoveredFlights or {}
 	cdb.unreachableFlights = cdb.unreachableFlights or {}
 	if db then
 		db.flightNames = db.flightNames or {}
 	end
+	P.taxiMapScanned = false
+	RefreshTaxiDiscoveryFromMap()
 	local byName = {}
 	local taxiMapID = GetTaxiMapID and ns.Number(GetTaxiMapID())
 	if taxiMapID and C_TaxiMap and C_TaxiMap.GetAllTaxiNodes then
@@ -688,12 +755,15 @@ function P.RecordTaxiMap()
 				if db then
 					db.flightNames[nodeID] = name
 				end
-				if t == "CURRENT" or t == "REACHABLE" or t == "DISTANT" then
+				if t == "CURRENT" or t == "REACHABLE" then
 					cdb.discoveredFlights[nodeID] = true
 					cdb.unreachableFlights[nodeID] = nil
 					P.taxiMapStatus[nodeID] = "discovered"
-				elseif t == "UNREACHABLE" and not cdb.discoveredFlights[nodeID] then
-					cdb.unreachableFlights[nodeID] = true
+				elseif t == "DISTANT" or t == "UNREACHABLE" then
+					if P.taxiMapStatus[nodeID] ~= "discovered" then
+						cdb.unreachableFlights[nodeID] = true
+						cdb.discoveredFlights[nodeID] = nil
+					end
 				end
 			end
 		end
@@ -701,14 +771,32 @@ function P.RecordTaxiMap()
 	P.Invalidate()
 end
 
+local function IsPlausibleFlightTime(sec, dist)
+	if not (sec and sec > 0) then
+		return false
+	end
+	if dist and dist > 200 then
+		local speed = dist / sec
+		if speed < FLIGHT_MIN_PLAUSIBLE_SPEED or speed > FLIGHT_MAX_PLAUSIBLE_SPEED then
+			return false
+		end
+	end
+	return true
+end
+
 local function LookupFlightTime(a, b)
+	local dist
+	if a.point.wx and b.point.wx and a.point.continent == b.point.continent then
+		local dx, dy = a.point.wx - b.point.wx, a.point.wy - b.point.wy
+		dist = math.sqrt(dx * dx + dy * dy)
+	end
 	local flight = ns:GetModule("Flight")
 	local times = flight and flight.db and flight.db.times
 	if type(times) == "table" then
 		for _, na in ipairs(a.names) do
 			for _, nb in ipairs(b.names) do
 				local direct = ns.Number(times[na .. " -> " .. nb])
-				if direct and direct > 0 then
+				if IsPlausibleFlightTime(direct, dist) then
 					return direct, true
 				end
 			end
@@ -716,20 +804,13 @@ local function LookupFlightTime(a, b)
 		for _, na in ipairs(a.names) do
 			for _, nb in ipairs(b.names) do
 				local reverse = ns.Number(times[nb .. " -> " .. na])
-				if reverse and reverse > 0 then
+				if IsPlausibleFlightTime(reverse, dist) then
 					return reverse, false
 				end
 			end
 		end
 	end
-	local dist
-	if a.point.wx and b.point.wx and a.point.continent == b.point.continent then
-		local dx, dy = a.point.wx - b.point.wx, a.point.wy - b.point.wy
-		dist = math.sqrt(dx * dx + dy * dy)
-	else
-		dist = 1500
-	end
-	local est = math.max(10, math.floor(FLIGHT_BASE_SECONDS + dist * FLIGHT_DETOUR / FLIGHT_SPEED + 0.5))
+	local est = math.max(10, math.floor(FLIGHT_BASE_SECONDS + (dist or 1500) * FLIGHT_DETOUR / FLIGHT_SPEED + 0.5))
 	return est, false
 end
 

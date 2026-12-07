@@ -61,11 +61,13 @@
 		GetZoneText = rawget(_G, "GetZoneText"),
 		GetUnitSpeed = rawget(_G, "GetUnitSpeed"),
 		IsMounted = rawget(_G, "IsMounted"),
+		UnitOnTaxi = rawget(_G, "UnitOnTaxi"),
 		UnitFactionGroup = rawget(_G, "UnitFactionGroup"),
 		GetPlayerFacing = rawget(_G, "GetPlayerFacing"),
 		GetTime = rawget(_G, "GetTime"),
 		InCombatLockdown = rawget(_G, "InCombatLockdown"),
 		RegisterStateDriver = rawget(_G, "RegisterStateDriver"),
+		CreateFrame = CreateFrame,
 		issecretvalue = rawget(_G, "issecretvalue"),
 		printAlways = ns.PrintAlways,
 		collectTeleports = teleportsMod.Collect,
@@ -107,6 +109,7 @@
 		discoveredFlights = rp.cdb.discoveredFlights,
 		unreachableFlights = rp.cdb.unreachableFlights,
 		bindLocation = rp.cdb.bindLocation,
+		flightDiscoveryVersion = rp.cdb.flightDiscoveryVersion,
 	}
 
 	rp.db.flightNames = {}
@@ -115,8 +118,10 @@
 	rp.cdb.discoveredFlights = {}
 	rp.cdb.unreachableFlights = {}
 	rp.cdb.bindLocation = nil
+	rp.cdb.flightDiscoveryVersion = 2
 	P.taxiMapStatus = {}
 	P.taxiMapScanned = false
+	P.taxiMapHasData = false
 	P.Invalidate()
 
 	local function RestoreTable(dst, src)
@@ -142,11 +147,13 @@
 		_G.GetZoneText = saved.GetZoneText
 		_G.GetUnitSpeed = saved.GetUnitSpeed
 		_G.IsMounted = saved.IsMounted
+		_G.UnitOnTaxi = saved.UnitOnTaxi
 		_G.UnitFactionGroup = saved.UnitFactionGroup
 		_G.GetPlayerFacing = saved.GetPlayerFacing
 		_G.GetTime = saved.GetTime
 		_G.InCombatLockdown = saved.InCombatLockdown
 		_G.RegisterStateDriver = saved.RegisterStateDriver
+		CreateFrame = saved.CreateFrame
 		_G.issecretvalue = saved.issecretvalue
 		ns.PrintAlways = saved.printAlways
 		teleportsMod.Collect = saved.collectTeleports
@@ -175,6 +182,7 @@
 		RestoreTable(rp.cdb, savedCdb)
 		P.taxiMapStatus = {}
 		P.taxiMapScanned = false
+		P.taxiMapHasData = false
 		P.panelClosedForTarget = false
 		P.Invalidate()
 	end
@@ -214,6 +222,7 @@
 		faction = "Alliance",
 		speed = 7,
 		mounted = false,
+		onTaxi = false,
 		bind = "Goldshire",
 		subzone = "Goldshire",
 		zone = "Elwynn Forest",
@@ -342,6 +351,7 @@
 	_G.GetZoneText = function() return playerState.zone end
 	_G.GetUnitSpeed = function() return 0, playerState.speed end
 	_G.IsMounted = function() return playerState.mounted end
+	_G.UnitOnTaxi = function() return playerState.onTaxi end
 	_G.UnitFactionGroup = function() return playerState.faction end
 	_G.GetPlayerFacing = function() return playerState.facing end
 	_G.GetTime = function() return playerState.now end
@@ -435,7 +445,7 @@
 		local wfFlightPt = rp.MakePoint(1436, 0.56, 0.53, "Sentinel Hill, Westfall")
 		local wfGoal = rp.MakePoint(1436, 0.57, 0.54, "Sentinel Hill Inn")
 		local elwynnEast = rp.MakePoint(1429, 0.85, 0.70, "Eastvale")
-		mockFlightTimes["Stormwind, Elwynn -> Sentinel Hill, Westfall"] = 35
+		mockFlightTimes["Stormwind, Elwynn -> Sentinel Hill, Westfall"] = 75
 		local flightList = {
 			{ nodeID = 2, point = swFlightPt, names = { "Stormwind, Elwynn" } },
 			{ nodeID = 4, point = wfFlightPt, names = { "Sentinel Hill, Westfall" } },
@@ -446,7 +456,7 @@
 		assert(walkVsFlight.reachable and #walkVsFlight.steps >= 2, "Flight beats long walk from Stormwind to Westfall")
 		local foundMeasuredFlight = false
 		for _, s in ipairs(walkVsFlight.steps) do
-			if s.kind == "flight" and s.seconds == 35 and s.measured == true then
+			if s.kind == "flight" and s.seconds == 75 and s.measured == true then
 				foundMeasuredFlight = true
 			end
 		end
@@ -534,6 +544,95 @@
 		assert(fasterRoute.totalSeconds < cachedRoute.totalSeconds, "cached walk legs follow the current ground speed")
 		assert(lookups > 0, "a full invalidation rebuilds the flight network")
 		assert(cachedRoute.steps[1] ~= afterDiscovery.steps[1], "each route gets its own step tables")
+
+		-- 7c. Flight discovery migration, DISTANT exclusion, direct single-flight routing & outlier guard
+		rp.cdb.flightDiscoveryVersion = 1
+		rp.cdb.discoveredFlights = { [74] = true } -- poisoned pre-v2 entry
+		P.MigrateFlightDiscovery()
+		assert(rp.cdb.flightDiscoveryVersion == 2 and not rp.cdb.discoveredFlights[74],
+			"Pre-v2 flightDiscoveryVersion migration wipes poisoned DISTANT entries once")
+
+		P.taxiMapStatus = {}
+		P.taxiMapScanned = false
+		P.taxiMapHasData = false
+		mockTaxiNodesForMap[1415] = {
+			{ nodeID = 2, name = "Stormwind, Elwynn", isUndiscovered = false },
+			{ nodeID = 74, name = "Thorium Point, Searing Gorge", isUndiscovered = true },
+			{ nodeID = 19, name = "Booty Bay, Stranglethorn" }, -- nil isUndiscovered must not mark discovered
+		}
+		mockTaxiNodes = {
+			{ type = "CURRENT", name = "Stormwind, Elwynn" },
+			{ type = "DISTANT", name = "Thorium Point, Searing Gorge" },
+		}
+		P.RecordTaxiMap()
+		assert(rp.cdb.discoveredFlights[2] and not rp.cdb.discoveredFlights[74] and rp.cdb.unreachableFlights[74],
+			"RecordTaxiMap marks DISTANT nodes unreachable, never discovered")
+		assert(P.taxiMapStatus[19] == nil, "Missing boolean isUndiscovered is not treated as discovered")
+		rp.cdb.discoveredFlights[74] = true -- stale SavedVars must still lose to C_TaxiMap isUndiscovered = true
+		local filtered = P.CollectFlights(true)
+		local has74, has19 = false, false
+		for _, f in ipairs(filtered) do
+			if f.nodeID == 74 then has74 = true end
+			if f.nodeID == 19 then has19 = true end
+		end
+		assert(not has74 and not has19, "C_TaxiMap undiscovered & unknown nodes are excluded when discovery data exists")
+		rp.cdb.discoveredFlights[74] = nil
+
+		-- Direct flight Ironforge -> Lakeshire (measured 309s) must NEVER chain via unmeasured Thorium Point.
+		local ifPt = rp.MakePoint(1455, 0.55, 0.48, "Ironforge, Dun Morogh", 0, -4821, -1152)
+		local thPt = rp.MakePoint(1427, 0.38, 0.31, "Thorium Point, Searing Gorge", 0, -6559, -1169)
+		local lkPt = rp.MakePoint(1433, 0.31, 0.59, "Lakeshire, Redridge", 0, -9435, -2234)
+		local lkGoal = rp.MakePoint(1433, 0.32, 0.60, "Lakeshire Quest", 0, -9460, -2260)
+		mockFlightTimes["Ironforge, Dun Morogh -> Lakeshire, Redridge"] = 309
+		local directRoute = rp.ComputeRoute(ifPt, lkGoal, {
+			groundSpeed = 7, useTeleports = false, useTransports = false,
+			flights = {
+				{ nodeID = 6, point = ifPt, names = { "Ironforge, Dun Morogh" } },
+				{ nodeID = 74, point = thPt, names = { "Thorium Point, Searing Gorge" } },
+				{ nodeID = 5, point = lkPt, names = { "Lakeshire, Redridge" } },
+			},
+		})
+		local flightSteps = {}
+		for _, s in ipairs(directRoute.steps) do
+			if s.kind == "flight" then flightSteps[#flightSteps + 1] = s end
+		end
+		assert(#flightSteps == 1 and flightSteps[1].to.name == "Lakeshire, Redridge"
+			and flightSteps[1].seconds == 309 and flightSteps[1].measured,
+			"Single direct flight chosen instead of multi-hop detour via Thorium Point")
+		mockFlightTimes["Ironforge, Dun Morogh -> Lakeshire, Redridge"] = nil
+
+		-- Outlier filter ignores corrupted Flight.db.times (too fast >55 yd/s or too slow <6 yd/s).
+		local farA = { point = rp.MakePoint(1436, 0.56, 0.53, "Sentinel Hill", 0, -10513, 1039), names = { "Sentinel Hill" } }
+		local farB = { point = rp.MakePoint(1437, 0.09, 0.60, "Menethil", 0, -3792, -781), names = { "Menethil" } }
+		mockFlightTimes["Sentinel Hill -> Menethil"] = 82 -- ~85 yd/s (aborted flight)
+		local estFast, measFast = P.LookupFlightTime(farA, farB)
+		assert(not measFast and estFast > 300, "Impossibly fast recorded flight time ignored as outlier")
+		mockFlightTimes["Sentinel Hill -> Menethil"] = 2500 -- ~2.8 yd/s (AFK/DC)
+		local estSlow, measSlow = P.LookupFlightTime(farA, farB)
+		assert(not measSlow and estSlow < 600, "Impossibly slow recorded flight time ignored as outlier")
+		mockFlightTimes["Sentinel Hill -> Menethil"] = nil
+
+		-- Hearthstone is skipped when already near bind point (<250 yd) or only saving trivial time.
+		mockTeleports = {
+			{ kind = "item", id = 6948, name = "Hearthstone", hearth = true, remaining = 0, icon = 134414 },
+		}
+		rp.cdb.bindLocation = { name = "Goldshire", mapID = 1429, x = 0.42, y = 0.66 }
+		local nearBindRoute = rp.ComputeRoute(rp.MakePoint(1429, 0.44, 0.66, "Near Goldshire"),
+			rp.MakePoint(1429, 0.42, 0.65, "Goldshire Inn"), { groundSpeed = 7, useTeleports = true, flights = {}, useTransports = false })
+		assert(nearBindRoute.reachable and nearBindRoute.steps[1].kind == "walk",
+			"Hearthstone skipped when already close to bind location")
+
+		-- Mid-flight stability: active route and bind recording stay steady while UnitOnTaxi is true.
+		waypoint.SetRouteTarget(1429, 85, 70, "Eastvale")
+		playerState.mapID, playerState.x, playerState.y = 1429, 0.42, 0.66
+		local preTaxi = P.GetActiveRoute(true)
+		playerState.onTaxi = true
+		playerState.mapID, playerState.x, playerState.y = 1436, 0.50, 0.50
+		FireEvent("ZONE_CHANGED_NEW_AREA")
+		assert(P.GetActiveRoute(false) == preTaxi, "Active route stays stable across zone borders while on taxi")
+		assert(P.RecordBindIfMatching(false) == false, "Bind location is not recorded mid-flight")
+		playerState.onTaxi = false
+		waypoint.Clear()
 
 		-- 8. Ships/Zeppelins & multi-stop loop 11167 (Menethil -> Southshore -> Auberdine) + faction guard
 		local docks = {}
@@ -684,6 +783,33 @@
 		assert(foundFilterBtn, "WorldMap filter menu exposes RoutePlanner submenu & Open button")
 
 		-- 12. UI, Map Overlay Lines, HUD & Combat-safe SecureActionButtonTemplate
+		-- Track real FrameStrata inheritance on created frames (like WoW's parent chain).
+		WorldMapFrame:Hide()
+		local origCreateFrame = saved.CreateFrame
+		CreateFrame = function(frameType, name, parent, template)
+			local f = origCreateFrame(frameType, name, parent, template)
+			f.__rpParent = parent
+			f.SetFrameStrata = function(self, strata)
+				rawset(self, "__rpStrata", strata)
+			end
+			f.GetFrameStrata = function(self)
+				local own = rawget(self, "__rpStrata")
+				if own then
+					return own
+				end
+				local p = rawget(self, "__rpParent")
+				if p and type(rawget(p, "GetFrameStrata")) == "function" then
+					return p:GetFrameStrata()
+				end
+				return "MEDIUM"
+			end
+			if template == "ButtonFrameTemplate" then
+				f.Inset = CreateFrame("Frame", nil, f, "InsetFrameTemplate")
+			end
+			return f
+		end
+		P.mapPanel = nil
+		P.routeHUD = nil
 		mockTeleports = {
 			{ kind = "item", id = 6948, name = "Hearthstone", hearth = true, remaining = 0, icon = 134414 },
 		}
@@ -777,6 +903,10 @@
 		castBtn = _G.ForeverPlusRoutePanelCast
 		local hudCast = _G.ForeverPlusRouteHudCast
 		assert(castBtn and castBtn:IsShown(), "Panel secure cast button synced after combat ends")
+		assert(panel:GetFrameStrata() == "DIALOG",
+			"Route panel uses DIALOG strata so FULLSCREEN_DIALOG context menus render above it")
+		assert(castBtn:GetFrameStrata() == "DIALOG",
+			"Panel secure cast button inherits DIALOG strata below context menus")
 		assert(castBtn:GetAttribute("type") == "item" and castBtn:GetAttribute("item") == "item:6948",
 			"Secure cast button uses safe item=\"item:6948\" attribute")
 		local pillCast = _G.ForeverPlusRoutePanelPillCast

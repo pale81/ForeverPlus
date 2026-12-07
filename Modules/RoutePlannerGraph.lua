@@ -257,16 +257,19 @@ local function StepLabel(edge)
 	return edge.to.name or "?"
 end
 
--- Flight and dock nodes with their flight, ship and walk links. None of it depends on start, goal,
--- teleports or ground speed, so the network is built once and reused until P.Invalidate: building it
--- on every move, bag or subzone change took 10-40 ms per route. Walk links keep only the distance;
--- their time follows the ground speed of each route.
+-- Flight and dock nodes with their flight, ship and walk links. Each flight master is split into
+-- a departure node (walk-in -> flight-out) and an arrival node (flight-in -> walk to goal/dock),
+-- preventing nonsensical multi-hop flight chains on the same continent while keeping cross-continent
+-- flight -> dock -> ship -> dock -> flight transfers intact. None of it depends on start, goal,
+-- teleports or ground speed, so the network is built once and reused until P.Invalidate.
 local function BuildNetwork(flightList, dockList)
-	local nodes, adj = {}, {}
-	local function AddNode(point)
+	local nodes, adj, canWalkTo, canWalkToGoal = {}, {}, {}, {}
+	local function AddNode(point, walkIn, walkOut)
 		local id = #nodes + 1
 		nodes[id] = point
 		adj[id] = {}
+		canWalkTo[id] = walkIn
+		canWalkToGoal[id] = walkOut
 		return id
 	end
 	local function AddEdge(u, v, edge)
@@ -274,10 +277,17 @@ local function BuildNetwork(flightList, dockList)
 		edge.to = nodes[v]
 		adj[u][#adj[u] + 1] = { to = v, cost = edge.cost or edge.seconds, edge = edge }
 	end
+	local function AddWalk(u, v)
+		local yards = WorldDistance(nodes[u], nodes[v])
+		if yards then
+			adj[u][#adj[u] + 1] = { to = v, yards = yards }
+		end
+	end
 
-	local flightNodeIDs = {}
+	local departIDs, arriveIDs = {}, {}
 	for i, f in ipairs(flightList) do
-		flightNodeIDs[i] = AddNode(f.point)
+		departIDs[i] = AddNode(f.point, true, false)
+		arriveIDs[i] = AddNode(f.point, false, true)
 	end
 	for i = 1, #flightList do
 		for j = 1, #flightList do
@@ -285,7 +295,7 @@ local function BuildNetwork(flightList, dockList)
 				local a, b = flightList[i], flightList[j]
 				if a.point.continent ~= nil and a.point.continent == b.point.continent then
 					local sec, measured = LookupFlightTime(a, b)
-					AddEdge(flightNodeIDs[i], flightNodeIDs[j], {
+					AddEdge(departIDs[i], arriveIDs[j], {
 						kind = "flight",
 						seconds = sec,
 						cost = sec + FLIGHT_BOARDING_OVERHEAD,
@@ -296,10 +306,10 @@ local function BuildNetwork(flightList, dockList)
 		end
 	end
 
+	local dockNodeIDs = {}
 	if dockList then
-		local dockNodeIDs = {}
 		for i, d in ipairs(dockList) do
-			dockNodeIDs[i] = AddNode(d.point)
+			dockNodeIDs[i] = AddNode(d.point, true, true)
 		end
 		for i, d in ipairs(dockList) do
 			for _, edge in ipairs(d.edges or {}) do
@@ -319,18 +329,23 @@ local function BuildNetwork(flightList, dockList)
 		end
 	end
 
-	-- Walk links between any pair of nodes on the same landmass.
-	for u = 1, #nodes do
-		for v = 1, #nodes do
-			if u ~= v then
-				local yards = WorldDistance(nodes[u], nodes[v])
-				if yards then
-					adj[u][#adj[u] + 1] = { to = v, yards = yards }
-				end
+	-- Walk links: flight arrivals -> docks, docks -> flight departures, and dock <-> dock.
+	for i = 1, #arriveIDs do
+		for d = 1, #dockNodeIDs do
+			AddWalk(arriveIDs[i], dockNodeIDs[d])
+		end
+	end
+	for d = 1, #dockNodeIDs do
+		for i = 1, #departIDs do
+			AddWalk(dockNodeIDs[d], departIDs[i])
+		end
+		for d2 = 1, #dockNodeIDs do
+			if d ~= d2 then
+				AddWalk(dockNodeIDs[d], dockNodeIDs[d2])
 			end
 		end
 	end
-	return { nodes = nodes, adj = adj }
+	return { nodes = nodes, adj = adj, canWalkTo = canWalkTo, canWalkToGoal = canWalkToGoal }
 end
 
 local function CountEntries(t)
@@ -343,8 +358,8 @@ local function CountEntries(t)
 	return n
 end
 
--- What the network is built from; any change builds it anew. Recorded flight times are counted,
--- because a landing adds one to the same table.
+-- What the network is built from; any change builds it anew. Mutable tables are counted
+-- because flight discovery or a landing mutates entries in place.
 local function NetworkKey(onlyKnown, useTransports)
 	local cdb, db = RoutePlanner.cdb or {}, RoutePlanner.db or {}
 	local flight = ns:GetModule("Flight")
@@ -352,8 +367,11 @@ local function NetworkKey(onlyKnown, useTransports)
 	local transports = useTransports and ns:GetModule("Transports")
 	return table.concat({
 		tostring(PlayerFactionLetter()), tostring(onlyKnown), tostring(useTransports),
-		tostring(ns.Points and ns.Points.flights), tostring(cdb.discoveredFlights), tostring(cdb.unreachableFlights),
-		tostring(db.flightNames), tostring(times), CountEntries(times),
+		tostring(ns.Points and ns.Points.flights),
+		CountEntries(cdb.discoveredFlights), CountEntries(cdb.unreachableFlights),
+		CountEntries(P.taxiMapStatus), tostring(P.taxiMapHasData),
+		tostring(db.flightNames), CountEntries(db.flightNames),
+		tostring(times), CountEntries(times),
 		tostring(transports and transports.Docks and transports:Docks()),
 	}, "|")
 end
@@ -382,7 +400,7 @@ function RoutePlanner.ComputeRoute(startPoint, goalPoint, opts)
 	end
 
 	-- Teleport nodes (only reachable from start).
-	local tps = useTeleports and (opts.teleports or CollectTeleports()) or {}
+	local tps = useTeleports and (opts.teleports or CollectTeleports(startPoint)) or {}
 
 	local network
 	if opts.flights or opts.docks then
@@ -393,7 +411,7 @@ function RoutePlanner.ComputeRoute(startPoint, goalPoint, opts)
 		-- A pending taxi map scan may still change which flights are known.
 		if not (P.network and P.networkKey == key) or (onlyKnown and not P.taxiMapScanned) then
 			P.network = BuildNetwork(CollectFlights(onlyKnown), useTransports and CollectTransports() or nil)
-			P.networkKey = key
+			P.networkKey = NetworkKey(onlyKnown, useTransports)
 		end
 		network = P.network
 	end
@@ -419,7 +437,7 @@ function RoutePlanner.ComputeRoute(startPoint, goalPoint, opts)
 	for i, tp in ipairs(tps) do
 		own[startID][#own[startID] + 1] = {
 			to = 2 + i,
-			cost = tp.seconds,
+			cost = tp.cost or tp.seconds,
 			edge = {
 				kind = tp.kind,
 				seconds = tp.seconds,
@@ -438,15 +456,17 @@ function RoutePlanner.ComputeRoute(startPoint, goalPoint, opts)
 			list[#list + 1] = { to = goalID, yards = yards }
 		end
 		for s = 1, #static do
-			yards = WorldDistance(from, static[s])
-			if yards then
-				list[#list + 1] = { to = off + s, yards = yards }
+			if network.canWalkTo[s] then
+				yards = WorldDistance(from, static[s])
+				if yards then
+					list[#list + 1] = { to = off + s, yards = yards }
+				end
 			end
 		end
 	end
 	local toGoal = {}
 	for s = 1, #static do
-		toGoal[s] = WorldDistance(static[s], goalPoint) or false
+		toGoal[s] = network.canWalkToGoal[s] and WorldDistance(static[s], goalPoint) or false
 	end
 
 	-- Dijkstra (simple array scan, allocation-free).
@@ -598,6 +618,9 @@ function P.GetActiveRoute(forceRecalc)
 		P.lastWaypointSig = sig
 		P.panelClosedForTarget = false
 		P.activeRoute = nil
+	end
+	if not forceRecalc and P.activeRoute and UnitOnTaxi and UnitOnTaxi("player") then
+		return P.activeRoute
 	end
 	local now = GetTime and ns.Number(GetTime(), 0) or 0
 	if not forceRecalc and P.activeRoute and P.lastCalcAt and (now - P.lastCalcAt) < RECALC_INTERVAL then
@@ -773,7 +796,16 @@ end
 
 local function OnZoneOrBind(_, event)
 	P.RecordBindIfMatching(event == "HEARTHSTONE_BOUND")
-	if event == "PLAYER_ENTERING_WORLD" or event == "ZONE_CHANGED_NEW_AREA" then
+	if event == "PLAYER_ENTERING_WORLD" then
+		P.taxiMapScanned = false
+		P.Invalidate()
+	elseif UnitOnTaxi and UnitOnTaxi("player") then
+		-- Flying over intermediate zones must not wipe or recompute the active route.
+		return
+	elseif event == "ZONE_CHANGED_NEW_AREA" then
+		if not P.taxiMapHasData then
+			P.taxiMapScanned = false
+		end
 		P.Invalidate()
 	else
 		P.InvalidateRoute()
@@ -806,6 +838,8 @@ function RoutePlanner:Apply()
 	end)
 	self:ToggleEvent("TAXI_NODE_STATUS_CHANGED", enabled, function()
 		P.taxiMapScanned = false
+		P.taxiMapHasData = false
+		wipe(P.taxiMapStatus)
 		P.Invalidate()
 	end)
 	self:ToggleEvent("SPELL_UPDATE_COOLDOWN", enabled, OnCooldownUpdate)
@@ -818,6 +852,7 @@ function RoutePlanner:Apply()
 end
 
 function RoutePlanner:OnLogin()
+	P.MigrateFlightDiscovery()
 	P.RecordBindIfMatching(false)
 	self:Apply()
 	if P.SetupUI then

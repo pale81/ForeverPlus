@@ -38,7 +38,7 @@ end
 local function SetupCastButton(name)
 	local holder = EnsureSecureHolder()
 	local btn = CreateFrame("Button", name, holder, "SecureActionButtonTemplate")
-	btn:SetFrameStrata("FULLSCREEN_DIALOG")
+	btn:SetFrameStrata("DIALOG")
 	btn:RegisterForClicks("LeftButtonUp")
 	btn.Highlight = btn:CreateTexture(nil, "HIGHLIGHT")
 	btn.Highlight:SetAllPoints()

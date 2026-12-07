@@ -372,7 +372,8 @@ local function CreateMapPanel()
 	end
 	panel:SetWidth(PANEL_WIDTH)
 	panel:SetHeight(280)
-	panel:SetFrameStrata("FULLSCREEN_DIALOG")
+	-- Keep below FULLSCREEN_DIALOG so Blizzard MenuUtil context menus render in front of the panel.
+	panel:SetFrameStrata("DIALOG")
 	panel:SetToplevel(true)
 	panel:SetClampedToScreen(true)
 	panel:EnableMouse(true)
@@ -406,6 +407,7 @@ local function CreateMapPanel()
 			filterBtn:SetHighlightAtlas("ui-questtrackerbutton-yellow-highlight", "ADD")
 		end
 		filterBtn:SetScript("OnClick", ns.Measured("RoutePlanner: panel options menu", function(self)
+			GameTooltip:Hide()
 			OpenPanelOptionsMenu(self)
 		end))
 		filterBtn:SetScript("OnEnter", ns.Measured("RoutePlanner: panel options tip", function(self)

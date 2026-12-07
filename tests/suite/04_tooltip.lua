@@ -157,7 +157,7 @@ print("hover OK")
 end)()
 -- Rank up: rank 2 replaced by rank 3, rank 1 kept
 local qolMod = ns:GetModule("QoL")
-local rankUp = uv(qolMod.UpdateRankUp, "RankUp")
+local placeLearned = uv(qolMod.UpdateRankUp, "PlaceLearned")
 local bars = { [1] = 101, [2] = 102 }
 local names = { [101] = "Welle", [102] = "Welle", [103] = "Welle" }
 local ranks = { [101] = "Rang 1", [102] = "Rang 2", [103] = "Rang 3" }
@@ -169,7 +169,7 @@ local cursor
 C_Spell.PickupSpell = function(id) cursor = id end
 ClearCursor = function() cursor = nil end
 PlaceAction = function(slot) bars[slot] = cursor end
-rankUp(103)
+uv(placeLearned, "RankUp")(103, uv(placeLearned, "SpellSlots")())
 assert(bars[1] == 101 and bars[2] == 103, "rank up")
 print("rank up OK")
 -- Chat: whole word keywords, highlight, short channels

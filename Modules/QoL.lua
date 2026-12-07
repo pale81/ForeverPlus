@@ -462,25 +462,42 @@ local function SpellRank(spellID)
 	return subtext and tonumber(subtext:match("(%d+)"))
 end
 
-local function RankUp(newID)
+-- One look at the action bars for all spells learned together: slot -> { id, name } for the slots with a spell.
+local function SpellSlots()
+	local bars = {}
+	for slot = 1, MAX_ACTION_SLOT do
+		if HasAction(slot) then
+			local actionType, id = GetActionInfo(slot)
+			if actionType == "spell" and id then
+				bars[slot] = { id = id, name = C_Spell.GetSpellName(id) }
+			end
+		end
+	end
+	return bars
+end
+
+-- Puts the spell into the slot and notes it in bars (SpellSlots), so later spells of the same batch see it.
+local function Place(spellID, slot, bars)
+	C_Spell.PickupSpell(spellID)
+	PlaceAction(slot)
+	ClearCursor()
+	bars[slot] = { id = spellID, name = C_Spell.GetSpellName(spellID) }
+end
+
+local function RankUp(newID, bars)
 	local name, rank = C_Spell.GetSpellName(newID), SpellRank(newID)
 	if not name or not rank or rank < 2 then
 		return
 	end
 	local slots = {}
-	for slot = 1, MAX_ACTION_SLOT do
-		if HasAction(slot) then
-			local actionType, id = GetActionInfo(slot)
-			if actionType == "spell" and id ~= newID and C_Spell.GetSpellName(id) == name and SpellRank(id) == rank - 1 then
-				slots[#slots + 1] = slot
-			end
+	for slot, spell in pairs(bars) do
+		if spell.id ~= newID and spell.name == name and SpellRank(spell.id) == rank - 1 then
+			slots[#slots + 1] = slot
 		end
 	end
 	for _, slot in ipairs(slots) do
 		ClearCursor()
-		C_Spell.PickupSpell(newID)
-		PlaceAction(slot)
-		ClearCursor()
+		Place(newID, slot, bars)
 	end
 end
 
@@ -523,47 +540,64 @@ local function VisibleBarSlots()
 	return lists
 end
 
-local function OnBars(spellID)
+local function OnBars(spellID, bars)
 	local found = C_ActionBar and C_ActionBar.FindSpellActionButtons and C_ActionBar.FindSpellActionButtons(spellID)
 	if found and #found > 0 then
 		return true
 	end
 	local name = C_Spell.GetSpellName(spellID)
-	for slot = 1, MAX_ACTION_SLOT do
-		if HasAction(slot) then
-			local actionType, id = GetActionInfo(slot)
-			if actionType == "spell" and (id == spellID or (name and C_Spell.GetSpellName(id) == name)) then
-				return true
-			end
+	for _, spell in pairs(bars) do
+		if spell.id == spellID or (name and spell.name == name) then
+			return true
 		end
 	end
 	return false
 end
 
-local function AutoPlace(spellID)
-	if C_Spell.IsSpellPassive(spellID) or OnBars(spellID) or GetCursorInfo() then
+-- Only spells the spell book shows go on the bars (not, for example, a recipe that fires the same event).
+local function InSpellBook(spellID)
+	local check = C_SpellBook and C_SpellBook.IsSpellInSpellBook
+	return not check or check(spellID) == true
+end
+
+local function AutoPlace(spellID, bars)
+	if C_Spell.IsSpellPassive(spellID) or not InSpellBook(spellID) or OnBars(spellID, bars) or GetCursorInfo() then
 		return
 	end
 	local slot = QoL.FirstFreeSlot(VisibleBarSlots(), HasAction)
 	if slot then
-		C_Spell.PickupSpell(spellID)
-		PlaceAction(slot)
-		ClearCursor()
+		Place(spellID, slot, bars)
+	end
+end
+
+local learned = {} -- spells learned since the last look at the bars: { spellID, isGuildPerk }, in order
+
+-- All spells learned together (a trainer teaches several at once) with one look at the action bars.
+local function PlaceLearned(db)
+	local batch = learned
+	learned = {}
+	local bars = SpellSlots()
+	for _, spell in ipairs(batch) do
+		if db.rankUp then
+			RankUp(spell[1], bars)
+		end
+		if db.autoPlace and not spell[2] then
+			AutoPlace(spell[1], bars)
+		end
 	end
 end
 
 function QoL:UpdateRankUp()
 	local db = self.db
 	self:ToggleEvent("LEARNED_SPELL_IN_SKILL_LINE", db.rankUp or db.autoPlace, function(_, _, spellID, _, isGuildPerk)
+		learned[#learned + 1] = { spellID, isGuildPerk }
+		if #learned > 1 then
+			return -- the batch waits already
+		end
 		-- A short delay lets the spell book know the new rank first (and the game push the spell itself).
 		ns.After("QoL: UpdateRankUp (timer)", 0.5, function()
 			ns.RunOutOfCombat(function()
-				if db.rankUp then
-					RankUp(spellID)
-				end
-				if db.autoPlace and not isGuildPerk then
-					AutoPlace(spellID)
-				end
+				PlaceLearned(db)
 			end)
 		end)
 	end)

@@ -24,7 +24,8 @@ local TOOLTIP_DROPS = 20
 local MIN_WINDOWS = 2      -- below this the unit tooltip says "seen once"
 local MAX_LOCATIONS = 6    -- maps remembered per creature
 local creatureDrops = {}
-LootSources.objectListeners = {} -- fn("object:<id>", { itemID, ... }, { [itemID] = name }) for each newly opened object
+LootSources.objectListeners = {} -- fn("object:<id>", { itemID, ... }, { [itemID] = name }, meta) for each newly opened object
+LootSources.fishingListeners = {} -- fn(objectID, { itemID, ... }, { [itemID] = name }, meta) for fishing loot windows
 local NON_CORPSE_SPELLS = { [921] = true, [8613] = true, [8617] = true, [8618] = true, [10768] = true }
 local CAST_GRACE = 6
 local lastNonCorpseCast, lastLootCastGUID
@@ -53,8 +54,9 @@ local function ItemID(link)
 end
 
 local opened = {} -- GUIDs counted in this session
+local fishingCaptured = false
 
-local function ReadSlotSources(sources, itemID, itemName, ...)
+local function ReadSlotSources(sources, itemID, itemName, isMoney, ...)
 	if select("#", ...) == 0 then
 		return false
 	end
@@ -69,6 +71,9 @@ local function ReadSlotSources(sources, itemID, itemName, ...)
 			source = { key = key, items = {} }
 			sources[guid] = source
 		end
+		if isMoney then
+			source.hasMoney = true
+		end
 		if itemID then
 			source.items[#source.items + 1] = itemID
 			if itemName and key:sub(1, 7) == "object:" then
@@ -80,6 +85,44 @@ local function ReadSlotSources(sources, itemID, itemName, ...)
 	return true
 end
 
+local function FirstGameObjectID(...)
+	for i = 1, select("#", ...), 2 do
+		local guid = select(i, ...)
+		local kind, id = ns.GuidParts(guid)
+		if kind == "GameObject" and id then
+			return id, guid
+		end
+	end
+end
+
+local function ReadFishingWindow()
+	local items, itemNames, hasMoney, objectID, objectGUID = {}, nil, false, nil, nil
+	for slot = 1, ns.Number(GetNumLootItems(), 0) do
+		local slotType = ns.Number(GetLootSlotType(slot))
+		if slotType == Enum.LootSlotType.Item then
+			local link = GetLootSlotLink(slot)
+			local itemID = ItemID(link)
+			if itemID then
+				items[#items + 1] = itemID
+				local itemName = link:match("|h%[(.+)%]|h")
+				if itemName then
+					itemNames = itemNames or {}
+					itemNames[itemID] = itemName
+				end
+			end
+		elseif slotType == Enum.LootSlotType.Money then
+			hasMoney = true
+		end
+		if not objectID and GetLootSourceInfo then
+			objectID, objectGUID = FirstGameObjectID(GetLootSourceInfo(slot))
+		end
+	end
+	if #items == 0 and not hasMoney then
+		return
+	end
+	return items, itemNames, hasMoney, objectID, objectGUID
+end
+
 -- An unreadable slot could hide a drop, so discard the whole incomplete snapshot.
 local function ReadWindow()
 	local sources = {}
@@ -89,10 +132,11 @@ local function ReadWindow()
 			return
 		end
 		local isItem = slotType == Enum.LootSlotType.Item
+		local isMoney = slotType == Enum.LootSlotType.Money
 		local link = isItem and GetLootSlotLink(slot)
 		local itemID = isItem and ItemID(link)
 		local itemName = itemID and link:match("|h%[(.+)%]|h")
-		if (isItem and not itemID) or not ReadSlotSources(sources, itemID, itemName, GetLootSourceInfo(slot)) then
+		if (isItem and not itemID) or not ReadSlotSources(sources, itemID, itemName, isMoney, GetLootSourceInfo(slot)) then
 			return
 		end
 	end
@@ -233,7 +277,20 @@ function LootSources.CaptureWindow()
 		return
 	end
 	local fishing = IsFishingLoot and IsFishingLoot()
-	if ns.Secret(fishing) or fishing then
+	if ns.Secret(fishing) then
+		return
+	end
+	if fishing then
+		if not fishingCaptured and #LootSources.fishingListeners > 0 then
+			local ok, items, itemNames, hasMoney, objectID = pcall(ReadFishingWindow)
+			if ok and items then
+				fishingCaptured = true
+				local meta = { hasMoney = hasMoney }
+				for _, listener in ipairs(LootSources.fishingListeners) do
+					pcall(listener, objectID or 0, items, itemNames, meta)
+				end
+			end
+		end
 		return
 	end
 	-- A restricted loot API call must not interrupt fast loot.
@@ -259,8 +316,9 @@ function LootSources.CaptureWindow()
 		local npcID = tonumber(source.key:match("^npc:(%d+)$"))
 		if not opened[guid] and source.key:sub(1, 7) == "object:" then
 			-- Other modules learn about opened nodes and chests; an error there must not stop fast loot.
+			local meta = { hasMoney = source.hasMoney and true or false }
 			for _, listener in ipairs(LootSources.objectListeners) do
-				pcall(listener, source.key, source.items, source.itemNames)
+				pcall(listener, source.key, source.items, source.itemNames, meta)
 			end
 		end
 		if not opened[guid] and not (npcID and nonCorpseLoot) then
@@ -286,6 +344,10 @@ local function OnLootOpened(_, _, _, isFromItem)
 	if not ns.Secret(isFromItem) and not isFromItem then
 		LootSources.CaptureWindow()
 	end
+end
+
+local function OnLootClosed()
+	fishingCaptured = false
 end
 
 ---------------------------------------------------------------------------
@@ -738,11 +800,13 @@ end)
 function LootSources:Apply()
 	self:ToggleEvent("LOOT_OPENED", self.db.record, OnLootOpened)
 	self:ToggleEvent("LOOT_READY", self.db.record, OnLootReady)
+	self:ToggleEvent("LOOT_CLOSED", self.db.record, OnLootClosed)
 	self:ToggleEvent("UNIT_SPELLCAST_SENT", self.db.record, OnSpellSent)
 	self:ToggleEvent("UNIT_SPELLCAST_FAILED", self.db.record, OnSpellFailed)
 	self:ToggleEvent("UNIT_SPELLCAST_INTERRUPTED", self.db.record, OnSpellFailed)
 	if not self.db.record then
 		lastNonCorpseCast, lastLootCastGUID = nil, nil
+		fishingCaptured = false
 	end
 	self:ToggleEvent("PLAYER_TARGET_CHANGED", self.db.record, OnTargetChanged)
 	self:ToggleEvent("UPDATE_MOUSEOVER_UNIT", self.db.record, OnMouseoverChanged)

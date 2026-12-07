@@ -620,6 +620,7 @@ Quests.options = {
 	{ type = "header", name = L.QUESTS_SHARE_HEADER },
 	{ key = "shareDone", type = "toggle", name = L.QUESTS_SHARE_DONE, desc = L.QUESTS_SHARE_DONE_DESC, new = true },
 	{ key = "sharePartial", type = "toggle", name = L.QUESTS_SHARE_PARTIAL, desc = L.QUESTS_SHARE_PARTIAL_DESC, new = true },
+	{ key = "shareRP", type = "toggle", name = L.QUESTS_SHARE_RP, desc = L.QUESTS_SHARE_RP_DESC, new = true },
 	{ type = "header", name = L.QUESTS_FOREVER_HEADER },
 	{ key = "foreverMark", type = "toggle", name = L.QUESTS_FOREVER_MARK, desc = L.QUESTS_FOREVER_MARK_DESC },
 	{ key = "foreverMarkStyle", type = "dropdown", name = L.QUESTS_FOREVER_STYLE, parent = "foreverMark", values = {

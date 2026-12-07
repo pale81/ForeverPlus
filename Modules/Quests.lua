@@ -31,6 +31,7 @@ local Quests = ns:NewModule("Quests", {
 		foreverWatermark = true,
 		shareDone = false,
 		sharePartial = false,
+		shareRP = false,
 		lootSparkle = false,
 		-- sparkleBefore: the game's value before the option set it (comes back when it is turned off)
 	},
@@ -81,14 +82,52 @@ end
 local state = {} -- questID -> { done = fulfilled objectives, complete = bool, counts = { [objective] = fulfilled } }
 local scanPending, initialized = false, false
 
+local SHARE_RP_COUNT = 10
+local SHARE_CHAT_LIMIT = 255
+local shareRpLast = {} -- kind ("DONE" / "READY") -> last chosen template index
+
+local function FormatShareMessage(kind, standard)
+	if not Quests.db.shareRP or not kind then
+		return standard
+	end
+	local prefix = "QUESTS_SHARE_RP_" .. kind
+	local count = 0
+	for index = 1, SHARE_RP_COUNT do
+		if type(L[prefix .. index]) == "string" then
+			count = index
+		else
+			break
+		end
+	end
+	if count == 0 then
+		return standard
+	end
+	local previous = shareRpLast[kind]
+	local pick
+	if count == 1 then
+		pick = 1
+	else
+		pick = math.random(1, count - (previous and 1 or 0))
+		if previous and pick >= previous then
+			pick = pick + 1
+		end
+	end
+	shareRpLast[kind] = pick
+	local ok, line = pcall(string.format, L[prefix .. pick], standard)
+	if ok and type(line) == "string" and #line <= SHARE_CHAT_LIMIT then
+		return line
+	end
+	return standard
+end
+
 -- A line to the group chat (party, raid or instance group); nothing outside a group.
-local function ShareLine(text)
+local function ShareLine(text, rpKind)
 	if ns.Secret(text) or type(text) ~= "string" or text == "" then
 		return
 	end
 	local channel = (IsInGroup(LE_PARTY_CATEGORY_INSTANCE) and "INSTANCE_CHAT") or (IsInRaid() and "RAID") or (IsInGroup() and "PARTY")
 	if channel then
-		pcall(C_ChatInfo.SendChatMessage, text, channel)
+		pcall(C_ChatInfo.SendChatMessage, FormatShareMessage(rpKind, text), channel)
 	end
 end
 
@@ -121,8 +160,9 @@ local function ScanQuests()
 				-- Objectives that moved on, for the group: every step, or only the finished ones.
 				if known and fulfilled > (counts[objectiveIndex] or 0) then
 					local finished = fulfilled >= (required or math.huge)
-					if Quests.db.sharePartial or (finished and Quests.db.shareDone) then
-						ShareLine(L.QUESTS_SHARE_LINE:format(info.title or "?", text or ""))
+					if (Quests.db.sharePartial or (finished and Quests.db.shareDone))
+						and not ns.Secret(info.title) and not ns.Secret(text) then
+						ShareLine(L.QUESTS_SHARE_LINE:format(info.title or "?", text or ""), finished and "DONE" or nil)
 					end
 				end
 				counts[objectiveIndex] = fulfilled
@@ -134,8 +174,8 @@ local function ScanQuests()
 			if known then
 				if complete and not entry.complete then
 					completed = true
-					if Quests.db.shareDone or Quests.db.sharePartial then
-						ShareLine(L.QUESTS_SHARE_READY:format(info.title or "?"))
+					if (Quests.db.shareDone or Quests.db.sharePartial) and not ns.Secret(info.title) then
+						ShareLine(L.QUESTS_SHARE_READY:format(info.title or "?"), "READY")
 					end
 				elseif done > entry.done then
 					progressed = true

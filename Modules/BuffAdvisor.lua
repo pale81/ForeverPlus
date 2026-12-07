@@ -214,7 +214,8 @@ function Advisor.ReadWeaponEnchant(slot, imbueOnly)
 					if imbuesByEnchant[id] then return id end
 				elseif (ns.WeaponImbues and ns.WeaponImbues[id])
 					or (ns.WeaponPoisons and ns.WeaponPoisons[id])
-					or (ns.WeaponStones and ns.WeaponStones[id]) then
+					or (ns.WeaponStones and ns.WeaponStones[id])
+					or (ns.WeaponOils and ns.WeaponOils[id]) then
 					return id
 				else
 					fallback = fallback or id
@@ -244,7 +245,7 @@ local function ReadActiveStance(activeIDs)
 			end
 		end
 	end
-	for _, id in ipairs({ 2457, 71, 2458 }) do
+	for _, id in ipairs({ 2457, 71, 2458, 9634, 5487, 768, 24858 }) do
 		if activeIDs[id] then return id end
 	end
 	return nil
@@ -280,13 +281,13 @@ local function HasAnyAura(activeIDs, activeNames, list, extra)
 	return Match(list) or Match(extra) or false
 end
 
-local SUPPORTED_CLASSES = { PALADIN = true, SHAMAN = true, ROGUE = true, WARRIOR = true }
+local SUPPORTED_CLASSES = { PALADIN = true, SHAMAN = true, ROGUE = true, WARRIOR = true, HUNTER = true, DRUID = true }
 
 local function ReadState(armorPct, contextMode)
 	if InCombatLockdown() then return nil, "combat" end
 	local _, class = UnitClass("player")
 	if not SUPPORTED_CLASSES[class] then return nil, "unsupported" end
-	local weights, specName, weightTree = ns.StatWeights()
+	local weights, specName, weightTree, presetIndex = ns.StatWeights()
 	if type(weights) ~= "table" then return nil, "unavailable" end
 	local tree = weightTree or (ns.TalentTreeOf and select(3, ns.TalentTreeOf())) or 1
 
@@ -351,7 +352,7 @@ local function ReadState(armorPct, contextMode)
 	local activeIDs, activeNames = ReadActiveAuras()
 	return {
 		class = class, level = ns.Number(UnitLevel("player"), 60),
-		tree = tree or 1, specName = specName, weights = weights,
+		tree = tree or 1, preset = presetIndex or tree or 1, specName = specName, weights = weights,
 		stats = stats, statsReadable = statsReadable, ap = ap,
 		holySP = ns.Number(GetSpellBonusDamage(2), 0), fireSP = ns.Number(GetSpellBonusDamage(3), 0),
 		natureSP = ns.Number(GetSpellBonusDamage(4), 0), frostSP = ns.Number(GetSpellBonusDamage(5), 0),
@@ -363,7 +364,7 @@ local function ReadState(armorPct, contextMode)
 		maxMana = maxMana, armorFactor = 1 - (ns.Number(armorPct, 30) / 100),
 		context = ResolveContext(contextMode), talents = ReadTalentRanks(),
 		activeIDs = activeIDs, activeNames = activeNames,
-		activeStance = class == "WARRIOR" and ReadActiveStance(activeIDs) or nil,
+		activeStance = (class == "WARRIOR" or class == "DRUID") and ReadActiveStance(activeIDs) or nil,
 		mainEnchant = Advisor.ReadMainHandEnchant(),
 		offEnchant = hasOffWeapon and Advisor.ReadOffHandEnchant() or nil,
 	}
@@ -867,6 +868,10 @@ local function EvaluateClass(state)
 		return Advisor.EvaluateRogue(state)
 	elseif state.class == "WARRIOR" and Advisor.EvaluateWarrior then
 		return Advisor.EvaluateWarrior(state)
+	elseif state.class == "HUNTER" and Advisor.EvaluateHunter then
+		return Advisor.EvaluateHunter(state)
+	elseif state.class == "DRUID" and Advisor.EvaluateDruid then
+		return Advisor.EvaluateDruid(state)
 	end
 end
 

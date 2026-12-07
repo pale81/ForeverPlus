@@ -462,6 +462,197 @@ function Advisor.UpdateWarriorWatch()
 	UpdateWarriorHighlights()
 end
 
+---------------------------------------------------------------------------
+-- Hunter aspect & Trueshot recommendation on action / stance bars.
+---------------------------------------------------------------------------
+local hunterWatch, hunterPending, hunterDirty
+local hunterButtons = {}
+local hunterGlows = setmetatable({}, { __mode = "k" })
+
+local function ClearHunterGlows()
+	for button in pairs(hunterButtons) do
+		ns.HideRecommendationGlow(hunterGlows[button])
+	end
+	wipe(hunterButtons)
+end
+
+local function HighlightSpellFamilies(families, store, activeButtons)
+	if not families then return end
+	for _, button in pairs(ActionBarButtonEventsFrame and ActionBarButtonEventsFrame.frames or {}) do
+		local slot = ns.Number(button.action)
+		local spellID = slot and ActionSpellID(slot)
+		local name = spellID and PlainString(C_Spell.GetSpellName(spellID))
+		if name and families[name] then
+			activeButtons[button] = true
+			ns.ShowRecommendationGlow(store, button)
+		end
+	end
+	if StanceBar and StanceBar.actionButtons then
+		for index = 1, ns.Number(GetNumShapeshiftForms(), 0) do
+			local button = StanceBar.actionButtons[index]
+			local spellID = ns.Number(select(4, GetShapeshiftFormInfo(index)))
+			local name = spellID and PlainString(C_Spell.GetSpellName(spellID))
+			if button and name and families[name] then
+				activeButtons[button] = true
+				ns.ShowRecommendationGlow(store, button)
+			end
+		end
+	end
+end
+
+local AURA_UNIT_EVENTS = { "UNIT_INVENTORY_CHANGED", "UNIT_STATS", "UNIT_ATTACK_POWER", "UNIT_RANGED_ATTACK_POWER", "UNIT_AURA" }
+
+local function UpdateHunterHighlights()
+	hunterPending = false
+	local visuals = ns:GetModule("Visuals")
+	local resting = IsResting()
+	if not (visuals and visuals.db and visuals.db.hunterRecommendations)
+		or select(2, UnitClass("player")) ~= "HUNTER"
+		or InCombatLockdown()
+		or (C_Secrets and C_Secrets.ShouldAurasBeSecret and C_Secrets.ShouldAurasBeSecret())
+		or (not ns.Secret(resting) and resting == true) then
+		ClearHunterGlows()
+		return
+	end
+	if hunterDirty then
+		hunterDirty = false
+		Advisor.Invalidate()
+	end
+	local result = Advisor.EvaluateConfigured()
+	ClearHunterGlows()
+	if not result then return end
+	local families = {}
+	for _, group in ipairs(result.groups) do
+		if group.id == "aspects" then
+			local anyActive = group.anyActive
+			if not anyActive then
+				for _, entry in ipairs(group.entries) do
+					if entry.active then anyActive = true break end
+				end
+			end
+			local best = not anyActive and group.reliable and group.entries[1]
+			if best and best.families then
+				for name in pairs(best.families) do families[name] = true end
+			end
+		elseif group.id == "hunterBuffs" then
+			for _, entry in ipairs(group.entries) do
+				if entry.key == "trueshot" and not entry.active and entry.families then
+					for name in pairs(entry.families) do families[name] = true end
+				end
+			end
+		end
+	end
+	if next(families) then
+		HighlightSpellFamilies(families, hunterGlows, hunterButtons)
+	end
+end
+
+function Advisor.UpdateHunterWatch()
+	local visuals = ns:GetModule("Visuals")
+	local enabled = visuals and visuals.db and visuals.db.hunterRecommendations
+		and select(2, UnitClass("player")) == "HUNTER"
+	if enabled then
+		if not hunterWatch then
+			hunterWatch = CreateFrame("Frame")
+			hunterWatch:SetScript("OnEvent", ns.Measured("BuffAdvisor: hunter event", function(_, event)
+				if event == "PLAYER_REGEN_DISABLED" then
+					ClearHunterGlows()
+					return
+				end
+				if not BAR_ONLY_EVENTS[event] then hunterDirty = true end
+				if InCombatLockdown() then return end
+				if not hunterPending then
+					hunterPending = true
+					ns.After("BuffAdvisor: hunter update", 0.05, UpdateHunterHighlights)
+				end
+			end))
+		end
+		RegisterWatchEvents(hunterWatch, WARRIOR_EVENTS, AURA_UNIT_EVENTS)
+	elseif hunterWatch then
+		hunterWatch:UnregisterAllEvents()
+	end
+	hunterDirty = true
+	UpdateHunterHighlights()
+end
+
+---------------------------------------------------------------------------
+-- Druid form & core buff recommendation on action / stance bars.
+---------------------------------------------------------------------------
+local druidWatch, druidPending, druidDirty
+local druidButtons = {}
+local druidGlows = setmetatable({}, { __mode = "k" })
+
+local function ClearDruidGlows()
+	for button in pairs(druidButtons) do
+		ns.HideRecommendationGlow(druidGlows[button])
+	end
+	wipe(druidButtons)
+end
+
+local function UpdateDruidHighlights()
+	druidPending = false
+	local visuals = ns:GetModule("Visuals")
+	local resting = IsResting()
+	if not (visuals and visuals.db and visuals.db.druidRecommendations)
+		or select(2, UnitClass("player")) ~= "DRUID"
+		or InCombatLockdown()
+		or (C_Secrets and C_Secrets.ShouldAurasBeSecret and C_Secrets.ShouldAurasBeSecret())
+		or (not ns.Secret(resting) and resting == true) then
+		ClearDruidGlows()
+		return
+	end
+	if druidDirty then
+		druidDirty = false
+		Advisor.Invalidate()
+	end
+	local result = Advisor.EvaluateConfigured()
+	ClearDruidGlows()
+	if not result then return end
+	local families = {}
+	for _, group in ipairs(result.groups) do
+		if group.id == "druidForms" and group.entries[1] and not group.entries[1].active and group.entries[1].families then
+			for name in pairs(group.entries[1].families) do families[name] = true end
+		elseif group.id == "druidBuffs" then
+			for _, entry in ipairs(group.entries) do
+				if (entry.key == "motw" or entry.key == "omen") and not entry.active and entry.families then
+					for name in pairs(entry.families) do families[name] = true end
+				end
+			end
+		end
+	end
+	if next(families) then
+		HighlightSpellFamilies(families, druidGlows, druidButtons)
+	end
+end
+
+function Advisor.UpdateDruidWatch()
+	local visuals = ns:GetModule("Visuals")
+	local enabled = visuals and visuals.db and visuals.db.druidRecommendations
+		and select(2, UnitClass("player")) == "DRUID"
+	if enabled then
+		if not druidWatch then
+			druidWatch = CreateFrame("Frame")
+			druidWatch:SetScript("OnEvent", ns.Measured("BuffAdvisor: druid event", function(_, event)
+				if event == "PLAYER_REGEN_DISABLED" then
+					ClearDruidGlows()
+					return
+				end
+				if not BAR_ONLY_EVENTS[event] then druidDirty = true end
+				if InCombatLockdown() then return end
+				if not druidPending then
+					druidPending = true
+					ns.After("BuffAdvisor: druid update", 0.05, UpdateDruidHighlights)
+				end
+			end))
+		end
+		RegisterWatchEvents(druidWatch, WARRIOR_EVENTS, AURA_UNIT_EVENTS)
+	elseif druidWatch then
+		druidWatch:UnregisterAllEvents()
+	end
+	druidDirty = true
+	UpdateDruidHighlights()
+end
+
 local settingsListeners = {}
 
 function Advisor.OnSettingsChanged(callback)
@@ -481,8 +672,12 @@ function Advisor.NotifySettingsChanged(source)
 	UpdateShamanHighlights()
 	UpdateRogueHighlights()
 	UpdateWarriorHighlights()
+	UpdateHunterHighlights()
+	UpdateDruidHighlights()
 end
 
 Advisor.ShamanGlows = shamanGlows
 Advisor.RogueGlows = rogueGlows
 Advisor.WarriorGlows = warriorGlows
+Advisor.HunterGlows = hunterGlows
+Advisor.DruidGlows = druidGlows

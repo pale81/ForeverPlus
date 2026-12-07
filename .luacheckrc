@@ -185,7 +185,7 @@ read_globals = {
 	"C_EventUtils",
 	"C_SpecializationInfo",
 	"UnitLevel", "UnitEffectiveLevel", "UnitIsCorpse", "UnitIsWildBattlePet", "UnitIsBattlePetCompanion",
-	"UnitAttackPower", "UnitRangedAttackPower",
+	"UnitAttackPower", "UnitRangedAttackPower", "UnitRangedDamage", "GetRangedCritChance", "GetRangedHaste",
 	"UnitGroupRolesAssigned",
 	"UnitStat",
 	"GetCombatRatingBonusForCombatRatingValue",

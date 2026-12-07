@@ -434,7 +434,8 @@ end
 -- What the buff advisor reads changes with these (stats, talents, gear, group; stats changed in a fight count at
 -- its end).
 local ADVISOR_EVENTS = {
-	UNIT_STATS = true, UNIT_ATTACK_POWER = true, SPELL_POWER_CHANGED = true, UNIT_INVENTORY_CHANGED = true,
+	UNIT_STATS = true, UNIT_ATTACK_POWER = true, UNIT_RANGED_ATTACK_POWER = true,
+	SPELL_POWER_CHANGED = true, UNIT_INVENTORY_CHANGED = true,
 	PLAYER_EQUIPMENT_CHANGED = true, SPELLS_CHANGED = true, UNIT_LEVEL = true, GROUP_ROSTER_UPDATE = true,
 	PLAYER_ROLES_ASSIGNED = true, TRAIT_CONFIG_UPDATED = true, ACTIVE_TALENT_GROUP_CHANGED = true,
 	TRAIT_TREE_CURRENCY_INFO_UPDATED = true, PLAYER_SPECIALIZATION_CHANGED = true, PLAYER_ENTERING_WORLD = true,
@@ -590,11 +591,12 @@ local function CreateBar()
 	P.events:RegisterEvent("SPELLS_CHANGED")
 	local usesAdvisor = P.playerClass == "PALADIN" or P.playerClass == "SHAMAN"
 		or P.playerClass == "ROGUE" or P.playerClass == "WARRIOR"
+		or P.playerClass == "HUNTER" or P.playerClass == "DRUID"
 	local function RegisterAdvisorUnitEvents(frame)
 		if not usesAdvisor then
 			return
 		end
-		for _, event in ipairs({ "UNIT_STATS", "UNIT_ATTACK_POWER" }) do
+		for _, event in ipairs({ "UNIT_STATS", "UNIT_ATTACK_POWER", "UNIT_RANGED_ATTACK_POWER" }) do
 			if C_EventUtils.IsEventValid(event) then
 				frame:RegisterUnitEvent(event, "player")
 			end
@@ -637,7 +639,9 @@ local function CreateBar()
 	P.events:SetScript("OnEvent", ns.Measured("Buffs: event", function(self, event)
 		-- The advisor's choice is read anew only when what it reads changed (stats, talents, gear, group), not on
 		-- every aura or target change: reading it costs several milliseconds.
-		if (P.playerClass == "PALADIN" or P.playerClass == "SHAMAN" or P.playerClass == "ROGUE" or P.playerClass == "WARRIOR")
+		if (P.playerClass == "PALADIN" or P.playerClass == "SHAMAN"
+			or P.playerClass == "ROGUE" or P.playerClass == "WARRIOR"
+			or P.playerClass == "HUNTER" or P.playerClass == "DRUID")
 			and ADVISOR_EVENTS[event] and ns.BuffAdvisor and ns.BuffAdvisor.Invalidate then
 			ns.BuffAdvisor.Invalidate()
 		end

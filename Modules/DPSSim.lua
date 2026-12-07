@@ -170,7 +170,7 @@ local function ReadEnchants(slot, isMain, snapshot, other)
 	local list = C_Item.GetWeaponEnchantInfo(slot)
 	if type(list) ~= "table" or ns.Secret(list) then return false end
 	local isOff = slot == (Enum and Enum.WeaponSlot and Enum.WeaponSlot.OffHand)
-	local poisons, stones = ns.WeaponPoisons, ns.WeaponStones
+	local poisons, stones, oils = ns.WeaponPoisons, ns.WeaponStones, ns.WeaponOils
 	for _, enchant in pairs(list) do
 		if ns.Secret(enchant) or ns.Secret(enchant.hasEnchant) then return false end
 		if enchant.hasEnchant then
@@ -182,6 +182,8 @@ local function ReadEnchants(slot, isMain, snapshot, other)
 				if isMain then snapshot.mhPoison = id else snapshot.ohPoison = id end
 			elseif stones and stones[id] and (isMain or isOff) then
 				if isMain then snapshot.mhStone = id else snapshot.ohStone = id end
+			elseif isMain and oils and oils[id] then
+				snapshot.mhOil = id
 			else
 				other[#other + 1] = ("%d:%d"):format(slot, id)
 			end
@@ -190,8 +192,9 @@ local function ReadEnchants(slot, isMain, snapshot, other)
 	return true
 end
 
-local function ActiveWarriorStance()
-	if select(2, UnitClass("player")) ~= "WARRIOR" then return nil end
+local function ActiveStanceOrForm()
+	local _, class = UnitClass("player")
+	if class ~= "WARRIOR" and class ~= "DRUID" then return nil end
 	if type(GetNumShapeshiftForms) == "function" and type(GetShapeshiftFormInfo) == "function" then
 		for index = 1, ns.Number(GetNumShapeshiftForms(), 0) do
 			local _, active, _, spellID = GetShapeshiftFormInfo(index)
@@ -202,8 +205,70 @@ local function ActiveWarriorStance()
 	end
 end
 
+local HUNTER_HAWK_IDS = { [13165] = true, [14318] = true, [14319] = true, [14320] = true, [14321] = true, [14322] = true, [25296] = true }
+local HUNTER_BEAST_IDS = { [13161] = true, [1299445] = true, [1299446] = true, [1299447] = true }
+local RANGED_SUBCLASSES = { [2] = true, [3] = true, [18] = true }
+
+local function ActiveHunterAspect()
+	if select(2, UnitClass("player")) ~= "HUNTER" then return nil end
+	if C_Secrets and C_Secrets.ShouldAurasBeSecret and C_Secrets.ShouldAurasBeSecret() then return nil end
+	if not (C_UnitAuras and type(C_UnitAuras.GetUnitAuras) == "function") then return nil end
+	local ok, auras = pcall(C_UnitAuras.GetUnitAuras, "player", "HELPFUL")
+	if not ok or type(auras) ~= "table" or ns.Secret(auras) then return nil end
+	for _, aura in ipairs(auras) do
+		if type(aura) == "table" and not ns.Secret(aura) then
+			local id = ns.Number(aura.spellId)
+			if id and (HUNTER_HAWK_IDS[id] or HUNTER_BEAST_IDS[id] or id == 13163 or id == 20043 or id == 20190) then
+				return id
+			end
+		end
+	end
+end
+
+local function SimulateHunterRanged(aspectID)
+	local rangedID = INVSLOT_RANGED and ns.Number(GetInventoryItemID("player", INVSLOT_RANGED))
+	if not rangedID or type(UnitRangedDamage) ~= "function" then return nil end
+	local _, _, _, _, _, itemClass, subClass = C_Item.GetItemInfoInstant(rangedID)
+	if ns.Secret(itemClass) or ns.Secret(subClass) or itemClass ~= Enum.ItemClass.Weapon or not RANGED_SUBCLASSES[subClass] then
+		return nil
+	end
+	local speed, low, high = UnitRangedDamage("player")
+	local crit
+	if type(GetRangedCritChance) == "function" then
+		crit = ns.Number(GetRangedCritChance())
+	else
+		crit = ns.Number(GetCritChance())
+	end
+	speed, low, high = ns.Number(speed), ns.Number(low), ns.Number(high)
+	if not speed or speed <= 0 or not low or not high or not crit then return nil end
+	crit = math.min(100, math.max(0, crit)) / 100
+	local white = ((low + high) / 2) / speed
+	local phys = white * (1 + crit)
+	local procPhys = 0
+	if aspectID and HUNTER_HAWK_IDS[aspectID] and ns.BuffAdvisor and ns.BuffAdvisor.DeadlyAspectsHasteBonus then
+		local talents = ns.BuffAdvisor.Helpers and ns.BuffAdvisor.Helpers.ReadTalentRanks() or {}
+		procPhys = phys * ns.BuffAdvisor.DeadlyAspectsHasteBonus(speed, talents)
+	end
+	local snapshot = {
+		model = MODEL, physical = phys, procPhysical = procPhys, procMagic = 0, ranged = true,
+		equipment = EquipmentKey(), buffs = BuffKey(), level = ns.Number(UnitLevel("player")),
+		weapon = PlainString(C_Item.GetItemNameByID(rangedID)) or ("#%d"):format(rangedID),
+		stance = aspectID,
+	}
+	local other = {}
+	if not ReadEnchants(Enum.WeaponSlot.Ranged, false, snapshot, other) then return nil, L.DPSSIM_UNAVAILABLE end
+	snapshot.other = SortedKey(other)
+	return snapshot
+end
+
 local function Simulate()
 	if InCombatLockdown() then return nil, L.DPSSIM_COMBAT end
+	local _, playerClass = UnitClass("player")
+	local aspectID = playerClass == "HUNTER" and ActiveHunterAspect() or nil
+	if playerClass == "HUNTER" and not (aspectID and HUNTER_BEAST_IDS[aspectID]) then
+		local rSnap, rErr = SimulateHunterRanged(aspectID)
+		if rSnap or rErr then return rSnap, rErr end
+	end
 	local item = ns.Number(GetInventoryItemID("player", INVSLOT_MAINHAND))
 	if not item then return nil, L.DPSSIM_WEAPON_REQUIRED end
 	local _, _, _, equipLoc, _, class, subclass = C_Item.GetItemInfoInstant(item)
@@ -229,11 +294,17 @@ local function Simulate()
 		if not offLow or not offHigh then return nil, L.DPSSIM_UNAVAILABLE end
 		white = white + (offLow + offHigh) / (2 * offSpeed)
 	end
+	local phys = white * (1 + crit)
+	local procPhys = 0
+	if aspectID and HUNTER_BEAST_IDS[aspectID] and ns.BuffAdvisor and ns.BuffAdvisor.DeadlyAspectsHasteBonus then
+		local talents = ns.BuffAdvisor.Helpers and ns.BuffAdvisor.Helpers.ReadTalentRanks() or {}
+		procPhys = phys * ns.BuffAdvisor.DeadlyAspectsHasteBonus(speed, talents)
+	end
 	local snapshot = {
-		model = MODEL, physical = white * (1 + crit), procPhysical = 0, procMagic = 0,
+		model = MODEL, physical = phys, procPhysical = procPhys, procMagic = 0,
 		equipment = EquipmentKey(), buffs = BuffKey(), level = ns.Number(UnitLevel("player")),
 		weapon = PlainString(C_Item.GetItemNameByID(item)) or ("#%d"):format(item),
-		stance = ActiveWarriorStance(),
+		stance = aspectID or ActiveStanceOrForm(),
 	}
 	local other = {}
 	local ranged = GetInventoryItemID("player", INVSLOT_RANGED)
@@ -282,12 +353,14 @@ local function EnchantName(entry)
 	if not name and entry.castSpellID then
 		name = PlainString(C_Spell.GetSpellName(entry.castSpellID))
 	end
-	return name or (entry.kind and L["BUFFADV_STONE_" .. entry.kind]) or (entry.kind and L["BUFFS_POISON_" .. entry.kind])
+	return name or (entry.kind and L["BUFFADV_STONE_" .. entry.kind])
+		or (entry.kind and L["BUFFADV_OIL_" .. entry.kind])
+		or (entry.kind and L["BUFFS_POISON_" .. entry.kind])
 end
 
 local function SetupLabel(snapshot)
 	local imbue = imbues[snapshot.imbue]
-	local text = L.DPSSIM_NO_IMBUE
+	local text = snapshot.ranged and L.DPSSIM_RANGED_AUTO or L.DPSSIM_NO_IMBUE
 	if imbue then
 		local name = PlainString(C_Spell.GetSpellName(imbue.spellID)) or L.DPSSIM_UNKNOWN_IMBUE
 		text = L.DPSSIM_IMBUE_RANK:format(name, imbue.rank)
@@ -302,6 +375,9 @@ local function SetupLabel(snapshot)
 		local mh = EnchantName(stones[snapshot.mhStone])
 		local oh = EnchantName(stones[snapshot.ohStone])
 		text = (mh and oh and mh ~= oh) and (mh .. " / " .. oh) or (mh or oh or L.DPSSIM_UNKNOWN_IMBUE)
+	elseif snapshot.mhOil then
+		local oils = ns.WeaponOils or {}
+		text = EnchantName(oils[snapshot.mhOil]) or L.DPSSIM_UNKNOWN_IMBUE
 	end
 	if snapshot.stance then
 		local stanceName = PlainString(C_Spell.GetSpellName(snapshot.stance))
@@ -450,7 +526,7 @@ local LIVE_EVENTS = {
 	"SPELL_POWER_CHANGED", "GROUP_ROSTER_UPDATE", "PLAYER_REGEN_ENABLED",
 	"UPDATE_SHAPESHIFT_FORM", "BAG_UPDATE_DELAYED",
 }
-local LIVE_UNIT_EVENTS = { "UNIT_INVENTORY_CHANGED", "UNIT_AURA", "UNIT_STATS", "UNIT_ATTACK_POWER" }
+local LIVE_UNIT_EVENTS = { "UNIT_INVENTORY_CHANGED", "UNIT_AURA", "UNIT_STATS", "UNIT_ATTACK_POWER", "UNIT_RANGED_ATTACK_POWER" }
 local livePending = false
 
 local function QueueLiveRefresh()

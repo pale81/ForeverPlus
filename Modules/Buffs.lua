@@ -80,8 +80,9 @@ local REMINDERS = {
 		{ key = "senseDemons", tracking = true, auras = { 5500 }, cast = { 5500 }, default = false },
 	},
 	HUNTER = {
-		{ key = "aspect", auras = { 13165, 13163, 5118, 13159, 20043, 13161 }, cast = { 13165, 13163, 5118, 13159, 20043, 13161 } },
-		{ key = "trueshot", auras = { 19506 }, cast = { 19506 } },
+		{ key = "aspect", auras = { 13165, 13163, 5118, 13159, 20043, 13161 },
+			cast = { 13165, 13163, 5118, 13159, 20043, 13161 }, advisorGroup = "aspects" },
+		{ key = "trueshot", auras = { 19506, 1299346 }, cast = { 19506, 1299346 } },
 		{ key = "trackHunter", tracking = true, default = false,
 			auras = { 1494, 19883, 19884, 19885, 19880, 19878, 19882, 19879 }, cast = { 1494, 19883, 19884, 19885, 19880, 19878, 19882, 19879 } },
 	},
@@ -242,6 +243,7 @@ local ADVISOR_SPELLS = {
 	auras = { devotion = 465, retribution = 7294, concentration = 19746 },
 	imbues = { rock = 8017, fire = 8024, frost = 8033, wind = 8232 },
 	shields = { lightningShield = 324, waterShield = 408510 },
+	aspects = { hawk = 13165, beast = 13161, monkey = 13163, wild = 20043 },
 }
 
 local function AdvisorSpell(reminder)

@@ -531,8 +531,8 @@ function TurnIns.SetNodeBadge(button, count)
 	end
 	if not badge then
 		badge = button:CreateTexture(nil, "OVERLAY", nil, 7)
-		badge:SetSize(12, 12)
-		badge:SetPoint("TOPRIGHT", button, "TOPRIGHT", 3, 3)
+		badge:SetSize(22, 22)
+		badge:SetPoint("CENTER", button, "TOPRIGHT", -3, -3)
 		ApplyTurnInIcon(badge)
 		nodeBadges[button] = badge
 	end

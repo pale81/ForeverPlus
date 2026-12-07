@@ -508,7 +508,7 @@ function GuidingWind.Summon(manual)
 		end
 		return false, reason or "unknown"
 	end
-	if kind == "waypoint" and waypoint.CheckArrival and waypoint.CheckArrival(distance) then
+	if kind == "waypoint" and waypoint.CheckArrival and waypoint.CheckArrival() then
 		return false, "arrived"
 	end
 	StartGust(angle, { manual = manual, live = true })

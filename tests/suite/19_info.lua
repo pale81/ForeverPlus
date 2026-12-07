@@ -644,6 +644,51 @@ end)()
 	ok, reason = wind.Summon(true)
 	assert(not ok and reason == "arrived" and way.Target() == nil, "arrival check clears waypoint when close")
 
+	-- A world-map pin is monitored even without the arrow, facing, or a wind gust.
+	do
+		local oldArrow, oldAutoGusts = way.db.arrow, wind.db.autoGusts
+		ns.SetOption("Waypoint", "arrow", false)
+		ns.SetOption("GuidingWind", "autoGusts", false)
+		facing = nil
+		userWp = UiMapPoint.CreateFromCoordinates(currentMap, 0.5, 0.5)
+		way.Refresh() -- USER_WAYPOINT_UPDATED, also used at login.
+		local monitor = uv(uv(way.Refresh, "RefreshArrivalMonitor"), "arrivalMonitor")
+		assert(monitor:IsShown() and not arrow:IsShown() and not wind.GetState().timerActive,
+			"arrival monitoring runs independently of both kinds of guidance")
+		local tick = monitor:GetScript("OnUpdate")
+		playerX = 0.494
+		tick(monitor, 0.1)
+		assert(userWp and monitor:IsShown(), "a waypoint six yards away stays on the map")
+		ns.SetOption("Waypoint", "clearOnArrival", false)
+		assert(not monitor:IsShown() and userWp, "disabling arrival stops the check and keeps the pin")
+		playerX = 0.496
+		ns.SetOption("Waypoint", "clearOnArrival", true)
+		local position = C_Map.GetPlayerMapPosition
+		C_Map.GetPlayerMapPosition = function() end
+		tick(monitor, 0.1)
+		assert(userWp and monitor:IsShown(), "missing player position keeps the waypoint")
+		C_Map.GetPlayerMapPosition = position
+		tick(monitor, 0.1)
+		assert(not userWp and not way.Target() and not monitor:IsShown() and printed[#printed] == ns.L.WAYPOINT_ARRIVED,
+			"arrival removes the world-map pin and stops monitoring")
+
+		way.Set(60, 50)
+		assert(way.Target() and monitor:IsShown(), "setting another waypoint restarts monitoring")
+		userWp = nil
+		way.Refresh()
+		assert(not way.Target() and not monitor:IsShown(), "manually removing the native pin also stops monitoring")
+
+		C_Map.CanSetUserWaypointOnMap = function() return false end
+		assert(way.Set(50, 50) and way.Target() and monitor:IsShown(), "addon-only waypoint is monitored without a native pin")
+		playerX = 0.5
+		tick(monitor, 0.1)
+		assert(not way.Target() and not monitor:IsShown(), "arrival also clears an addon-only waypoint")
+		C_Map.CanSetUserWaypointOnMap = function() return true end
+		facing = 0
+		ns.SetOption("Waypoint", "arrow", oldArrow)
+		ns.SetOption("GuidingWind", "autoGusts", oldAutoGusts)
+	end
+
 	-- PortraitModes: guidingWind has its own dedicated mode slot with WoW gale icon.
 	assert(pm.FeatureMode("guidingWind") == "guidingWind" and pm.IsFeatureSelected("guidingWind"),
 		"GuidingWind is registered in its own portrait mode and selected by default")

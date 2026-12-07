@@ -612,12 +612,13 @@
 			"Waypoint.Guidance resolves intermediate hub bearing on same continent")
 
 		-- Arriving near the intermediate hub must NOT clear the final waypoint!
-		assert(waypoint.CheckArrival(2) == false and waypoint.Target() ~= nil,
+		playerState.mapID, playerState.x, playerState.y = gTarget.mapID, gTarget.x, gTarget.y
+		assert(waypoint.CheckArrival() == false and waypoint.Target() ~= nil,
 			"CheckArrival near intermediate hub keeps final waypoint intact")
 
 		-- Arriving at the final destination DOES clear the waypoint.
 		playerState.mapID, playerState.x, playerState.y = 1439, 0.38, 0.45
-		assert(waypoint.CheckArrival(2) == true and waypoint.Target() == nil,
+		assert(waypoint.CheckArrival() == true and waypoint.Target() == nil,
 			"CheckArrival at final destination clears waypoint")
 
 		-- Route arrow label & tooltip

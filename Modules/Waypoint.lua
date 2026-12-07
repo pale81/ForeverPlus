@@ -158,13 +158,22 @@ end
 
 -- The waypoint the arrow follows: ours, or the game's (set on the map, by the recipe radar …) when that is newer.
 function Waypoint.Target()
-	local point = C_Map.HasUserWaypoint and C_Map.HasUserWaypoint() and C_Map.GetUserWaypoint()
-	if point and point.uiMapID and point.position then
+	local hasPoint = C_Map.HasUserWaypoint and C_Map.HasUserWaypoint()
+	if ns.Secret(hasPoint) then return nil end
+	if hasPoint == false and P.target and P.target.native then
+		P.target = nil
+	elseif hasPoint == true then
+		local point = C_Map.GetUserWaypoint()
+		if ns.Secret(point) or not point then return nil end
+		local position, mapID = point.position, ns.Number(point.uiMapID)
+		if ns.Secret(position) or not position or not mapID then return nil end
 		-- The waypoint's nested position has x and y, but no vector methods.
-		local x, y = point.position.x, point.position.y
-		if not (P.target and P.target.mapID == point.uiMapID and math.abs(P.target.x - x) < 0.0005 and math.abs(P.target.y - y) < 0.0005) then
-			P.target = { mapID = point.uiMapID, x = x, y = y }
+		local x, y = ns.Number(position.x), ns.Number(position.y)
+		if not (x and y) then return nil end
+		if not (P.target and P.target.mapID == mapID and math.abs(P.target.x - x) < 0.0005 and math.abs(P.target.y - y) < 0.0005) then
+			P.target = { mapID = mapID, x = x, y = y }
 		end
+		P.target.native = true
 	end
 	return P.target
 end
@@ -263,22 +272,33 @@ local function CorpseBearing()
 	end
 end
 
-function Waypoint.CheckArrival(distance)
-	local rp = ns:GetModule("RoutePlanner")
-	if rp and rp.IsGuidingIntermediateStep and rp.IsGuidingIntermediateStep() then
-		local goal = Waypoint.Target()
-		local finalDist = goal and BearingOnMap(goal.mapID, goal.x, goal.y)
-		if not (finalDist and finalDist <= ARRIVAL_YARDS) then
-			return false
-		end
-		distance = finalDist
+function Waypoint.CheckArrival()
+	if not (Waypoint.db.enabled and Waypoint.db.clearOnArrival) or CorpseRun() then return false end
+	-- Always measure to the final waypoint, even while guidance points to a route stop.
+	local goal = Waypoint.Target()
+	if not goal then return false end
+	local distance = BearingOnMap(goal.mapID, goal.x, goal.y) or SameContinentBearing(goal, 0)
+	if not (distance and distance <= ARRIVAL_YARDS) then return false end
+	Waypoint.Clear()
+	ns.Print(L.WAYPOINT_ARRIVED)
+	return true
+end
+
+local arrivalMonitor
+local function RefreshArrivalMonitor(target)
+	local active = target ~= nil and Waypoint.db.clearOnArrival
+	if active and not arrivalMonitor then
+		-- Keep checking while Wanderlust hides UIParent or Guiding Wind replaces the arrow.
+		arrivalMonitor = CreateFrame("Frame", nil, WorldFrame or UIParent)
+		arrivalMonitor.wait = 0
+		ns.SetUpdate(arrivalMonitor, "Waypoint: arrival", function(self, elapsed)
+			self.wait = self.wait - elapsed
+			if self.wait > 0 then return end
+			self.wait = 0.1
+			Waypoint.CheckArrival()
+		end)
 	end
-	if distance and distance <= ARRIVAL_YARDS and Waypoint.db.clearOnArrival then
-		ns.Print(L.WAYPOINT_ARRIVED)
-		Waypoint.Clear()
-		return true
-	end
-	return false
+	if arrivalMonitor then arrivalMonitor:SetShown(active) end
 end
 
 function Waypoint.HasGuidanceTarget()
@@ -701,9 +721,6 @@ local function UpdateArrow(self, elapsed)
 		P.EndPreview(true)
 	end
 	ApplyArrowAppearance(self, false)
-	if Waypoint.CheckArrival(distance) then
-		return
-	end
 	local goalName = goal.name or ("%.1f, %.1f"):format(goal.x * 100, goal.y * 100)
 	if distance then
 		SetArrowDisplay(self, goalName, true, angle, nil, distance)
@@ -808,7 +825,9 @@ function P.Refresh()
 	local db = Waypoint.db
 	local corpse = CorpseRun()
 	local arrowPreview = previewActive and not (previewPanel and previewPanel:IsShown())
-	local hasGoal = db.enabled and db.arrow and (Waypoint.Target() ~= nil or arrowPreview)
+	local target = db.enabled and (db.arrow or db.clearOnArrival) and Waypoint.Target() or nil
+	RefreshArrivalMonitor(target)
+	local hasGoal = db.enabled and db.arrow and (target or arrowPreview)
 	if not ArrowSuppressed() and (corpse or hasGoal) then
 		if not arrow then
 			CreateArrow()

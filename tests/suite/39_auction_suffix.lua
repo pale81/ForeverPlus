@@ -19,8 +19,9 @@
 	C_TooltipInfo.GetHyperlink = function() return tipReady and { lines = {} } or nil end
 	assert(ns.ItemLinkRating(testLink) == nil, "missing tooltip lines keep item loading instead of unusable")
 	tipReady = true
-	local g, blk = ns.ItemLinkRating(testLink)
-	assert(type(g) == "number" and g > 0 and blk == "ok", "once tooltip lines arrive, item rates as upgrade")
+	local g, blk, percent = ns.ItemLinkRating(testLink)
+	assert(type(g) == "number" and g > 0 and blk == "ok" and percent == nil,
+		"once tooltip lines arrive, the empty slot upgrade rates in points without a percentage")
 	C_Item.GetItemInfoInstant, C_Item.GetItemStats, C_Item.DoesItemExist = savedInstant, savedStats, savedExist
 	C_TooltipInfo.GetHyperlink = savedTipLink
 	Fire("PLAYER_EQUIPMENT_CHANGED")

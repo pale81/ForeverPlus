@@ -474,9 +474,9 @@ end)()
 		return shown
 	end
 	local first, second = shopping(), shopping()
-	local main = shopping({ GetItem = function() return "Ring", link end, shoppingTooltips = { first, second } })
+	local main = shopping({ IsShown = function() return false end, GetItem = function() return "Ring", link end, shoppingTooltips = { first, second } })
 	update({ tooltip = main })
-	assert(seen and seen[1] == "item:11:0:0:0" and seen[2] == "item:12:0:0:0", "worn items by slot order")
+	assert(seen and seen[1] == "item:11:0:0:0" and seen[2] == "item:12:0:0:0", "worn items by slot before main tooltip shows")
 	assert(main.arrow:IsShown() and main.arrow.rotation == math.pi and main.arrow.vertexColor[2] < 0.2
 		and second.arrow:IsShown() and second.arrow.rotation == 0,
 		"the hovered item shows a red down arrow beside the better worn item's green up arrow")

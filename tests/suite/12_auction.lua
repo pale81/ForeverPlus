@@ -335,14 +335,14 @@ end)()
 	local savedCached, savedRequest = C_Item.IsItemDataCachedByID, C_Item.RequestLoadItemDataByID
 	local refreshes = {}
 	C_Timer.After = function(_, fn) refreshes[#refreshes + 1] = fn end
-	-- item ID -> gain, block; nil = still loading
-	local ratings = { [1] = { 5, "ok" }, [2] = { 9, "level" }, [3] = { -2 }, [4] = { 12, "no" }, [6] = { 3, "ok" } }
+	-- item ID -> gain, block, percent; nil = still loading
+	local ratings = { [1] = { 5, "ok", 111.32 }, [2] = { 9, "level" }, [3] = { -2 }, [4] = { 12, "no" }, [6] = { 3, "ok" } }
 	ns.ItemLinkRating = function(link)
 		local id = link and tonumber(link:match("item:(%d+)"))
 		if id == 5 then return false end
 		local r = ratings[id]
 		if not r then return nil end
-		return r[1], r[2]
+		return r[1], r[2], r[3]
 	end
 	C_AuctionHouse = { HasFullBrowseResults = function() return true end, RequestMoreBrowseResults = function() end,
 		GetItemKeySampleLink = function(key) return "|Hitem:" .. key.itemID .. "|h" end }
@@ -387,7 +387,7 @@ end)()
 	ns.ItemLinkUpgradeState = function() return false end
 	local c = cell(r[3], 100)
 	F.ItemCell(c, r[3].itemKey)
-	assert(made and made.text == "+5.0" and made.shown, "the gain of a rated row is shown")
+	assert(made and made.text == "+5.0 (+111 %)" and made.shown, "the rated row shows gain in points and percent")
 	assert(c.Text.right and c.Text.right[2] == made and c.Text.right[3] == "LEFT", "Text right anchor yields room to the label")
 	made = nil
 	local longCell = cell(r[3], 190)
@@ -440,7 +440,8 @@ end)()
 	A:OnOptionChanged("scoreSort")
 	assert(not A.db.scoreValueSort, "upgrades switch value off")
 	A.db.scoreSort, A.db.scoreValueSort = false, true
-	assert(A.GainText(3, 12) == "+3.0 · 12/g" and A.GainText(3, 0.5) == "+3.0 · 0.5/g", "gain and rating per gold in the row")
+	assert(A.GainText(3, 12, 20) == "+3.0 (+20 %) · 12/g" and A.GainText(3, 0.5) == "+3.0 · 0.5/g",
+		"value rows show the gain, a percentage when available, and gain per gold")
 	A.db.scoreValueSort = false
 	assert(A.GainText(3, 12) == "+3.0", "without the value sort only the gain")
 	-- the order holds when rows arrive in pages and their item data later, in both modes (seen wrong in game)

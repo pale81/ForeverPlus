@@ -175,7 +175,7 @@
 		[52001] = true,
 	}
 	local ratings = {
-		[51001] = { 8.0, "ok" },
+		[51001] = { 8.0, "ok", 80 },
 		[51002] = { 6.0, "ok" },
 		[51004] = { 4.0, "ok" },
 		[51005] = { -3.0 },
@@ -192,7 +192,7 @@
 		local r = id and ratings[id]
 		if r == nil then return false end
 		if r == false then return false end
-		return r[1], r[2]
+		return r[1], r[2], r[3]
 	end
 	ns.ItemUpgradeGain = function(link)
 		local id = IDOf(link)
@@ -337,6 +337,10 @@
 	for i = 1, provider.count() do order[i] = provider.entry(i).itemKey.itemID end
 	assert(table.concat(order, ",") == "50004,50001,52001,50007",
 		"Value sort ranks recipes by gain per gold (4/g, 2/g, 1/g, then later): " .. table.concat(order, ","))
+
+	local recipeKey = A.SortKey(provider.entry(2), 2)
+	assert(recipeKey[4] == 8 and recipeKey[5] == 2 and recipeKey[6] == 80,
+		"the recipe row retains the crafted item's gain in points, per gold and in percent")
 
 	-- Turning recipeUpgrades off removes recipes from Upgrades/Value immediately
 	A.db.recipeUpgrades = false

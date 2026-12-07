@@ -105,17 +105,17 @@ end
 local RANK_UPGRADE, RANK_LATER, RANK_WORSE, RANK_NONE, RANK_LOADING = 1, 2, 3, 4, 5
 
 -- Key of a rated row: by gain, or with the value sort by gain per gold of the cheapest offer.
--- Also keeps gain and gain per gold for the label.
-local function RatedKey(rank, gain, rowData, index)
+-- Also keeps the absolute gain, gain per gold and percentage for the label.
+local function RatedKey(rank, gain, percent, rowData, index)
 	local perGold
 	local price = ns.Number(rowData.minPrice)
 	if price and price > 0 then
 		perGold = gain / (price / 10000)
 	end
 	if Auction.db.scoreValueSort then
-		return { rank, perGold or 0, index, gain, perGold }
+		return { rank, perGold or 0, index, gain, perGold, percent }
 	end
-	return { rank, gain, index, gain, perGold }
+	return { rank, gain, index, gain, perGold, percent }
 end
 
 local function ValidItemLink(link)
@@ -195,13 +195,13 @@ function Auction.SortKey(rowData, index)
 			RequestItemData(itemID)
 			return { RANK_LOADING, 0, index }
 		end
-		local gain, block = ns.ItemLinkRating(link)
+		local gain, block, percent = ns.ItemLinkRating(link)
 		if gain == false and Auction.RecipeRating then
-			local recipeGain, recipeBlock, missingID = Auction.RecipeRating(rowData, link)
+			local recipeGain, recipeBlock, missingID, recipePercent = Auction.RecipeRating(rowData, link)
 			if missingID then
 				return { RANK_LOADING, 0, index }
 			elseif recipeGain then
-				gain, block = recipeGain, recipeBlock
+				gain, block, percent = recipeGain, recipeBlock, recipePercent
 			end
 		end
 		if gain == nil then
@@ -210,24 +210,24 @@ function Auction.SortKey(rowData, index)
 		elseif not gain then
 			return { RANK_NONE, 0, index }
 		elseif block == "ok" then
-			return RatedKey(RANK_UPGRADE, gain, rowData, index)
+			return RatedKey(RANK_UPGRADE, gain, percent, rowData, index)
 		elseif block == "level" then
-			return RatedKey(RANK_LATER, gain, rowData, index)
+			return RatedKey(RANK_LATER, gain, percent, rowData, index)
 		elseif block then
 			return { RANK_NONE, 0, index } -- better, but never wearable (class, profession)
 		end
-		return RatedKey(RANK_WORSE, gain, rowData, index)
+		return RatedKey(RANK_WORSE, gain, percent, rowData, index)
 	elseif Auction.db.vendorBuyFilter and Auction.db.vendorProfitSort then
 		return { 0, (KnownVendorPrice(ItemIDOf(rowData)) or 0) - rowData.minPrice, index }
 	end
 	return { 0, 0, index }
 end
 
--- Gain and gain per gold of a rated row of the sorted view; nil for rows without a comparison or not rated yet.
+-- Absolute gain, gain per gold and percentage of a rated row; nil for rows without a rating or comparison.
 function P.RowGain(rowData)
 	local key = rowData and filter.keys[rowData]
 	if key and (key[1] == RANK_UPGRADE or key[1] == RANK_LATER or key[1] == RANK_WORSE) then
-		return key[4], key[5]
+		return key[4], key[5], key[6]
 	end
 end
 

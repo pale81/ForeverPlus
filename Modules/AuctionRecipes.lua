@@ -378,7 +378,7 @@ function Auction.RecipeRating(rowData, link)
 	if not outputLink then
 		return false, nil, nil
 	end
-	local gain, block = ns.ItemLinkRating(outputLink)
+	local gain, block, percent = ns.ItemLinkRating(outputLink)
 	if gain == nil then
 		local outID = ItemIDFromLink(outputLink)
 		if outID then
@@ -387,7 +387,7 @@ function Auction.RecipeRating(rowData, link)
 		return nil, nil, outID
 	end
 	if gain and gain > 0.01 and (block == "ok" or block == "level") then
-		return gain, block, nil
+		return gain, block, nil, percent
 	end
 	return false, nil, nil
 end

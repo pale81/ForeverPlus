@@ -669,7 +669,8 @@ local function ShowBagTooltipDowngrade(tooltip, data)
 end
 
 local function ItemLinkOf(tooltip)
-	if tooltip:IsForbidden() or not tooltip:IsShown() then
+	-- Blizzard can build the comparison before showing the primary item tooltip.
+	if tooltip:IsForbidden() then
 		return nil
 	end
 	-- Comparison tooltips do not always offer GetItem; their data carries the link.

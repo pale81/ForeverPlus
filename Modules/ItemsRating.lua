@@ -714,8 +714,23 @@ function ns.ItemUpgradeGain(link)
 end
 ns.RecipeUpgradeState = LinkUpgradeState
 
+-- Gain over the worn rating in percent, shared with the loot toast.
+function Items.UpgradeGain(score, equippedScore)
+	if equippedScore and equippedScore > 0 then
+		return (score / equippedScore - 1) * 100
+	end
+end
+
+function ns.FormatItemRatingGain(gain, percent)
+	local text = ("%+.1f"):format(gain)
+	if percent then
+		text = text .. " (" .. L.ITEMS_UPGRADE_GAIN_PERCENT:format(percent) .. ")"
+	end
+	return text
+end
+
 -- For lists sorted by rating (auction house): the weighted value an item adds over the weakest worn item it would
--- replace (negative if worse) and, for a gain, whether it can be worn ("ok", "level", "no"). False for items that are
+-- replace (negative if worse) and, for a gain, whether it can be worn ("ok", "level", "no") and the percentage. False for items that are
 -- never compared (no equipment, another armor type), nil while data loads. Independent of the arrow option.
 function ns.ItemLinkRating(link)
 	if not Items.db or type(link) ~= "string" or ns.Secret(link) or not C_Item.IsEquippableItem(link) then
@@ -733,7 +748,7 @@ function ns.ItemLinkRating(link)
 	if not data or not data.lines then
 		return nil
 	end
-	return gain, Items.UseBlock(data.lines, LevelPattern())
+	return gain, Items.UseBlock(data.lines, LevelPattern()), Items.UpgradeGain(score, equippedScore)
 end
 
 -- Gain over the worn item in percent, rounded; nil without a positive worn rating or below 1 %.
@@ -787,7 +802,9 @@ end
 
 local function AddRatingLines(tooltip, link, score, equippedScore, humanoidScore, equippedHumanoidScore)
 	local _, treeName = GetWeights()
-	tooltip:AddLine(L.ITEMS_SCORE_LINE:format(score, equippedScore, ("%+.1f"):format(score - equippedScore),
+	local gain = score - equippedScore
+	local percent = gain > 0 and Items.UpgradeGain(score, equippedScore)
+	tooltip:AddLine(L.ITEMS_SCORE_LINE:format(score, equippedScore, ns.FormatItemRatingGain(gain, percent),
 		treeName or L.ITEMS_SCORE_DEFAULT), 0.5, 0.7, 1, true)
 	if humanoidScore then
 		tooltip:AddLine(L.ITEMS_SCORE_HUMANOID_LINE:format(humanoidScore, equippedHumanoidScore), 0.8, 0.85, 0.95, true, 8)

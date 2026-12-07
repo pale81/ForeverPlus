@@ -37,13 +37,6 @@ local ShowNextUpgrade
 -- between heading and name; the two buttons sit under it.
 local TOAST_BORDER = { [0] = "gray", [1] = "white", [2] = "green", [3] = "blue", [4] = "purple", [5] = "orange" }
 
--- The gain over the worn item in percent (nil for an empty slot) and the title line of the toast.
-function Items.UpgradeGain(score, equippedScore)
-	if equippedScore and equippedScore > 0 then
-		return (score / equippedScore - 1) * 100
-	end
-end
-
 local function SetAtlasOr(texture, atlas, fallback)
 	if C_Texture.GetAtlasInfo(atlas) then
 		texture:SetAtlas(atlas, true)
@@ -365,7 +358,7 @@ function ShowNextUpgrade()
 	end
 	local gain = Items.UpgradeGain(entry.score, entry.equippedScore)
 	frame.Title:SetText(L.ITEMS_UPGRADE_POPUP_HEAD)
-	frame.Gain:SetText(gain and L.ITEMS_UPGRADE_POPUP_GAIN:format(gain) or "")
+	frame.Gain:SetText(gain and L.ITEMS_UPGRADE_GAIN_PERCENT:format(gain) or "")
 	frame.GainBox:SetShown(gain ~= nil)
 	frame.Name:ClearAllPoints()
 	frame.Name:SetPoint("TOPLEFT", gain and frame.GainBox or frame.Title, "BOTTOMLEFT", 0, gain and 0 or -6)

@@ -184,11 +184,11 @@ local function Rated()
 end
 
 -- The label text (with the gain per gold when that sorts) and whether it is a gain; nil for no rated equipment.
-function Auction.GainText(gain, perGold)
+function Auction.GainText(gain, perGold, percent)
 	if type(gain) ~= "number" then
 		return nil
 	end
-	local text = ("%+.1f"):format(gain)
+	local text = ns.FormatItemRatingGain(gain, percent)
 	if perGold and Auction.db.scoreValueSort then
 		local digits = perGold >= 10 and "%.0f" or perGold >= 0.1 and "%.1f" or "%.2f"
 		text = text .. " · " .. L.AUCTION_PER_GOLD:format(digits:format(perGold))
@@ -210,11 +210,11 @@ local function AnchorCellText(cell, label)
 end
 
 local function UpdateGainLabel(cell)
-	local gain, perGold
+	local gain, perGold, percent
 	if not cell.Prefix and Rated() then
-		gain, perGold = P.RowGain(cell.rowData)
+		gain, perGold, percent = P.RowGain(cell.rowData)
 	end
-	local text, better = Auction.GainText(gain, perGold)
+	local text, better = Auction.GainText(gain, perGold, percent)
 	local label = gainLabels[cell]
 	if not label and text then
 		label = cell:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")

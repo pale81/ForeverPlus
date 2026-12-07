@@ -12,7 +12,7 @@ QUESTIEDB=/pfad/QuestieDB/ lua5.1 run.lua ..
 
 Ohne `QUESTIEDB` wird `../../QuestieDB/` (neben dem Addon-Ordner) erwartet. Ein Fehler bricht mit `suite/<Datei>:<Zeile>: <Meldung>` ab; sonst endet die Ausgabe mit den letzten `… OK`-Zeilen.
 
-`sh tools/check.sh` führt Tests und luacheck zusammen aus (Voraussetzungen: `sh tools/setup-local.sh`). Der Testlauf verwendet standardmäßig `enUS`. `LOC=deDE sh tools/check.sh` prüft mit deutschen Addon-Texten.
+`sh tools/check.sh` führt Tests, luacheck, Split-Modul-Prüfung und das 1000-Zeilen-Limit (`tools/check_line_limits.py`) zusammen aus (Voraussetzungen: `sh tools/setup-local.sh`). Der Testlauf verwendet standardmäßig `enUS`. `LOC=deDE sh tools/check.sh` prüft mit deutschen Addon-Texten. Für temporäre Test-Mocks stellt `run.lua` `WithMocks({ { tbl, key, value }, ... }, fn)` (bzw. `{ global = value }` mit `MOCK_NIL` für `nil`) bereit; alle Werte werden auch bei Fehlern zurückgesetzt.
 
 Weitere Prüfungen:
 

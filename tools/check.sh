@@ -12,8 +12,14 @@ done
 export QUESTIEDB="${QUESTIEDB:-$DEV/QuestieDB/}"
 [ -d "$QUESTIEDB" ] || { echo "QuestieDB fehlt in $QUESTIEDB: sh tools/setup-local.sh"; exit 1; }
 OUT="$(mktemp)"
-trap 'rm -f "$OUT"' EXIT
-(cd tests && "$LUA" run.lua ..) >"$OUT" 2>&1 || { tail -n 20 "$OUT"; echo "TESTS FEHLGESCHLAGEN"; exit 1; }
+ERR="$(mktemp)"
+trap 'rm -f "$OUT" "$ERR"' EXIT
+(cd tests && "$LUA" run.lua ..) >"$OUT" 2>"$ERR" || {
+	[ -s "$ERR" ] && cat "$ERR"
+	tail -n 10 "$OUT"
+	echo "TESTS FEHLGESCHLAGEN"
+	exit 1
+}
 tail -n 3 "$OUT"
 command -v luacheck >/dev/null 2>&1 || { echo "luacheck fehlt: sh tools/setup-local.sh"; exit 1; }
 luacheck . >"$OUT" 2>&1 || { tail -n 30 "$OUT"; echo "LUACHECK FEHLGESCHLAGEN"; exit 1; }
@@ -23,4 +29,6 @@ sh tools/test_autopull.sh >"$OUT" 2>&1 || { cat "$OUT"; echo "AUTOPULL-TEST FEHL
 command -v python3 >/dev/null 2>&1 || { echo "python3 fehlt"; exit 1; }
 python3 tools/test_split_module.py >"$OUT" 2>&1 || { tail -n 20 "$OUT"; echo "SPLIT-TESTS FEHLGESCHLAGEN"; exit 1; }
 python3 tools/split_module.py audit >"$OUT" 2>&1 || { cat "$OUT"; echo "AUFGETEILTE MODULE FEHLERHAFT"; exit 1; }
+tail -n 1 "$OUT"
+python3 tools/check_line_limits.py >"$OUT" 2>&1 || { cat "$OUT"; echo "ZEILENLIMIT UEBERSCHRITTEN"; exit 1; }
 tail -n 1 "$OUT"

@@ -10,6 +10,39 @@ local env = setmetatable({}, {
 	__index = function(_, k) if SHARED[k] then return nil end return _G[k] end,
 	__newindex = function(t, k, v) if SHARED[k] then rawset(t, k, v) else _G[k] = v end end,
 })
+-- Temporarily replaces keys on tables (list of { tbl, key, value }) or _G (key = value map)
+-- and always restores original raw values in reverse order, even on error.
+local MOCK_NIL = {}
+rawset(env, "MOCK_NIL", MOCK_NIL)
+rawset(env, "WithMocks", function(spec, fn)
+	local saved = {}
+	local function apply(tbl, key, value)
+		saved[#saved + 1] = { tbl, key, rawget(tbl, key) }
+		if value == MOCK_NIL then
+			rawset(tbl, key, nil)
+		else
+			rawset(tbl, key, value)
+		end
+	end
+	if type(spec[1]) == "table" then
+		for index = 1, #spec do
+			local entry = spec[index]
+			apply(entry[1], entry[2], entry[3])
+		end
+	else
+		for key, value in pairs(spec) do
+			apply(_G, key, value)
+		end
+	end
+	local ok, err = xpcall(fn, debug.traceback)
+	for index = #saved, 1, -1 do
+		local entry = saved[index]
+		rawset(entry[1], entry[2], entry[3])
+	end
+	if not ok then
+		error(err, 0)
+	end
+end)
 for _, part in ipairs({
 	"01_setup.lua",
 	"02_data_capture.lua",

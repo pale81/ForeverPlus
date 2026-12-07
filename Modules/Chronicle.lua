@@ -96,7 +96,12 @@ local LINES = {
 
 -- The location referred to by each sentence is also available to the next sentence in its paragraph.
 local REPORT_PLACE = { start = "z", level = "z", boss = "z", death = "z", zone = "v", instance = "v" }
-local REPORT_PARAGRAPH_EVENTS, REPORT_LINE_LETTERS = 3, 46
+local REPORT_PARAGRAPH_SENTENCES, REPORT_LINE_LETTERS = 3, 39
+local REPORT_GROUP_MAX = 5
+local REPORT_PLURAL = { flight = true, zone = true, instance = true, book = true,
+	loot = true, boss = true, level = true, death = true }
+local REPORT_CONTINUATION = { flight = true, zone = true, instance = true, book = true, loot = true }
+local REPORT_LOCAL = { boss = true, level = true, death = true }
 
 local function Escape(text)
 	return (tostring(text):gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;"))
@@ -135,12 +140,59 @@ function Chronicle.Line(entry)
 	return text and date(L.CHRONICLE_TIME, entry.t or 0) .. " · " .. text
 end
 
-local function ReportSentence(entry, previousPlace)
+local function ReportPlace(entry, previousPlace)
 	local place = L.CHRONICLE_RP_SOMEWHERE
 	if entry.z then
 		place = entry.z == previousPlace and L.CHRONICLE_RP_THERE or L.CHRONICLE_RP_PLACE:format(entry.z)
 	end
-	return EntryText(entry, "CHRONICLE_RP_", place)
+	return place
+end
+
+local function Destination(value)
+	-- TaxiNodeName can include its zone after a comma. Keep both names without interrupting the sentence.
+	local name, region = (value or "?"):match("^([^,]+),%s+(.+)$")
+	return name and name .. " (" .. region .. ")" or value or "?"
+end
+
+local function JoinReportList(values)
+	if #values == 1 then return tostring(values[1]) end
+	return L.CHRONICLE_RP_AND:format(table.concat(values, ", ", 1, #values - 1), values[#values])
+end
+
+local function ReportSentence(group, previousPlace, occurrences, followingJourney)
+	local entry = group[1]
+	local kind, place = entry.k, ReportPlace(entry, previousPlace)
+	local key = "CHRONICLE_RP_" .. LINES[kind]
+	local continued = occurrences > 0
+	if #group == 1 then
+		if kind == "flight" then
+			local ending = continued and (occurrences % 2 == 1 and "_LATER" or "_ONWARD") or ""
+			return L[key .. ending]:format(Destination(entry.v))
+		elseif kind == "book" and followingJourney and not continued then
+			return L.CHRONICLE_RP_BOOK_ON_THE_WAY:format(entry.v or "?")
+		elseif continued and REPORT_CONTINUATION[kind] then
+			return L[key .. "_LATER"]:format(entry.v or "?")
+		end
+		return EntryText(entry, "CHRONICLE_RP_", place)
+	end
+	if kind == "death" then return L.CHRONICLE_RP_DEATHS:format(place, #group) end
+	local values = {}
+	for index, event in ipairs(group) do
+		if kind == "flight" then
+			values[index] = Destination(event.v)
+		elseif kind == "level" then
+			values[index] = event.v or event.l or 1
+		elseif kind == "book" then
+			values[index] = L.CHRONICLE_RP_QUOTE:format(event.v or "?")
+		else
+			values[index] = event.v or "?"
+		end
+	end
+	if kind == "flight" then
+		local last = table.remove(values)
+		return L[key .. (continued and "_ROUTE_LATER" or "_ROUTE")]:format(JoinReportList(values), last)
+	end
+	return L[key .. "_GROUP"]:format(JoinReportList(values), place)
 end
 
 -- Both styles share the day headings, page budgets and handling of text that wraps beyond a page.
@@ -175,7 +227,8 @@ function Chronicle.Pages(entries, report)
 		body[#body + 1] = "<p>" .. html .. "</p>"
 		used = used + lines
 	end
-	local sentences, reportStamp, reportDay, previousPlace = {}, nil, nil, nil
+	local sentences, batch, seen = {}, {}, {}
+	local reportStamp, reportDay, previousPlace, previousKind
 	local function FlushReport()
 		if #sentences == 0 then return end
 		local text = table.concat(sentences, " ")
@@ -184,24 +237,42 @@ function Chronicle.Pages(entries, report)
 		Paragraph(reportStamp, Escape(text), math.max(1, math.ceil(Letters(visible) / REPORT_LINE_LETTERS)))
 		sentences, previousPlace = {}, nil
 	end
+	local function FlushBatch()
+		if #batch == 0 then return end
+		if #sentences == REPORT_PARAGRAPH_SENTENCES then FlushReport() end
+		local entry = batch[1]
+		local kind = entry.k
+		if #sentences == 0 then reportStamp = entry.t or 0 end
+		local travel = previousKind == "flight" or previousKind == "zone" or previousKind == "instance"
+		local occurrences = seen[kind] or 0
+		sentences[#sentences + 1] = ReportSentence(batch, previousPlace, occurrences, travel)
+		previousPlace, previousKind = batch[#batch][REPORT_PLACE[kind]], kind
+		seen[kind] = occurrences + 1
+		batch = {}
+	end
 	for _, entry in ipairs(entries) do
 		local stamp = entry.t or 0
 		if report and entry.k ~= "note" then
 			if LINES[entry.k] then
 				local entryDay = Day(stamp)
-				if entryDay ~= reportDay or #sentences == REPORT_PARAGRAPH_EVENTS then
+				if entryDay ~= reportDay then
+					FlushBatch()
 					FlushReport()
+					reportDay, seen, previousKind = entryDay, {}, nil
 				end
-				if #sentences == 0 then
-					reportStamp, reportDay = stamp, entryDay
+				local first = batch[1]
+				if first and (#batch == REPORT_GROUP_MAX or first.k ~= entry.k or not REPORT_PLURAL[entry.k]
+					or (REPORT_LOCAL[entry.k] and first.z ~= entry.z)) then
+					FlushBatch()
 				end
-				sentences[#sentences + 1] = ReportSentence(entry, previousPlace)
-				previousPlace = entry[REPORT_PLACE[entry.k]]
+				batch[#batch + 1] = entry
 			end
 		else
 			local line = report and L.CHRONICLE_NOTE_LINE:format(entry.v or "?") or Chronicle.Line(entry)
 			if line then
+				FlushBatch()
 				FlushReport()
+				previousKind = nil
 				local html, lines = Escape(line), 1
 				if entry.k == "note" then
 					local breaks
@@ -212,6 +283,7 @@ function Chronicle.Pages(entries, report)
 			end
 		end
 	end
+	FlushBatch()
 	FlushReport()
 	Finish()
 	return pages
@@ -336,7 +408,8 @@ end
 
 function Chronicle.Open(keepOpen)
 	local readable = ns:GetModule("Readable")
-	local pages = Chronicle.Pages(Chronicle.Store().entries, ReportEnabled())
+	local report = ReportEnabled()
+	local pages = Chronicle.Pages(Chronicle.Store().entries, report)
 	if #pages == 0 then
 		if not Chronicle.db.enabled and not readable.IsBookShown(BOOK_KEY) then
 			ns.PrintAlways(L.CHRONICLE_EMPTY)
@@ -346,7 +419,7 @@ function Chronicle.Open(keepOpen)
 	end
 	local first = Chronicle.LastSpread(#pages)
 	if keepOpen then
-		readable.RefreshBook(BOOK_KEY, pages, first)
+		readable.RefreshBook(BOOK_KEY, pages, first, report)
 		return
 	end
 	local name = Text(UnitName("player")) or ""
@@ -355,8 +428,9 @@ function Chronicle.Open(keepOpen)
 		title = L.CHRONICLE_BOOK_TITLE:format(name),
 		pages = pages,
 		first = first,
+		report = report,
 		action = Chronicle.db.enabled and { text = L.CHRONICLE_NOTE_BUTTON, run = EditNote } or nil,
-		option = { text = L.CHRONICLE_RP_OPTION, checked = ReportEnabled, toggle = function()
+		option = { text = L.CHRONICLE_RP_OPTION, alternateText = L.CHRONICLE_RP_LIST, toggle = function()
 			ns.SetOption("Chronicle", "rpDiary", not ReportEnabled())
 		end },
 		onHide = CloseNoteEditor,

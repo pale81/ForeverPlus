@@ -56,6 +56,8 @@ local STYLES = {
 -- it is set as a paragraph (Readable.AsHTML), so the font of P applies. The game takes no font without a tag.
 local FONTS = { P = "QuestFont_Large", H1 = "Fancy32Font", H2 = "Fancy24Font",
 	H3 = "Fancy22Font" }
+local REPORT_INK = { 0.17, 0.09, 0.04 }
+local ACTION_INK, ACTION_HOVER = { 0.26, 0.12, 0.045 }, { 0.53, 0.20, 0.07 }
 local WHEEL_STEP = 40
 -- The game's book has an ornament in the middle of the left page's lower edge: the page numbers stand above it
 -- (the text ends that much higher), on both pages at the same height.
@@ -250,6 +252,35 @@ local function PageButton(parent, forward)
 	return button
 end
 
+local function InkButton(parent, label, onClick)
+	local button = CreateFrame("Button", nil, parent)
+	button:SetHeight(26)
+	button.Text = button:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+	button.Text:SetPoint("CENTER")
+	button.Text:SetShadowColor(0, 0, 0, 0)
+	button:SetScript("OnClick", ns.Measured(label, onClick))
+	button:SetScript("OnEnter", ns.Measured(label .. " hover", function(self)
+		self.Text:SetTextColor(unpack(ACTION_HOVER))
+	end))
+	button:SetScript("OnLeave", ns.Measured(label .. " leave", function(self)
+		self.Text:SetTextColor(unpack(ACTION_INK))
+	end))
+	return button
+end
+
+local function SetInkButton(button, caption, frame, geometry, page, y)
+	button:SetShown(caption ~= nil)
+	if not caption then return end
+	local area = geometry.pages[page]
+	local font = ns.FontObject(15, "") or ns.PlainFont("SystemFont_Large")
+	if font then button.Text:SetFontObject(font) end
+	button.Text:SetTextColor(unpack(ACTION_INK))
+	button.Text:SetText(caption)
+	button:SetWidth(ns.Number(button.Text:GetStringWidth(), 0) + 18)
+	button:ClearAllPoints()
+	button:SetPoint("BOTTOM", frame, "BOTTOM", (area[1] - area[3]) * 0.5, y)
+end
+
 -- A page: scrollable text, running head on later pages, page number below; fades in when its text changes.
 local function CreateTextPage(parent)
 	local holder = CreateFrame("Frame", nil, parent)
@@ -352,20 +383,14 @@ local function CreateView()
 	frame.Close:SetScript("OnClick", function()
 		Readable.Close()
 	end)
-	frame.BookAction = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
-	frame.BookAction:SetSize(160, 23)
-	frame.BookAction:SetPoint("BOTTOM", 0, 18)
-	frame.BookAction:SetScript("OnClick", ns.Measured("Readable: book action", function()
+	frame.BookAction = InkButton(frame, "Readable: book action", function()
 		local action = customView and customView.action
 		if action then action.run(frame) end
-	end))
-	frame.BookOption = CreateFrame("CheckButton", nil, frame, "UICheckButtonTemplate")
-	frame.BookOption:SetSize(24, 24)
-	frame.BookOption:SetPoint("BOTTOMLEFT", frame, "BOTTOM", 106, 17)
-	frame.BookOption:SetScript("OnClick", ns.Measured("Readable: book option", function()
+	end)
+	frame.BookOption = InkButton(frame, "Readable: book option", function()
 		local option = customView and customView.option
 		if option then option.toggle() end
-	end))
+	end)
 	frame.QuestButtons = {}
 	for index = 1, 2 do
 		local button = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
@@ -394,19 +419,24 @@ end
 
 -- Fonts and colours of one page's text, engraved on stone and metal (light lower edge). The fonts are copies
 -- without outline (the appearance option outlines light fonts like the book font, dark ink then looks black).
-local function StyleText(text, style)
+local function StyleText(text, style, report)
+	local bodyFont
 	for tag, font in pairs(FONTS) do
-		local object = ns.PlainFont(font)
+		local paragraph = tag == "P"
+		local object = paragraph and report and (ns.FontObject(20, "") or ns.PlainFont("SystemFont_Large2"))
+			or ns.PlainFont(font)
 		if object then
 			text:SetFontObject(tag, object)
 		end
-		local color = tag == "P" and style.text or style.title
+		if paragraph then bodyFont = object end
+		local color = paragraph and (report and REPORT_INK or style.text) or style.title
 		text:SetTextColor(tag, color[1], color[2], color[3])
 		local shadow = style.shadow or { 0, 0, 0, 0 }
 		text:SetShadowColor(tag, shadow[1], shadow[2], shadow[3], shadow[4])
 		text:SetShadowOffset(tag, 1, -1)
 	end
-	text:SetSpacing("P", 3)
+	text:SetSpacing("P", report and 6 or 3)
+	return bodyFont
 end
 
 -- Plain text as one HTML paragraph (line breaks kept, &, < and > escaped); HTML stays as it is.
@@ -507,6 +537,7 @@ local function Draw(look, material, pages, quest)
 		and C_Texture.GetAtlasInfo(LOOKS.BOOK.atlases[2]) ~= nil
 	local geometry = LOOKS[look == "BOOK" and not gameBook and "BOOK_OWN" or look]
 	local style = STYLES[material] or STYLES.Parchment
+	local report = customView and customView.report
 	frame.look = look
 	frame:SetSize(geometry.width, geometry.height)
 	local room = ns.Number(UIParent:GetHeight(), 768) * 0.9
@@ -542,8 +573,7 @@ local function Draw(look, material, pages, quest)
 			holder:SetPoint("TOPLEFT", area[1], -top)
 			holder:SetPoint("BOTTOMRIGHT", -area[3], bottom)
 			holder.Scroll:SetAllPoints()
-			StyleText(holder.Text, style)
-			local font = ns.PlainFont(FONTS.P)
+			local font = StyleText(holder.Text, style, report)
 			local file, size, flags
 			if font then
 				file, size, flags = font:GetFont()
@@ -603,17 +633,10 @@ local function Draw(look, material, pages, quest)
 		if quest then button:SetText(quest.buttons[index].text) end
 	end
 	local action = customView and customView.action
-	frame.BookAction:SetShown(action ~= nil)
-	if action then frame.BookAction:SetText(action.text) end
 	local option = customView and customView.option
-	frame.BookOption:SetShown(option ~= nil)
-	if option then
-		local label = frame.BookOption.Text
-		label:SetText(option.text)
-		label:SetTextColor(unpack(style.title))
-		frame.BookOption:SetHitRectInsets(0, -label:GetStringWidth(), 0, 0)
-		frame.BookOption:SetChecked(option.checked())
-	end
+	local footerY = gameBook and 34 or 27
+	SetInkButton(frame.BookAction, action and action.text, frame, geometry, 1, footerY)
+	SetInkButton(frame.BookOption, option and (report and option.alternateText or option.text), frame, geometry, 2, footerY)
 	frame.Dim:SetShown(Readable.db.dim)
 	frame:Show()
 end
@@ -745,14 +768,14 @@ function Readable.IsBookShown(key)
 	return customView ~= nil and (key == nil or customView.key == key) and view ~= nil and view:IsShown()
 end
 
-function Readable.RefreshBook(key, pages, first)
+function Readable.RefreshBook(key, pages, first, report)
 	if not Readable.IsBookShown(key) then return end
-	customView.pages, customView.first = pages, first
+	customView.pages, customView.first, customView.report = pages, first, report
 	Readable.DrawBook()
 end
 
 -- Own pages as an open book (the chronicle); a text or quest of the game on the screen is closed first.
--- book: { title, pages = { HTML, ... }, first = left page, optional key, action, option and onHide }.
+-- book: { title, pages = { HTML, ... }, first = left page, optional key, report, action, option and onHide }.
 function Readable.ShowBook(book)
 	if view and view:IsShown() and not customView then
 		Readable.Close()

@@ -228,7 +228,8 @@ assert(chronicle.LastSpread(1) == 1 and chronicle.LastSpread(2) == 1 and chronic
 	local note = L.CHRONICLE_NOTE_LINE:format("Grüße &amp; &lt;Freunde&gt;<br/>Weiter ||cffff0000nach Westen||r")
 	local dungeon = L.CHRONICLE_RP_INSTANCE:format("Deadmines")
 		.. " " .. L.CHRONICLE_RP_BOSS:format("Edwin VanCleef", L.CHRONICLE_RP_THERE) .. " " .. L.CHRONICLE_RP_LOOT:format(epic)
-	local followingDay = L.CHRONICLE_RP_FLIGHT:format("Sentinel Hill") .. " " .. L.CHRONICLE_RP_BOOK:format("The Green Hills")
+	local followingDay = L.CHRONICLE_RP_FLIGHT:format("Sentinel Hill")
+		.. " " .. L.CHRONICLE_RP_BOOK_ON_THE_WAY:format("The Green Hills")
 	local position = prose:find("<p>" .. beginning .. "</p>", 1, true)
 	local interlude = prose:find("<p>" .. note .. "</p>", 1, true)
 	local continued = prose:find("<p>" .. dungeon .. "</p>", 1, true)
@@ -243,6 +244,40 @@ assert(chronicle.LastSpread(1) == 1 and chronicle.LastSpread(2) == 1 and chronic
 		and prose:find(date(L.CHRONICLE_DATE, nextDay), 1, true), "a report repeats the date on a continuation page")
 	assert(chronicle.Pages({ story[4] }, true)[1]:find("<p>" .. note .. "</p>", 1, true), "notes can stand alone as a day's report")
 	assert(#chronicle.Pages({}, true) == 0 and table.concat(chronicle.Pages(story, false)) == list, "rendering is reversible")
+
+	-- The reported sequence of three flights with a reading in between.
+	local route = {
+		{ t = stamp, k = "flight", v = "Auberdine, Dunkelküste" },
+		{ t = stamp, k = "book", v = "Lorgalis-Manuskript" },
+		{ t = stamp, k = "flight", v = "Seenhain, Rotkammgebirge" },
+		{ t = stamp, k = "flight", v = "Dunkelhain, Dämmerwald" },
+	}
+	local account = L.CHRONICLE_RP_FLIGHT:format("Auberdine (Dunkelküste)") .. " "
+		.. L.CHRONICLE_RP_BOOK_ON_THE_WAY:format("Lorgalis-Manuskript") .. " "
+		.. L.CHRONICLE_RP_FLIGHT_ROUTE_LATER:format("Seenhain (Rotkammgebirge)", "Dunkelhain (Dämmerwald)")
+	assert(chronicle.Pages(route, true)[1]:find("<p>" .. account .. "</p>", 1, true),
+		"the manuscript remains between the outbound flight and the rest of the itinerary")
+	assert(Count(table.concat(chronicle.Pages(route)), "<p>") == 4, "the event list still contains each flight separately")
+	local stretch = {}
+	for index = 1, 5 do
+		stretch[index] = { t = stamp, k = "flight", v = "Port " .. index }
+	end
+	local stops = "Port 1, Port 2, " .. L.CHRONICLE_RP_AND:format("Port 3", "Port 4")
+	local itinerary = L.CHRONICLE_RP_FLIGHT_ROUTE:format(stops, "Port 5")
+	assert(chronicle.Pages(stretch, true)[1]:find("<p>" .. itinerary .. "</p>", 1, true), "five flights become one sentence")
+
+	local repeating = {
+		{ t = stamp, k = "death", z = "Westfall" },
+		{ t = stamp, k = "death", z = "Westfall" },
+		{ t = stamp, k = "death", z = "Duskwood" },
+		{ t = stamp, k = "loot", v = epic },
+		{ t = stamp, k = "loot", v = rare },
+	}
+	local repeatText = table.concat(chronicle.Pages(repeating, true))
+	assert(repeatText:find(L.CHRONICLE_RP_DEATHS:format(L.CHRONICLE_RP_PLACE:format("Westfall"), 2), 1, true)
+		and repeatText:find(L.CHRONICLE_RP_DEATH:format(L.CHRONICLE_RP_PLACE:format("Duskwood")), 1, true)
+		and repeatText:find(L.CHRONICLE_RP_LOOT_GROUP:format(L.CHRONICLE_RP_AND:format(epic, rare)), 1, true),
+		"losses are counted per place and loot keeps its links within a shared sentence")
 end)()
 
 -- The oldest entries go when the chronicle is full.
@@ -339,12 +374,39 @@ end)()
 	end
 
 	local function Click(button) button:GetScript("OnClick")(button) end
+	local action, bookOption = view.BookAction, view.BookOption
+	TrackText(action.Text)
+	TrackText(bookOption.Text)
+	local function TrackAnchor(button)
+		button.SetPoint = function(self, _, _, _, x, y) self.footerX, self.footerY = x, y end
+	end
+	TrackAnchor(action)
+	TrackAnchor(bookOption)
+	local body = view.Pages[1].Text
+	local setFont, setSpacing, setColor = rawget(body, "SetFontObject"), rawget(body, "SetSpacing"), rawget(body, "SetTextColor")
+	body.SetFontObject = function(self, tag, font) if tag == "P" then self.bodyFont = font end end
+	body.SetSpacing = function(self, tag, value) if tag == "P" then self.bodySpacing = value end end
+	body.SetTextColor = function(self, tag, r) if tag == "P" then self.bodyRed = r end end
+	local fontObject, plainFont = ns.FontObject, ns.PlainFont
+	local function Font(size)
+		return { GetFont = function() return "Fonts\\FRIZQT__.TTF", size, "" end }
+	end
+	local listFont, reportFont = Font(15), Font(20)
+	ns.FontObject = function(size, flags)
+		if size == 20 and flags == "" then return reportFont end
+		return fontObject(size, flags)
+	end
+	ns.PlainFont = function(name)
+		return name == "QuestFont_Large" and listFont or plainFont(name)
+	end
 	chronicle.Open()
 	local entries = notesStore.entries
 	assert(#entries == 0 and readable.IsBookShown("chronicle") and view.BookAction:IsShown(), "an empty chronicle can open a note")
-	local bookOption = view.BookOption
-	bookOption.SetChecked = function(self, checked) self.checked = checked end
 	assert(chronicle.db.rpDiary == false and bookOption:IsShown(), "the in-book RP option is available and defaults off")
+	assert(action.Text.text == L.CHRONICLE_NOTE_BUTTON and bookOption.Text.text == L.CHRONICLE_RP_OPTION
+		and action.footerX < -200 and bookOption.footerX > 200 and action.footerY == bookOption.footerY,
+		"ink actions appear on separate pages, off the fold")
+	assert(body.bodyFont == listFont and body.bodySpacing == 3, "the event list keeps its original text style")
 	Click(view.BookAction)
 	local editor = _G.ForeverPlusChronicleNoteEditor
 	local box = editor.Box
@@ -395,12 +457,14 @@ end)()
 	box:SetText("Überarbeitete Notiz")
 	Click(bookOption)
 	local currentBook = uv(readable.DrawBook, "customView")
-	assert(chronicle.db.rpDiary and bookOption.checked
-		and table.concat(currentBook.pages) == table.concat(chronicle.Pages(entries, true)), "the book checkbox switches to the report")
+	assert(chronicle.db.rpDiary and bookOption.Text.text == L.CHRONICLE_RP_LIST
+		and table.concat(currentBook.pages) == table.concat(chronicle.Pages(entries, true)), "the book label switches to the report")
+	assert(body.bodyFont == reportFont and body.bodySpacing == 6 and body.bodyRed < 0.2, "prose uses larger plain type and dark ink")
 	assert(editor:IsShown() and box.focused and box:GetText() == "Überarbeitete Notiz" and #entries == 5,
 		"switching the view preserves the note draft without recording an event")
 	ns.SetOption("Chronicle", "rpDiary", false)
-	assert(not bookOption.checked and table.concat(currentBook.pages) == table.concat(chronicle.Pages(entries)),
+	assert(bookOption.Text.text == L.CHRONICLE_RP_OPTION and body.bodyFont == listFont
+		and table.concat(currentBook.pages) == table.concat(chronicle.Pages(entries)),
 		"switching the setting restores the chronicle layout")
 	Click(save)
 	local all = table.concat(chronicle.Pages(entries))
@@ -434,10 +498,12 @@ end)()
 	assert(readable.IsBookShown("chronicle") and not view.BookAction:IsShown() and not editor:IsShown()
 		and not box.focused and today.v == long, "disabling the chronicle closes the editor and leaves the book readable")
 	Click(bookOption)
-	assert(chronicle.db.rpDiary and bookOption.checked and not view.BookAction:IsShown(), "RP is available while recording is off")
+	assert(chronicle.db.rpDiary and bookOption.Text.text == L.CHRONICLE_RP_LIST and not view.BookAction:IsShown(),
+		"RP is available while recording is off")
 	local reopened = Reload(notesStore, { enabled = false, rpDiary = chronicle.db.rpDiary })
 	reopened.Open()
-	assert(bookOption.checked and table.concat(uv(readable.DrawBook, "customView").pages) == table.concat(chronicle.Pages(entries, true)),
+	assert(bookOption.Text.text == L.CHRONICLE_RP_LIST
+		and table.concat(uv(readable.DrawBook, "customView").pages) == table.concat(chronicle.Pages(entries, true)),
 		"the persisted view is used when a fresh module opens the book")
 	ns.SetOption("Chronicle", "rpDiary", false)
 	chronicle.db.enabled = true
@@ -474,6 +540,8 @@ end)()
 	readable.ShowBook({ title = "Other book", pages = { "Page" }, first = 1 })
 	assert(not view.BookAction:IsShown() and not view.BookOption:IsShown() and not editor:IsShown(), "other books do not get the chronicle controls")
 	readable.Hide()
+	body.SetFontObject, body.SetSpacing, body.SetTextColor = setFont, setSpacing, setColor
+	ns.FontObject, ns.PlainFont = fontObject, plainFont
 	chronicle.cdb, now, CreateFrame = previousStore, previousTime, previousCreate
 end)()
 

@@ -83,7 +83,6 @@ local SHAMAN_SPELLS = {
 	graceOfAir = { 8835, 10627, 25359 },
 	graceOfAirVal = { [8835] = 49, [10627] = 77, [25359] = 89 },
 	windfuryTotem = { 8512, 10613, 10614 },
-	windfuryTotemAP = { [8512] = 95, [10613] = 179, [10614] = 246 },
 	manaSpring = { 5675, 10495, 10496, 10497 },
 	manaSpringMP5 = { [5675] = 10, [10495] = 15, [10496] = 20, [10497] = 25 },
 	healingStream = { 5394, 6375, 6377, 10462, 10463 },
@@ -322,6 +321,52 @@ local function SpellLabel(spellID)
 	return name or ("#" .. tostring(spellID)), not ns.Secret(icon) and icon or nil
 end
 
+local function SealWeaponStats(state)
+	if not state.hasWeapon then return nil end
+	local hasCrusader = HasAnyAura(state.activeIDs, state.activeNames, PALADIN_SPELLS.sealCrusader)
+	local multiplier = hasCrusader and 1.4 or 1
+	return {
+		speed = state.speed * multiplier, baseSpeed = state.baseSpeed * multiplier, damage = state.avgDamage * multiplier,
+		talent = 1 + 0.03 * math.min(5, state.talents[TALENT_IDS.IMP_SEALS] or 0),
+	}
+end
+
+local function SealDamage(state, weapon, kind, id)
+	if not weapon then return 0 end
+	if kind == "command" then
+		local chance = math.min(1, SOC_PPM * weapon.baseSpeed / 60)
+		return chance * (SOC_WEAPON_MULT * weapon.damage + 0.20 * state.holySP) * weapon.talent * (1 + state.crit) / weapon.speed
+	end
+	if kind == "fury" then
+		return (PALADIN_SPELLS.sealFuryDmg[id] + state.holySP * 0.09 * weapon.baseSpeed / 3)
+			* weapon.talent / weapon.speed
+	end
+	local coefficient = state.isTwoHand and 0.12 or 0.10
+	local base = PALADIN_SPELLS.sealRighteousnessBP[id] * weapon.baseSpeed / 100
+	return (base + state.holySP * coefficient * weapon.baseSpeed / 3) * weapon.talent / weapon.speed
+end
+
+local commandSeals = {}
+for _, id in ipairs(PALADIN_SPELLS.sealCommand) do commandSeals[id] = true end
+
+function Advisor.SealThroughput(id)
+	local healing = PALADIN_SPELLS.sealLightHeal[id]
+	local kind = (commandSeals[id] and "command") or (PALADIN_SPELLS.sealFuryDmg[id] and "fury")
+		or (PALADIN_SPELLS.sealRighteousnessBP[id] and "righteousness")
+	if not healing and not kind then return nil end
+	if InCombatLockdown() then return nil end
+	local _, class = UnitClass("player")
+	if ns.Secret(class) or class ~= "PALADIN" then return nil end
+	local state = ReadState(30, "auto")
+	local weapon = state and SealWeaponStats(state)
+	if not weapon then return nil end
+	if healing then
+		local chance = math.min(1, 15 * weapon.baseSpeed / 60)
+		return nil, healing * chance / weapon.speed
+	end
+	return SealDamage(state, weapon, kind, id)
+end
+
 local function EvaluatePaladin(state)
 	local w, isHoly, isProt = state.weights, state.tree == 1, state.tree == 2
 	local groups = {}
@@ -379,19 +424,11 @@ local function EvaluatePaladin(state)
 
 	-- 2. Seals: weapon speed/damage, holy spell power, shield and spec.
 	local seals = {}
-	local impSealsMult = 1 + 0.03 * math.min(5, state.talents[TALENT_IDS.IMP_SEALS] or 0)
-	local hasCrusader = HasAnyAura(state.activeIDs, state.activeNames, PALADIN_SPELLS.sealCrusader)
-	local sealSpeed = state.hasWeapon and (hasCrusader and state.speed * 1.4 or state.speed) or nil
-	local sealBaseSpeed = state.hasWeapon and (hasCrusader and state.baseSpeed * 1.4 or state.baseSpeed) or nil
-	local sealDmg = state.hasWeapon and (hasCrusader and state.avgDamage * 1.4 or state.avgDamage) or nil
+	local sealWeapon = SealWeaponStats(state)
 
 	local socID = HighestKnown(PALADIN_SPELLS.sealCommand)
 	if socID then
-		local dps = 0
-		if state.hasWeapon then
-			local chance = math.min(1, SOC_PPM * sealBaseSpeed / 60)
-			dps = chance * (SOC_WEAPON_MULT * sealDmg + 0.20 * state.holySP) * impSealsMult * (1 + state.crit) / sealSpeed
-		end
+		local dps = SealDamage(state, sealWeapon, "command", socID)
 		local name, icon = SpellLabel(socID)
 		seals[#seals + 1] = {
 			key = "sealCommand", spellID = socID, name = name, icon = icon,
@@ -403,12 +440,7 @@ local function EvaluatePaladin(state)
 	end
 	local sorID = HighestKnown(PALADIN_SPELLS.sealRighteousness)
 	if sorID then
-		local dps = 0
-		if state.hasWeapon then
-			local bp = PALADIN_SPELLS.sealRighteousnessBP[sorID] or 108
-			local spCoeff = state.isTwoHand and 0.12 or 0.10
-			dps = (bp * sealBaseSpeed / 100 + state.holySP * spCoeff * sealBaseSpeed / 3.0) * impSealsMult / sealSpeed
-		end
+		local dps = SealDamage(state, sealWeapon, "righteousness", sorID)
 		local name, icon = SpellLabel(sorID)
 		seals[#seals + 1] = {
 			key = "sealRighteousness", spellID = sorID, name = name, icon = icon,
@@ -420,11 +452,7 @@ local function EvaluatePaladin(state)
 	end
 	local sofID = HighestKnown(PALADIN_SPELLS.sealFury)
 	if sofID then
-		local dps = 0
-		if state.hasWeapon then
-			local baseHit = PALADIN_SPELLS.sealFuryDmg[sofID] or 6
-			dps = (baseHit + state.holySP * 0.09 * sealBaseSpeed / 3.0) * impSealsMult / sealSpeed
-		end
+		local dps = SealDamage(state, sealWeapon, "fury", sofID)
 		local shieldBonus = (isProt and (state.hasShield or not state.hasWeapon)) and 1000 or (state.hasShield and dps * 0.35 or 0)
 		local name, icon = SpellLabel(sofID)
 		seals[#seals + 1] = {
@@ -716,17 +744,17 @@ local function EvaluateShaman(state)
 	end
 	local wftID = HighestKnown(SHAMAN_SPELLS.windfuryTotem)
 	if wftID then
-		local blocked = activeImbue ~= nil
 		local dps = 0
-		if not blocked and state.hasWeapon then
-			local bonusAP = SHAMAN_SPELLS.windfuryTotemAP[wftID] or 95
-			dps = 0.20 * (baseDamage + bonusAP / 14 * state.baseSpeed * state.dmgMult) * (1 + state.crit) * state.armorFactor / state.speed
+		if state.hasWeapon then
+			local bonusAP = ns.WeaponBuffData.windfuryTotem[wftID]
+			dps = 0.20 * (state.avgDamage + bonusAP / 14 * state.baseSpeed * state.dmgMult)
+				* (1 + state.crit) * state.armorFactor / state.speed
 		end
 		local name, icon = SpellLabel(wftID)
 		air[#air + 1] = {
 			key = "windfuryTotem", spellID = wftID, name = name, icon = icon,
-			score = blocked and -1 or (dps * 14 * (w.AP or 0)), dps = dps,
-			metric = blocked and L.BUFFADV_BLOCKED_BY_IMBUE or L.BUFFADV_METRIC_DPS:format(dps), tieOrder = 2,
+			score = dps * 14 * (w.AP or 0), dps = dps,
+			metric = state.hasWeapon and L.BUFFADV_METRIC_DPS:format(dps) or L.BUFFADV_NO_WEAPON, tieOrder = 2,
 		}
 	end
 	if #air > 0 then

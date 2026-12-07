@@ -612,9 +612,11 @@ end)()
 	local savedSlot, savedEnchants, savedHit = Enum.WeaponSlot, C_Item.GetWeaponEnchantInfo, ns.ImbueHitDamage
 	local enchants = { [1] = 625, [2] = 625 }
 	Enum.WeaponSlot = { MainHand = 1, OffHand = 2 }
-	C_Item.GetWeaponEnchantInfo = function(slot) return { { hasEnchant = true, enchantID = enchants[slot] } } end
+	C_Item.GetWeaponEnchantInfo = function(slot)
+		return { { hasEnchant = true, enchantID = 25 }, { hasEnchant = true, enchantID = enchants[slot] } }
+	end
 	clear()
-	local poison = function(speed) return 0.2 * (88 + 0.01 * 280) * (1 / speed - 1 / 2.4) end
+	local poison = function(speed) return 0.2 * (106 + 0.01205 * 280) * (1 / speed - 1 / 2.4) end
 	assert(math.abs(select(4, scoreFn(slow, false, true)) - 14 * poison(2.9)) < 0.001, "slow off hand: less poison")
 	assert(math.abs(select(4, scoreFn(fast, false, true)) - 14 * poison(1.5)) < 0.001, "fast off hand: more poison")
 	enchants = {}

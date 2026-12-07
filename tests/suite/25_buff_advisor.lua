@@ -286,9 +286,98 @@ local function RunBuffAdvisorTests()
 		advisor.Invalidate()
 	end
 
-	-- Air totem: with an active weapon imbue, Windfury Totem is overridden -> Grace of Air wins.
+	-- Windfury Totem can trigger alongside an active weapon imbue.
 	local airBest = advisor.Best("airTotems", 30, "group", true)
-	assert(airBest and airBest.key == "graceOfAir", "Grace of Air beats Windfury Totem when an imbue is active")
+	assert(airBest and airBest.key == "windfuryTotem" and airBest.dps > 0, "Windfury Totem stacks with Rockbiter")
+
+	do
+		local tooltip = ns:GetModule("Tooltip")
+		local onSpell = upvalue(tooltip.OnInitialize, "OnWeaponBuffSpell")
+		local onItem = upvalue(tooltip.OnInitialize, "OnWeaponBuffItem")
+		local onAura = upvalue(tooltip.OnInitialize, "OnWeaponBuffAura")
+		local tooltipData, info, auraSpell
+		local lines = {}
+		local tooltipFrame = {
+			IsForbidden = function() return false end,
+			GetOwner = function() return { auraType = "TempEnchant" } end,
+			GetPrimaryTooltipData = function() return tooltipData end,
+			GetPrimaryTooltipInfo = function() return info end,
+			AddLine = function(_, line) lines[#lines + 1] = line end,
+		}
+		local savedTooltip, savedItem, savedSpeed = GameTooltip, GetInventoryItemID, UnitAttackSpeed
+		local savedEnchant, savedItemName, savedArmor = C_Item.GetWeaponEnchantInfo, C_Item.GetItemNameByID, sim.cdb.armor
+		GameTooltip, sim.cdb.armor = tooltipFrame, 30
+		C_UnitAuras.GetAuraDataByAuraInstanceID = function(unit, id)
+			assert(unit == "player" and id == 7000, "read the player's aura instance")
+			return { spellId = auraSpell }
+		end
+		local L = ns.L
+		class, auraSpell = "PALADIN", 20349
+		tooltipData, info = { id = 7000 }, { getterName = "GetUnitAuraByAuraInstanceID", getterArgs = { "player", 7000 } }
+		onAura(tooltipFrame, tooltipData)
+		assert(lines[1] == L.TOOLTIP_WEAPON_BUFF_HPS_VALUE:format(23.5), "max rank Seal of Light HPS on active aura")
+		tooltipData = { id = 20347 }
+		onSpell(tooltipFrame, tooltipData)
+		assert(lines[2] == L.TOOLTIP_WEAPON_BUFF_HPS_VALUE:format(53 / 4), "Seal of Light spell tooltip uses the shown rank")
+		tooltipData = { id = 20154 }
+		onSpell(tooltipFrame, tooltipData)
+		assert(lines[3] and lines[3]:find("DPS", 1, true), "damage seal on spell tooltip")
+		tooltipData, auraSpell, class = { id = 7000 }, 10612, "WARRIOR"
+		onAura(tooltipFrame, tooltipData)
+		assert(lines[4] == L.TOOLTIP_WEAPON_BUFF_DPS_VALUE:format(airBest.dps), "Windfury aura shows a non-Shaman the estimate")
+		info.getterArgs[1] = "party1"
+		onAura(tooltipFrame, tooltipData)
+		assert(#lines == 4, "someone else's aura does not use the player's weapon")
+		info.getterArgs[1] = "player"
+		C_Secrets.ShouldAurasBeSecret = function() return true end
+		onAura(tooltipFrame, tooltipData)
+		assert(#lines == 4, "aura restrictions prevent estimating from protected tooltips")
+		C_Secrets.ShouldAurasBeSecret = function() return false end
+
+		class = "ROGUE"
+		GetInventoryItemID = function(_, slot) if slot == INVSLOT_MAINHAND or slot == INVSLOT_OFFHAND then return 1001 end end
+		UnitAttackSpeed = function() return 2.8, 1.4 end
+		C_Item.GetItemNameByID = function(id) return ({ [8928] = "Instant Poison VI", [3824] = "Shadow Oil" })[id] end
+		C_Item.GetWeaponEnchantInfo = function(slot)
+			if slot == fakeSlots.OffHand then return {
+				{ hasEnchant = true, enchantID = 25 }, { hasEnchant = true, enchantID = 625 },
+			} end
+			return {}
+		end
+		info = { getterName = "GetInventoryItem", getterArgs = { "player", INVSLOT_OFFHAND } }
+		tooltipData = { id = 1001 }
+		onItem(tooltipFrame, tooltipData)
+		local poisonDamage = (106 + 0.01205 * 600) * 1.06 * 0.20
+		assert(lines[6] == L.TOOLTIP_WEAPON_BUFF_NAMED:format("Instant Poison VI",
+			L.TOOLTIP_WEAPON_BUFF_DPS_VALUE:format(poisonDamage / 1.4)), "both applied effects appear on the off hand")
+		local oilDamage = 67.5 + 0.56 * 0
+		local oilDPS = oilDamage * 1.06 * 0.15 / ((1 + 0.15 * 7) * 1.4)
+		assert(lines[5] == L.TOOLTIP_WEAPON_BUFF_NAMED:format("Shadow Oil",
+			L.TOOLTIP_WEAPON_BUFF_DPS_VALUE:format(oilDPS)), "Shadow Oil accounts for its measured cooldown")
+
+		tooltipData = { id = 8928 }
+		onItem(tooltipFrame, tooltipData)
+		assert(lines[7] == L.TOOLTIP_WEAPON_BUFF_NAMED:format(L.TOOLTIP_WEAPON_BUFF_MAIN,
+			L.TOOLTIP_WEAPON_BUFF_DPS_VALUE:format(poisonDamage / 2.8)), "unapplied poison uses the actual main-hand speed")
+		assert(lines[8] == L.TOOLTIP_WEAPON_BUFF_NAMED:format(L.TOOLTIP_WEAPON_BUFF_OFF,
+			L.TOOLTIP_WEAPON_BUFF_DPS_VALUE:format(poisonDamage / 1.4)), "unapplied poison also shows the off-hand estimate")
+		tooltipData = { id = 20844 }
+		onItem(tooltipFrame, tooltipData)
+		assert(lines[9] == L.TOOLTIP_WEAPON_BUFF_DEADLY:format((31 + 0.0089 * 4 / 3 * 600) * 5 / 3) and #lines == 9,
+			"Deadly Poison uses max stacks as a single shared rate")
+		tooltipData = { id = 17953 }
+		onSpell(tooltipFrame, tooltipData)
+		assert(lines[10] == L.TOOLTIP_WEAPON_BUFF_FIRESTONE:format(21, 2), "Firestone spell shows actual stats")
+		tooltipData = { id = 13603 }
+		onItem(tooltipFrame, tooltipData)
+		assert(lines[11] == L.TOOLTIP_WEAPON_BUFF_SPELLSTONE:format(21, 2), "Spellstone item shows actual stats")
+
+		GameTooltip, GetInventoryItemID, UnitAttackSpeed = savedTooltip, savedItem, savedSpeed
+		C_Item.GetWeaponEnchantInfo, C_Item.GetItemNameByID, sim.cdb.armor = savedEnchant, savedItemName, savedArmor
+		C_UnitAuras.GetAuraDataByAuraInstanceID = nil
+		class = "SHAMAN"
+		advisor.Invalidate()
+	end
 
 	-- Fast weapon + high Fire SP: Flametongue wins over Rockbiter & Windfury.
 	mainEnchant, speed, low, high, equipLoc, fireSP = nil, 1.5, 50, 70, "INVTYPE_WEAPON", 450

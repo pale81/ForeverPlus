@@ -9,6 +9,7 @@ local ClearCompareArrows = P.ClearCompareArrows
 local IsSecretData, Layout, LayoutCompareArrow, OnChatItemLinkEnter = P.IsSecretData, P.Layout, P.LayoutCompareArrow, P.OnChatItemLinkEnter
 local OnChatItemLinkLeave, OnInspectReady, OnItemTooltip = P.OnChatItemLinkLeave, P.OnInspectReady, P.OnItemTooltip
 local OnObjectTooltip, OnTooltipAddMoney, OnUnitTooltip = P.OnObjectTooltip, P.OnTooltipAddMoney, P.OnUnitTooltip
+local OnWeaponBuffAura, OnWeaponBuffItem, OnWeaponBuffSpell = P.OnWeaponBuffAura, P.OnWeaponBuffItem, P.OnWeaponBuffSpell
 local RefreshWanderlustHover, ReserveHealthBarSpace = P.RefreshWanderlustHover, P.ReserveHealthBarSpace
 local ResetBronzeBorders, Secret, SetupHealthBar, ShowHoverName = P.ResetBronzeBorders, P.Secret, P.SetupHealthBar, P.ShowHoverName
 local UpdateCompareArrows, compareArrows = P.UpdateCompareArrows, P.compareArrows
@@ -168,6 +169,8 @@ local function CanRefreshTooltip(tooltip, unitLootOnly, includeSpells)
 			hasExtras = true
 		elseif includeSpells and (kind == types.Spell or kind == types.Macro) then
 			hasExtras = true
+		elseif includeSpells and i == 1 and kind == types.UnitAura and P.WeaponBuffAuraArgs(info) then
+			hasExtras = true
 		end
 	end
 	if not hasExtras then
@@ -289,40 +292,6 @@ function Tooltip:OnOptionChanged(key)
 	end
 end
 
-local function ShowWeaponBuffDPS(tooltip, data, spellID)
-	local primary = tooltip:GetPrimaryTooltipData()
-	if IsSecretData(data) or IsSecretData(primary) or data ~= primary then return end
-	local advisor = ns.BuffAdvisor
-	local dps = advisor and advisor.MainHandImbueDPS(spellID)
-	if dps and dps >= 0.05 then
-		tooltip:AddLine(L.TOOLTIP_WEAPON_BUFF_DPS_VALUE:format(dps), 0.8, 0.8, 0.8)
-	end
-end
-
-local function OnWeaponBuffSpell(tooltip, data)
-	if not Tooltip.db.weaponBuffDPS or tooltip:IsForbidden() or tooltip.IsEmbedded
-		or type(data) ~= "table" or IsSecretData(data) then return end
-	local spellID = ns.Number(data.id)
-	if spellID then
-		ShowWeaponBuffDPS(tooltip, data, spellID)
-	end
-end
-
-local function OnWeaponBuffItem(tooltip, data)
-	if tooltip ~= GameTooltip or not Tooltip.db.weaponBuffDPS or tooltip:IsForbidden() then return end
-	local owner = tooltip:GetOwner()
-	if IsSecretData(owner) or not owner then return end
-	local auraType = owner.auraType
-	if Secret(auraType) or auraType ~= "TempEnchant" then return end
-	local info = tooltip:GetPrimaryTooltipInfo()
-	if IsSecretData(info) or type(info) ~= "table" or Secret(info.getterName)
-		or info.getterName ~= "GetInventoryItem" then return end
-	local args = info.getterArgs
-	if IsSecretData(args) or type(args) ~= "table" or Secret(args[1]) or args[1] ~= "player"
-		or ns.Number(args[2]) ~= INVSLOT_MAINHAND then return end
-	ShowWeaponBuffDPS(tooltip, data)
-end
-
 function Tooltip:OnInitialize()
 	SetupHealthBar()
 	hooksecurefunc(GameTooltip, "Show", ns.Measured("Tooltip: Show", function(tooltip)
@@ -370,6 +339,9 @@ function Tooltip:OnInitialize()
 	end
 	TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, ns.Measured("Tooltip: item", OnItemTooltip))
 	TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, ns.Measured("Tooltip: weapon buff item", OnWeaponBuffItem))
+	if Enum.TooltipDataType.UnitAura then
+		TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.UnitAura, ns.Measured("Tooltip: weapon buff aura", OnWeaponBuffAura))
+	end
 	local weaponBuffSpell = ns.Measured("Tooltip: weapon buff spell", OnWeaponBuffSpell)
 	if Enum.TooltipDataType.Spell then
 		TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Spell, weaponBuffSpell)

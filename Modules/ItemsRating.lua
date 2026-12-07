@@ -59,11 +59,8 @@ do
 		},
 		HUNTER = { HUNTER, HUNTER, HUNTER },
 	}
-	-- Instant Poison per enchant: Forever's average base damage (SpellEffect, build 1.60.1.70938) at a 20%
-	-- chance per hit, plus 1% of attack power (WoWSims, measured in game). More hits from a faster weapon
-	-- mean more poison; Deadly Poison only keeps its stacks up, whatever the speed.
-	local INSTANT_POISON = { [323] = 15, [324] = 23, [325] = 33, [623] = 51, [624] = 71, [625] = 88 }
-	local POISON_CHANCE, POISON_AP = 0.2, 0.01
+	-- Instant Poison gains damage from extra swings. Deadly Poison mostly keeps its stacks up.
+	local poisons = ns.WeaponBuffData
 	-- Weapon skill names on items and the weapon subclasses they raise (checked: Edgemaster's Handguards,
 	-- Aged Core Leather Gloves). Each point lowers miss and dodge by 0.1% each (Classic and Forever).
 	local SKILL_SUBCLASS = { [L.ITEMS_SKILL_AXES:lower()] = 0, [L.ITEMS_SKILL_SWORDS:lower()] = 7,
@@ -118,13 +115,16 @@ do
 		if type(list) ~= "table" or ns.Secret(list) then
 			return 0
 		end
+		local fallback
 		for _, enchant in pairs(list) do
 			if not ns.Secret(enchant) and type(enchant) == "table" and not ns.Secret(enchant.hasEnchant)
 				and enchant.hasEnchant and not ns.Secret(enchant.enchantID) then
-				return tonumber(enchant.enchantID) or 0
+				local id = tonumber(enchant.enchantID)
+				if poisons.instantPoison[id] or (ns.WeaponImbues and ns.WeaponImbues[id]) then return id end
+				fallback = fallback or id
 			end
 		end
-		return 0
+		return fallback or 0
 	end
 
 	-- Both hands' temporary enchants, part of the rating's cache key.
@@ -197,9 +197,9 @@ do
 				end
 			end
 		end
-		local poison = INSTANT_POISON[offhand and offEnchant or mainEnchant]
+		local poison = poisons.instantPoison[offhand and offEnchant or mainEnchant]
 		if poison and not ranged then
-			dps = dps + POISON_CHANCE * (poison + POISON_AP * ap) * (1 / info.speed - 1 / normal)
+			dps = dps + poisons.instantChance * (poison + poisons.instantAP * ap) * (1 / info.speed - 1 / normal)
 		end
 		return dps
 	end

@@ -31,9 +31,11 @@ Modules\Chat.lua
 Modules\ChatMessageFilters.lua
 Modules\ChatPersistentAccount.lua
 Modules\Loot.lua
+Data\WeaponBuffs.lua
 Modules\Tooltip.lua
 Modules\TooltipRecipeUsage.lua
 Modules\TooltipPlayers.lua
+Modules\TooltipWeaponBuffs.lua
 Modules\TooltipTrainer.lua
 Modules\TooltipSources.lua
 Modules\QuestieInfo.lua

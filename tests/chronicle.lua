@@ -25,12 +25,12 @@ chronicle.db.enabled = true
 local entries = chronicle.Store().entries
 local function Last() return entries[#entries] end
 
-local function Reload(store)
+local function Reload(store, options)
 	local reloaded
 	local freshNS = setmetatable({
 		NewModule = function(_, _, spec)
 			reloaded = spec
-			reloaded.cdb, reloaded.db = store, { enabled = true }
+			reloaded.cdb, reloaded.db = store, options or { enabled = true }
 			return reloaded
 		end,
 	}, { __index = ns })
@@ -203,6 +203,48 @@ assert(#split == 2 and Count(split[1], "<p>") == 5 and split[2]:find("^<html><bo
 assert(chronicle.LastSpread(1) == 1 and chronicle.LastSpread(2) == 1 and chronicle.LastSpread(3) == 3
 	and chronicle.LastSpread(4) == 3, "the last spread opens")
 
+-- First-person prose combines events without crossing a day, page or personal note.
+;(function()
+	local stamp = saved[5]({ year = 2025, month = 3, day = 5, hour = 12 })
+	local nextDay = stamp + 86400
+	local story = {
+		{ t = stamp, k = "start", l = 5, z = "Elwynn" },
+		{ t = stamp, k = "zone", v = "Westfall" },
+		{ t = stamp, k = "level", v = 12, z = "Westfall" },
+		{ t = stamp, k = "note", v = "Grüße & <Freunde>\nWeiter |cffff0000nach Westen|r" },
+		{ t = stamp, k = "instance", v = "Deadmines" },
+		{ t = stamp, k = "boss", v = "Edwin VanCleef", z = "Deadmines" },
+		{ t = stamp, k = "loot", v = epic, z = "Deadmines" },
+		{ t = stamp, k = "death" },
+		{ t = nextDay, k = "flight", v = "Sentinel Hill" },
+		{ t = nextDay, k = "unknown", v = "Unexpected event" },
+		{ t = nextDay, k = "book", v = "The Green Hills" },
+	}
+	local list = table.concat(chronicle.Pages(story))
+	local book = chronicle.Pages(story, true)
+	local prose = table.concat(book)
+	local beginning = L.CHRONICLE_RP_START:format(5, L.CHRONICLE_RP_PLACE:format("Elwynn"))
+		.. " " .. L.CHRONICLE_RP_ZONE:format("Westfall") .. " " .. L.CHRONICLE_RP_LEVEL:format(12, L.CHRONICLE_RP_THERE)
+	local note = L.CHRONICLE_NOTE_LINE:format("Grüße &amp; &lt;Freunde&gt;<br/>Weiter ||cffff0000nach Westen||r")
+	local dungeon = L.CHRONICLE_RP_INSTANCE:format("Deadmines")
+		.. " " .. L.CHRONICLE_RP_BOSS:format("Edwin VanCleef", L.CHRONICLE_RP_THERE) .. " " .. L.CHRONICLE_RP_LOOT:format(epic)
+	local followingDay = L.CHRONICLE_RP_FLIGHT:format("Sentinel Hill") .. " " .. L.CHRONICLE_RP_BOOK:format("The Green Hills")
+	local position = prose:find("<p>" .. beginning .. "</p>", 1, true)
+	local interlude = prose:find("<p>" .. note .. "</p>", 1, true)
+	local continued = prose:find("<p>" .. dungeon .. "</p>", 1, true)
+	local lost = prose:find("<p>" .. L.CHRONICLE_RP_DEATH:format(L.CHRONICLE_RP_SOMEWHERE) .. "</p>", 1, true)
+	local nextReport = prose:find("<p>" .. followingDay .. "</p>", 1, true)
+	assert(position and interlude and continued and lost and nextReport
+		and position < interlude and interlude < continued and continued < lost and lost < nextReport, "prose follows events and notes in order")
+	assert(list:find(date(L.CHRONICLE_TIME, stamp) .. " · ", 1, true)
+		and not prose:find(date(L.CHRONICLE_TIME, stamp) .. " · ", 1, true), "only the list shows individual times")
+	assert(not prose:find("Unexpected event", 1, true) and #book > 1, "long reports paginate and unknown events are skipped")
+	assert(book[2]:find("<h3>" .. date(L.CHRONICLE_DATE, stamp) .. "</h3>", 1, true)
+		and prose:find(date(L.CHRONICLE_DATE, nextDay), 1, true), "a report repeats the date on a continuation page")
+	assert(chronicle.Pages({ story[4] }, true)[1]:find("<p>" .. note .. "</p>", 1, true), "notes can stand alone as a day's report")
+	assert(#chronicle.Pages({}, true) == 0 and table.concat(chronicle.Pages(story, false)) == list, "rendering is reversible")
+end)()
+
 -- The oldest entries go when the chronicle is full.
 local savedMax = chronicle.MAX_ENTRIES
 chronicle.MAX_ENTRIES = 3
@@ -300,6 +342,9 @@ end)()
 	chronicle.Open()
 	local entries = notesStore.entries
 	assert(#entries == 0 and readable.IsBookShown("chronicle") and view.BookAction:IsShown(), "an empty chronicle can open a note")
+	local bookOption = view.BookOption
+	bookOption.SetChecked = function(self, checked) self.checked = checked end
+	assert(chronicle.db.rpDiary == false and bookOption:IsShown(), "the in-book RP option is available and defaults off")
 	Click(view.BookAction)
 	local editor = _G.ForeverPlusChronicleNoteEditor
 	local box = editor.Box
@@ -348,6 +393,15 @@ end)()
 	Click(view.BookAction)
 	assert(box:GetText() == today.v and #entries == 5, "reopening the editor loads the saved note")
 	box:SetText("Überarbeitete Notiz")
+	Click(bookOption)
+	local currentBook = uv(readable.DrawBook, "customView")
+	assert(chronicle.db.rpDiary and bookOption.checked
+		and table.concat(currentBook.pages) == table.concat(chronicle.Pages(entries, true)), "the book checkbox switches to the report")
+	assert(editor:IsShown() and box.focused and box:GetText() == "Überarbeitete Notiz" and #entries == 5,
+		"switching the view preserves the note draft without recording an event")
+	ns.SetOption("Chronicle", "rpDiary", false)
+	assert(not bookOption.checked and table.concat(currentBook.pages) == table.concat(chronicle.Pages(entries)),
+		"switching the setting restores the chronicle layout")
 	Click(save)
 	local all = table.concat(chronicle.Pages(entries))
 	local before = all:find(L.CHRONICLE_LEVEL:format(20, chronicle.Place()), 1, true)
@@ -379,6 +433,13 @@ end)()
 	chronicle:OnOptionChanged("enabled")
 	assert(readable.IsBookShown("chronicle") and not view.BookAction:IsShown() and not editor:IsShown()
 		and not box.focused and today.v == long, "disabling the chronicle closes the editor and leaves the book readable")
+	Click(bookOption)
+	assert(chronicle.db.rpDiary and bookOption.checked and not view.BookAction:IsShown(), "RP is available while recording is off")
+	local reopened = Reload(notesStore, { enabled = false, rpDiary = chronicle.db.rpDiary })
+	reopened.Open()
+	assert(bookOption.checked and table.concat(uv(readable.DrawBook, "customView").pages) == table.concat(chronicle.Pages(entries, true)),
+		"the persisted view is used when a fresh module opens the book")
+	ns.SetOption("Chronicle", "rpDiary", false)
 	chronicle.db.enabled = true
 	chronicle:OnOptionChanged("enabled")
 	Click(view.BookAction)
@@ -411,7 +472,7 @@ end)()
 	chronicle.MAX_ENTRIES = limit
 
 	readable.ShowBook({ title = "Other book", pages = { "Page" }, first = 1 })
-	assert(not view.BookAction:IsShown() and not editor:IsShown(), "other books do not get the chronicle control")
+	assert(not view.BookAction:IsShown() and not view.BookOption:IsShown() and not editor:IsShown(), "other books do not get the chronicle controls")
 	readable.Hide()
 	chronicle.cdb, now, CreateFrame = previousStore, previousTime, previousCreate
 end)()

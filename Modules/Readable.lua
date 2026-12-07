@@ -359,6 +359,13 @@ local function CreateView()
 		local action = customView and customView.action
 		if action then action.run(frame) end
 	end))
+	frame.BookOption = CreateFrame("CheckButton", nil, frame, "UICheckButtonTemplate")
+	frame.BookOption:SetSize(24, 24)
+	frame.BookOption:SetPoint("BOTTOMLEFT", frame, "BOTTOM", 106, 17)
+	frame.BookOption:SetScript("OnClick", ns.Measured("Readable: book option", function()
+		local option = customView and customView.option
+		if option then option.toggle() end
+	end))
 	frame.QuestButtons = {}
 	for index = 1, 2 do
 		local button = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
@@ -598,6 +605,15 @@ local function Draw(look, material, pages, quest)
 	local action = customView and customView.action
 	frame.BookAction:SetShown(action ~= nil)
 	if action then frame.BookAction:SetText(action.text) end
+	local option = customView and customView.option
+	frame.BookOption:SetShown(option ~= nil)
+	if option then
+		local label = frame.BookOption.Text
+		label:SetText(option.text)
+		label:SetTextColor(unpack(style.title))
+		frame.BookOption:SetHitRectInsets(0, -label:GetStringWidth(), 0, 0)
+		frame.BookOption:SetChecked(option.checked())
+	end
 	frame.Dim:SetShown(Readable.db.dim)
 	frame:Show()
 end
@@ -729,8 +745,14 @@ function Readable.IsBookShown(key)
 	return customView ~= nil and (key == nil or customView.key == key) and view ~= nil and view:IsShown()
 end
 
+function Readable.RefreshBook(key, pages, first)
+	if not Readable.IsBookShown(key) then return end
+	customView.pages, customView.first = pages, first
+	Readable.DrawBook()
+end
+
 -- Own pages as an open book (the chronicle); a text or quest of the game on the screen is closed first.
--- book: { title, pages = { HTML, ... }, first = left page, optional key, action and onHide }.
+-- book: { title, pages = { HTML, ... }, first = left page, optional key, action, option and onHide }.
 function Readable.ShowBook(book)
 	if view and view:IsShown() and not customView then
 		Readable.Close()

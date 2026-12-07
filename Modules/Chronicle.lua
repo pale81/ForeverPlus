@@ -10,6 +10,7 @@ local Chronicle = ns:NewModule("Chronicle", {
 	defaults = {
 		enabled = true,
 		calendarClick = true,
+		rpDiary = false,
 	},
 	charDefaults = {
 		entries = {}, -- { t = time(), k = kind, v = value, z = place, l = level }, oldest first
@@ -81,51 +82,69 @@ end
 -- Text
 ---------------------------------------------------------------------------
 local LINES = {
-	start = "CHRONICLE_START",
-	level = "CHRONICLE_LEVEL",
-	zone = "CHRONICLE_ZONE",
-	instance = "CHRONICLE_INSTANCE",
-	boss = "CHRONICLE_BOSS",
-	note = "CHRONICLE_NOTE_LINE",
-	loot = "CHRONICLE_LOOT",
-	death = "CHRONICLE_DEATH",
-	flight = "CHRONICLE_FLIGHT",
-	book = "CHRONICLE_BOOK",
+	start = "START",
+	level = "LEVEL",
+	zone = "ZONE",
+	instance = "INSTANCE",
+	boss = "BOSS",
+	note = "NOTE_LINE",
+	loot = "LOOT",
+	death = "DEATH",
+	flight = "FLIGHT",
+	book = "BOOK",
 }
+
+-- The location referred to by each sentence is also available to the next sentence in its paragraph.
+local REPORT_PLACE = { start = "z", level = "z", boss = "z", death = "z", zone = "v", instance = "v" }
+local REPORT_PARAGRAPH_EVENTS, REPORT_LINE_LETTERS = 3, 46
 
 local function Escape(text)
 	return (tostring(text):gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;"))
+end
+
+local function Letters(text)
+	local _, count = text:gsub("[^\128-\191]", "") -- count UTF-8 characters without splitting them
+	return count
 end
 
 local function Day(stamp)
 	return date("%Y-%m-%d", stamp)
 end
 
--- One entry as a line: "14:32 · Reached level 12 in Westfall."
-function Chronicle.Line(entry)
+local function EntryText(entry, prefix, place)
 	local key = LINES[entry.k]
 	if not key then
 		return nil
 	end
-	local place = entry.z or L.CHRONICLE_SOMEWHERE
-	local text
+	local pattern = L[prefix .. key]
 	if entry.k == "start" then
-		text = L[key]:format(entry.l or 1, place)
+		return pattern:format(entry.l or 1, place)
 	elseif entry.k == "level" then
-		text = L[key]:format(entry.v or entry.l or 1, place)
+		return pattern:format(entry.v or entry.l or 1, place)
 	elseif entry.k == "death" then
-		text = L[key]:format(place)
+		return pattern:format(place)
 	elseif entry.k == "boss" then
-		text = L[key]:format(entry.v or "?", place)
-	else
-		text = L[key]:format(entry.v or "?")
+		return pattern:format(entry.v or "?", place)
 	end
-	return date(L.CHRONICLE_TIME, entry.t or 0) .. " · " .. text
+	return pattern:format(entry.v or "?")
 end
 
--- The entries as pages of HTML (day headings, one paragraph per entry); a day going on on a new page gets its
--- heading again.
-function Chronicle.Pages(entries)
+-- One entry as a line: "14:32 · Reached level 12 in Westfall."
+function Chronicle.Line(entry)
+	local text = EntryText(entry, "CHRONICLE_", entry.z or L.CHRONICLE_SOMEWHERE)
+	return text and date(L.CHRONICLE_TIME, entry.t or 0) .. " · " .. text
+end
+
+local function ReportSentence(entry, previousPlace)
+	local place = L.CHRONICLE_RP_SOMEWHERE
+	if entry.z then
+		place = entry.z == previousPlace and L.CHRONICLE_RP_THERE or L.CHRONICLE_RP_PLACE:format(entry.z)
+	end
+	return EntryText(entry, "CHRONICLE_RP_", place)
+end
+
+-- Both styles share the day headings, page budgets and handling of text that wraps beyond a page.
+function Chronicle.Pages(entries, report)
 	local pages, body, used, day = {}, {}, 0, nil
 	local function Room()
 		return #pages == 0 and FIRST_PAGE_LINES or PAGE_LINES
@@ -143,28 +162,57 @@ function Chronicle.Pages(entries)
 		body[#body + 1] = "<h3>" .. (used > 0 and "<br/>" or "") .. Escape(date(L.CHRONICLE_DATE, t)) .. "</h3>"
 		used = used + HeadingLines()
 	end
+	local function Paragraph(stamp, html, lines)
+		local entryDay = Day(stamp)
+		local newDay = entryDay ~= day
+		if used + (newDay and HeadingLines() or 0) + lines > Room() then
+			Finish()
+		end
+		if newDay or used == 0 then
+			Heading(stamp)
+		end
+		day = entryDay
+		body[#body + 1] = "<p>" .. html .. "</p>"
+		used = used + lines
+	end
+	local sentences, reportStamp, reportDay, previousPlace = {}, nil, nil, nil
+	local function FlushReport()
+		if #sentences == 0 then return end
+		local text = table.concat(sentences, " ")
+		-- Link and colour markup do not take up page space.
+		local visible = text:gsub("|H[^|]+|h(.-)|h", "%1"):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+		Paragraph(reportStamp, Escape(text), math.max(1, math.ceil(Letters(visible) / REPORT_LINE_LETTERS)))
+		sentences, previousPlace = {}, nil
+	end
 	for _, entry in ipairs(entries) do
-		local line = Chronicle.Line(entry)
-		if line then
-			local entryDay = Day(entry.t or 0)
-			local newDay = entryDay ~= day
-			local html, lines = Escape(line), 1
-			if entry.k == "note" then
-				local breaks
-				html, breaks = html:gsub("|", "||"):gsub("\n", "<br/>")
-				lines = lines + breaks
+		local stamp = entry.t or 0
+		if report and entry.k ~= "note" then
+			if LINES[entry.k] then
+				local entryDay = Day(stamp)
+				if entryDay ~= reportDay or #sentences == REPORT_PARAGRAPH_EVENTS then
+					FlushReport()
+				end
+				if #sentences == 0 then
+					reportStamp, reportDay = stamp, entryDay
+				end
+				sentences[#sentences + 1] = ReportSentence(entry, previousPlace)
+				previousPlace = entry[REPORT_PLACE[entry.k]]
 			end
-			if used + (newDay and HeadingLines() or 0) + lines > Room() then
-				Finish()
+		else
+			local line = report and L.CHRONICLE_NOTE_LINE:format(entry.v or "?") or Chronicle.Line(entry)
+			if line then
+				FlushReport()
+				local html, lines = Escape(line), 1
+				if entry.k == "note" then
+					local breaks
+					html, breaks = html:gsub("|", "||"):gsub("\n", "<br/>")
+					lines = lines + breaks
+				end
+				Paragraph(stamp, html, lines)
 			end
-			if newDay or used == 0 then
-				Heading(entry.t or 0)
-			end
-			day = entryDay
-			body[#body + 1] = "<p>" .. html .. "</p>"
-			used = used + lines
 		end
 	end
+	FlushReport()
 	Finish()
 	return pages
 end
@@ -200,8 +248,7 @@ local function SaveNote(value, day)
 		return false, L.CHRONICLE_NOTE_DAY_CHANGED
 	end
 	local text = strtrim(value:gsub("\r\n?", "\n"):gsub("[%z\001-\008\011-\031\127]", ""):gsub("\t", " "))
-	local _, letters = text:gsub("[^\128-\191]", "") -- count UTF-8 characters without splitting them
-	if letters > NOTE_LETTERS then
+	if Letters(text) > NOTE_LETTERS then
 		return false, L.CHRONICLE_NOTE_TOO_LONG:format(NOTE_LETTERS)
 	end
 	local entries = Chronicle.Store().entries
@@ -283,9 +330,13 @@ local function EditNote(parent)
 	editor.Box:SetFocus()
 end
 
-function Chronicle.Open()
+local function ReportEnabled()
+	return Chronicle.db.rpDiary == true
+end
+
+function Chronicle.Open(keepOpen)
 	local readable = ns:GetModule("Readable")
-	local pages = Chronicle.Pages(Chronicle.Store().entries)
+	local pages = Chronicle.Pages(Chronicle.Store().entries, ReportEnabled())
 	if #pages == 0 then
 		if not Chronicle.db.enabled and not readable.IsBookShown(BOOK_KEY) then
 			ns.PrintAlways(L.CHRONICLE_EMPTY)
@@ -293,13 +344,21 @@ function Chronicle.Open()
 		end
 		pages[1] = "<html><body><p>" .. Escape(L.CHRONICLE_EMPTY) .. "</p></body></html>"
 	end
+	local first = Chronicle.LastSpread(#pages)
+	if keepOpen then
+		readable.RefreshBook(BOOK_KEY, pages, first)
+		return
+	end
 	local name = Text(UnitName("player")) or ""
 	readable.ShowBook({
 		key = BOOK_KEY,
 		title = L.CHRONICLE_BOOK_TITLE:format(name),
 		pages = pages,
-		first = Chronicle.LastSpread(#pages),
+		first = first,
 		action = Chronicle.db.enabled and { text = L.CHRONICLE_NOTE_BUTTON, run = EditNote } or nil,
+		option = { text = L.CHRONICLE_RP_OPTION, checked = ReportEnabled, toggle = function()
+			ns.SetOption("Chronicle", "rpDiary", not ReportEnabled())
+		end },
 		onHide = CloseNoteEditor,
 	})
 end
@@ -522,8 +581,15 @@ function Chronicle:OnLogin()
 end
 
 function Chronicle:OnOptionChanged(key)
+	local readable = ns:GetModule("Readable")
+	if key == "rpDiary" then
+		if readable.IsBookShown(BOOK_KEY) then
+			Chronicle.Open(true)
+		end
+		return
+	end
 	self:Apply()
-	if key == "enabled" and ns:GetModule("Readable").IsBookShown(BOOK_KEY) then
+	if key == "enabled" and readable.IsBookShown(BOOK_KEY) then
 		Chronicle.Open()
 	end
 end
@@ -531,6 +597,7 @@ end
 Chronicle.options = {
 	{ key = "enabled", type = "toggle", name = L.CHRONICLE_ENABLE, desc = L.CHRONICLE_ENABLE_DESC, new = true },
 	{ key = "calendarClick", type = "toggle", name = L.CHRONICLE_CALENDAR, desc = L.CHRONICLE_CALENDAR_DESC, parent = "enabled", new = true },
+	{ key = "rpDiary", type = "toggle", name = L.CHRONICLE_RP_OPTION, desc = L.CHRONICLE_RP_DESC },
 	{ type = "button", name = L.CHRONICLE_OPEN, text = L.CHRONICLE_OPEN_BUTTON, func = function()
 		Chronicle.Open()
 	end },

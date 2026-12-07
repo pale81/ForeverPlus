@@ -348,6 +348,8 @@ local function RunSlashCommand(msg)
 	elseif msg == "ränge" or msg:find("^ränge%s") or msg == "raenge" or msg:find("^raenge%s")
 		or msg == "ranks" or msg:find("^ranks%s") then
 		ns:GetModule("ActionBarRanks").Command(msg)
+	elseif msg == "stall" or msg == "stable" then
+		ns:GetModule("HunterPets").Command()
 	else
 		ns:OpenSettings()
 	end

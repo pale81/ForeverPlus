@@ -129,6 +129,7 @@ for _, part in ipairs({
 	"75_scout_filter.lua",
 	"76_weapon_skill.lua",
 	"77_buff_advisor_rogue_warrior.lua",
+	"78_hunter_pets.lua",
 }) do
 	local chunk = assert(loadfile("suite/" .. part))
 	setfenv(chunk, env)

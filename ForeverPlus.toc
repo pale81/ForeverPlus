@@ -94,6 +94,9 @@ Modules\ItemsEvents.lua
 Modules\LootRoll.lua
 Modules\LootRollLayoutTimer.lua
 Modules\BankView.lua
+Data\HunterPets.lua
+Modules\HunterPets.lua
+Modules\HunterPetsUI.lua
 Modules\Restock.lua
 Modules\Services.lua
 Modules\MailSend.lua

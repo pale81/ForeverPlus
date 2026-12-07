@@ -126,7 +126,7 @@ read_globals = {
 	"C_PaperDollInfo",
 	"UnitDamage", "UnitAttackSpeed", "GetCritChance", "GetMeleeHaste", "GetSpellBonusDamage", "GetSpellBonusHealing", "GetSpellCritChance", "UnitArmor", "ITEM_MOD_STRENGTH_SHORT", "ITEM_MOD_AGILITY_SHORT",
 	"GossipOptionSort",
-	"C_PetInfo", "GetInventoryItemDurability", "PaperDollFrame",
+	"C_PetInfo", "C_StableInfo", "GetInventoryItemDurability", "PaperDollFrame",
 	"EditModeSystemSettingsDialog", "PlayerCastingBarFrame", "EditModeManagerFrame",
 	"UnitIsUnit",
 	"DRUNK_MESSAGE_ITEM_SELF1", "DRUNK_MESSAGE_ITEM_SELF2", "DRUNK_MESSAGE_ITEM_SELF3", "DRUNK_MESSAGE_ITEM_SELF4",

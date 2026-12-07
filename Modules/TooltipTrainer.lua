@@ -160,7 +160,11 @@ local function CanRefreshTooltip(tooltip, unitLootOnly, includeSpells)
 		local kind = data and data.type
 		if unitLootOnly then
 			if i == 1 then
-				if kind ~= types.Unit or not ns:GetModule("LootSources").ShouldRefreshUnitLoot(data) then
+				local loot = ns:GetModule("LootSources")
+				local hunter = ns:GetModule("HunterPets")
+				local refreshUnit = (loot and loot.ShouldRefreshUnitLoot and loot.ShouldRefreshUnitLoot(data))
+					or (hunter and hunter.ShouldRefreshUnitTooltip and hunter.ShouldRefreshUnitTooltip(data))
+				if kind ~= types.Unit or not refreshUnit then
 					return false
 				end
 				hasExtras = true

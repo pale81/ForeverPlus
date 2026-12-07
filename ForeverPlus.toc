@@ -201,6 +201,7 @@ Modules\ChatEmotes.lua
 Data\EmoteVoice.lua
 Data\EmoteVoiceEN.lua
 Modules\EmoteVoice.lua
+Modules\AutoEmotes.lua
 Modules\Durability.lua
 Modules\EquipGuard.lua
 Modules\WeaponSkill.lua

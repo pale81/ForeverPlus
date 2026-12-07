@@ -272,6 +272,8 @@ function Visuals:OnLogin()
 			UpdateCombatBuffHighlights()
 		end
 		ns.BuffAdvisor.UpdateShamanWatch()
+		ns.BuffAdvisor.UpdateRogueWatch()
+		ns.BuffAdvisor.UpdateWarriorWatch()
 	end
 	UpdateAuraWatch()
 	RecolorAll()
@@ -339,6 +341,14 @@ function Visuals:OnOptionChanged(key)
 		if ns.BuffAdvisor then
 			ns.BuffAdvisor.UpdateShamanWatch()
 		end
+	elseif key == "rogueRecommendations" then
+		if ns.BuffAdvisor then
+			ns.BuffAdvisor.UpdateRogueWatch()
+		end
+	elseif key == "warriorRecommendations" then
+		if ns.BuffAdvisor then
+			ns.BuffAdvisor.UpdateWarriorWatch()
+		end
 	elseif key == "combatBuffRecommendation" then
 		UpdateCombatBuffWatch()
 	elseif key == "unitBars" then
@@ -389,6 +399,10 @@ Visuals.options = {
 		desc = L.VISUALS_PALADIN_SEAL_RECOMMENDATION_DESC, new = true },
 	{ key = "shamanRecommendations", type = "toggle", name = L.VISUALS_SHAMAN_RECOMMENDATIONS,
 		desc = L.VISUALS_SHAMAN_RECOMMENDATIONS_DESC, new = true },
+	{ key = "rogueRecommendations", type = "toggle", name = L.VISUALS_ROGUE_RECOMMENDATIONS,
+		desc = L.VISUALS_ROGUE_RECOMMENDATIONS_DESC, new = true },
+	{ key = "warriorRecommendations", type = "toggle", name = L.VISUALS_WARRIOR_RECOMMENDATIONS,
+		desc = L.VISUALS_WARRIOR_RECOMMENDATIONS_DESC, new = true },
 	{ key = "combatBuffRecommendation", type = "toggle", name = L.VISUALS_COMBAT_BUFF_RECOMMENDATION,
 		desc = L.VISUALS_COMBAT_BUFF_RECOMMENDATION_DESC, new = true },
 	{ key = "buffExceptions", type = "button", name = L.VISUALS_ACTIVE_BUFF_EXCEPTIONS, text = L.VISUALS_ACTIVE_BUFF_EXCEPTIONS_BUTTON, desc = L.VISUALS_ACTIVE_BUFF_EXCEPTIONS_DESC, func = function(button)

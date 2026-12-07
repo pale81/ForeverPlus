@@ -438,7 +438,7 @@ local ADVISOR_EVENTS = {
 	PLAYER_EQUIPMENT_CHANGED = true, SPELLS_CHANGED = true, UNIT_LEVEL = true, GROUP_ROSTER_UPDATE = true,
 	PLAYER_ROLES_ASSIGNED = true, TRAIT_CONFIG_UPDATED = true, ACTIVE_TALENT_GROUP_CHANGED = true,
 	TRAIT_TREE_CURRENCY_INFO_UPDATED = true, PLAYER_SPECIALIZATION_CHANGED = true, PLAYER_ENTERING_WORLD = true,
-	PLAYER_REGEN_ENABLED = true,
+	PLAYER_REGEN_ENABLED = true, BAG_UPDATE_DELAYED = true,
 }
 
 local function Update()
@@ -589,6 +589,7 @@ local function CreateBar()
 	P.events:RegisterEvent("PLAYER_ENTERING_WORLD")
 	P.events:RegisterEvent("SPELLS_CHANGED")
 	local usesAdvisor = P.playerClass == "PALADIN" or P.playerClass == "SHAMAN"
+		or P.playerClass == "ROGUE" or P.playerClass == "WARRIOR"
 	local function RegisterAdvisorUnitEvents(frame)
 		if not usesAdvisor then
 			return
@@ -636,7 +637,8 @@ local function CreateBar()
 	P.events:SetScript("OnEvent", ns.Measured("Buffs: event", function(self, event)
 		-- The advisor's choice is read anew only when what it reads changed (stats, talents, gear, group), not on
 		-- every aura or target change: reading it costs several milliseconds.
-		if (P.playerClass == "PALADIN" or P.playerClass == "SHAMAN") and ADVISOR_EVENTS[event] and ns.BuffAdvisor and ns.BuffAdvisor.Invalidate then
+		if (P.playerClass == "PALADIN" or P.playerClass == "SHAMAN" or P.playerClass == "ROGUE" or P.playerClass == "WARRIOR")
+			and ADVISOR_EVENTS[event] and ns.BuffAdvisor and ns.BuffAdvisor.Invalidate then
 			ns.BuffAdvisor.Invalidate()
 		end
 		if event == "PLAYER_REGEN_DISABLED" then

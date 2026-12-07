@@ -275,8 +275,28 @@ local function PickSpell(reminder)
 	end
 end
 
+local function FirstBagPoison(kind)
+	for _, poison in ipairs(POISONS) do
+		if poison[1] == kind then
+			for _, itemID in ipairs(poison[2]) do
+				if ns.Number(C_Item.GetItemCount(itemID), 0) > 0 then
+					return itemID
+				end
+			end
+			return nil
+		end
+	end
+end
+
 local function PickPoison(reminder)
 	local choice = P.classDB[ChoiceKey(reminder)]
+	if (not choice or choice == "auto") and reminder.weapon and ns.BuffAdvisor and ns.BuffAdvisor.BestRoguePoison then
+		local advised = ns.BuffAdvisor.BestRoguePoison(reminder.weapon, nil, nil, true)
+		local itemID = advised and FirstBagPoison(advised.kind)
+		if itemID then
+			return itemID
+		end
+	end
 	for _, poison in ipairs(POISONS) do
 		if not choice or choice == "auto" or choice == poison[1] then
 			for _, itemID in ipairs(poison[2]) do

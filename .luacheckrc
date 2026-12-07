@@ -112,7 +112,7 @@ read_globals = {
 	"ButtonFrameTemplate_HidePortrait", "CreateScrollBoxListLinearView", "CreateDataProvider", "ScrollBoxConstants",
 	"PanelTemplates_SetTab", "PanelTemplates_SetNumTabs",
 	"C_NamePlate",
-	"GetNumMacros", "GetMacroInfo", "CreateMacro", "EditMacro", "PickupMacro",
+	"GetNumMacros", "GetMacroInfo", "GetMacroItem", "CreateMacro", "EditMacro", "PickupMacro",
 	"MacroFrame", "MacroFrameText", "MacroDeleteButton", "MacroNewButton",
 	"PlayerSpellsFrame",
 	"ExportUtil",

@@ -225,6 +225,9 @@ local function HasShiftItemExtras(tooltip)
 	if Tooltip.db.recipeUsage and P.IsRecipeUsageTooltip(tooltip) then
 		return true
 	end
+	if Tooltip.db.buffAdvisorInfo and P.IsBuffAdvisorTooltip and P.IsBuffAdvisorTooltip(tooltip) then
+		return true
+	end
 	local auction = ns:GetModule("Auction")
 	return auction and auction.IsPriceTrendTooltip and auction.IsPriceTrendTooltip(tooltip) or false
 end
@@ -277,6 +280,13 @@ function Tooltip:OnOptionChanged(key)
 	if key == "recipeUsage" and IsShiftKeyDown() then
 		for _, tooltip in ipairs({ GameTooltip, ItemRefTooltip }) do
 			if P.IsRecipeUsageTooltip(tooltip) then
+				RefreshTooltip(tooltip)
+			end
+		end
+	end
+	if key == "buffAdvisorInfo" and IsShiftKeyDown() and P.IsBuffAdvisorTooltip then
+		for _, tooltip in ipairs({ GameTooltip, ItemRefTooltip }) do
+			if P.IsBuffAdvisorTooltip(tooltip) then
 				RefreshTooltip(tooltip)
 			end
 		end
@@ -373,6 +383,7 @@ Tooltip.options = {
 	{ key = "vendorSource", type = "toggle", name = L.TOOLTIP_VENDOR_SOURCE, desc = L.TOOLTIP_VENDOR_SOURCE_DESC, new = true },
 	{ key = "questRewardSource", type = "toggle", name = L.TOOLTIP_QUEST_REWARD_SOURCE, desc = L.TOOLTIP_QUEST_REWARD_SOURCE_DESC, new = true },
 	{ key = "recipeUsage", type = "toggle", name = L.TOOLTIP_RECIPE_USAGE, desc = L.TOOLTIP_RECIPE_USAGE_DESC },
+	{ key = "buffAdvisorInfo", type = "toggle", name = L.TOOLTIP_BUFFADV_INFO, desc = L.TOOLTIP_BUFFADV_INFO_DESC, new = true },
 	{ key = "foodBuffs", type = "toggle", name = L.TOOLTIP_FOOD_BUFF_OPT, desc = L.TOOLTIP_FOOD_BUFF_DESC },
 	{ key = "weaponBuffDPS", type = "toggle", name = L.TOOLTIP_WEAPON_BUFF_DPS, desc = L.TOOLTIP_WEAPON_BUFF_DPS_DESC },
 	{ key = "trainerCompare", type = "toggle", name = L.TOOLTIP_TRAINER_COMPARE, desc = L.TOOLTIP_TRAINER_COMPARE_DESC },

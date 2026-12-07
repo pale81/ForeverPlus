@@ -217,6 +217,7 @@ Modules\ProfessionPlanPreview.lua
 Modules\Workshop.lua
 Modules\WorkshopTracker.lua
 Modules\BuffAdvisor.lua
+Modules\BuffAdvisorMelee.lua
 Modules\BuffGlow.lua
 Modules\Visuals.lua
 Modules\VisualsActionButton.lua

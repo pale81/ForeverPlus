@@ -331,11 +331,43 @@ local function AddItemLines(tooltip, lines, hasPrevious)
 	return true
 end
 
+-- Shift-only BuffAdvisor info on Rogue poisons and Warrior weapon stones.
+function P.BuffAdvisorLines(tooltip, data)
+	if not Tooltip.db.buffAdvisorInfo or not IsShiftKeyDown() or (tooltip ~= GameTooltip and tooltip ~= ItemRefTooltip) then
+		return
+	end
+	if type(data) ~= "table" or IsSecretData(data) then
+		return
+	end
+	local itemID = ns.Number(data.id)
+	if not itemID or not (ns.BuffAdvisor and ns.BuffAdvisor.IsTooltipItem and ns.BuffAdvisor.IsTooltipItem(itemID)) then
+		return
+	end
+	local primary = tooltip:GetPrimaryTooltipData()
+	if IsSecretData(primary) or primary ~= data then
+		return
+	end
+	return ns.BuffAdvisor.TooltipItemLines(itemID)
+end
+
+function P.IsBuffAdvisorTooltip(tooltip)
+	if tooltip and tooltip:IsShown() and not tooltip:IsForbidden() then
+		local data = tooltip:GetPrimaryTooltipData()
+		return type(data) == "table" and not IsSecretData(data)
+			and ns.Number(data.type) == Enum.TooltipDataType.Item
+			and ns.BuffAdvisor ~= nil and ns.BuffAdvisor.IsTooltipItem ~= nil
+			and ns.BuffAdvisor.IsTooltipItem(data.id)
+	end
+	return false
+end
+
+-- All extra lines of the item tooltip in one block under a separator.
 local function AddItemSections(tooltip, data)
 	if ns.IsShoppingTooltip(tooltip) or not ns.ExtraInfoShown() then
 		return
 	end
 	local shown = AddItemLines(tooltip, P.RecipeUsageLines(tooltip, data), false)
+	shown = AddItemLines(tooltip, P.BuffAdvisorLines(tooltip, data), shown)
 	for _, section in ipairs(ns.itemSections) do
 		shown = AddItemLines(tooltip, section.fn(data), shown)
 	end

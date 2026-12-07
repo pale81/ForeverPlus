@@ -169,6 +169,8 @@ end
 local function ReadEnchants(slot, isMain, snapshot, other)
 	local list = C_Item.GetWeaponEnchantInfo(slot)
 	if type(list) ~= "table" or ns.Secret(list) then return false end
+	local isOff = slot == (Enum and Enum.WeaponSlot and Enum.WeaponSlot.OffHand)
+	local poisons, stones = ns.WeaponPoisons, ns.WeaponStones
 	for _, enchant in pairs(list) do
 		if ns.Secret(enchant) or ns.Secret(enchant.hasEnchant) then return false end
 		if enchant.hasEnchant then
@@ -176,12 +178,28 @@ local function ReadEnchants(slot, isMain, snapshot, other)
 			if not id then return false end
 			if isMain and imbues[id] and not snapshot.imbue then
 				snapshot.imbue = id
+			elseif poisons and poisons[id] and (isMain or isOff) then
+				if isMain then snapshot.mhPoison = id else snapshot.ohPoison = id end
+			elseif stones and stones[id] and (isMain or isOff) then
+				if isMain then snapshot.mhStone = id else snapshot.ohStone = id end
 			else
 				other[#other + 1] = ("%d:%d"):format(slot, id)
 			end
 		end
 	end
 	return true
+end
+
+local function ActiveWarriorStance()
+	if select(2, UnitClass("player")) ~= "WARRIOR" then return nil end
+	if type(GetNumShapeshiftForms) == "function" and type(GetShapeshiftFormInfo) == "function" then
+		for index = 1, ns.Number(GetNumShapeshiftForms(), 0) do
+			local _, active, _, spellID = GetShapeshiftFormInfo(index)
+			if not ns.Secret(active) and active then
+				return ns.Number(spellID)
+			end
+		end
+	end
 end
 
 local function Simulate()
@@ -215,6 +233,7 @@ local function Simulate()
 		model = MODEL, physical = white * (1 + crit), procPhysical = 0, procMagic = 0,
 		equipment = EquipmentKey(), buffs = BuffKey(), level = ns.Number(UnitLevel("player")),
 		weapon = PlainString(C_Item.GetItemNameByID(item)) or ("#%d"):format(item),
+		stance = ActiveWarriorStance(),
 	}
 	local other = {}
 	local ranged = GetInventoryItemID("player", INVSLOT_RANGED)
@@ -227,6 +246,21 @@ local function Simulate()
 	if snapshot.imbue then
 		snapshot.procPhysical, snapshot.procMagic = ProcDPS(imbues[snapshot.imbue], damage, speed, multiplier, crit)
 		if not snapshot.procPhysical then return nil, L.DPSSIM_SPELL_UNAVAILABLE end
+	elseif (snapshot.mhPoison or snapshot.ohPoison) and ns.BuffAdvisor and ns.BuffAdvisor.PoisonProcDPS then
+		local apBase, apPos, apNeg = UnitAttackPower("player")
+		local ap = math.max(0, ns.Number(apBase, 0) + ns.Number(apPos, 0) + ns.Number(apNeg, 0))
+		local natureCrit = math.min(100, math.max(0, ns.Number(GetSpellCritChance(4), 5))) / 100
+		local talents = ns.BuffAdvisor.Helpers and ns.BuffAdvisor.Helpers.ReadTalentRanks() or {}
+		local mode = CONTEXT_PRESETS[Sim.cdb.context] and Sim.cdb.context or "auto"
+		if mode == "auto" then
+			local ok, inGroup = pcall(IsInGroup)
+			mode = (ok and not ns.Secret(inGroup) and inGroup) and "group" or "solo"
+		end
+		local poisons = ns.WeaponPoisons or {}
+		snapshot.procMagic = ns.BuffAdvisor.PoisonProcDPS(
+			poisons[snapshot.mhPoison], poisons[snapshot.ohPoison],
+			speed, offSpeed, ap, natureCrit, talents, mode, false
+		)
 	end
 	return snapshot
 end
@@ -242,6 +276,15 @@ local function Baseline()
 	if type(saved) == "table" and saved.model == MODEL then return saved end
 end
 
+local function EnchantName(entry)
+	if not entry then return nil end
+	local name = entry.itemID and C_Item and C_Item.GetItemNameByID and PlainString(C_Item.GetItemNameByID(entry.itemID))
+	if not name and entry.castSpellID then
+		name = PlainString(C_Spell.GetSpellName(entry.castSpellID))
+	end
+	return name or (entry.kind and L["BUFFADV_STONE_" .. entry.kind]) or (entry.kind and L["BUFFS_POISON_" .. entry.kind])
+end
+
 local function SetupLabel(snapshot)
 	local imbue = imbues[snapshot.imbue]
 	local text = L.DPSSIM_NO_IMBUE
@@ -249,6 +292,20 @@ local function SetupLabel(snapshot)
 		local name = PlainString(C_Spell.GetSpellName(imbue.spellID)) or L.DPSSIM_UNKNOWN_IMBUE
 		text = L.DPSSIM_IMBUE_RANK:format(name, imbue.rank)
 		if imbue.kind == "frost" then text = text .. " " .. L.DPSSIM_FROST_APPROX end
+	elseif snapshot.mhPoison or snapshot.ohPoison then
+		local poisons = ns.WeaponPoisons or {}
+		local mh = EnchantName(poisons[snapshot.mhPoison])
+		local oh = EnchantName(poisons[snapshot.ohPoison])
+		text = (mh and oh) and (mh .. " / " .. oh) or (mh or oh or L.DPSSIM_UNKNOWN_IMBUE)
+	elseif snapshot.mhStone or snapshot.ohStone then
+		local stones = ns.WeaponStones or {}
+		local mh = EnchantName(stones[snapshot.mhStone])
+		local oh = EnchantName(stones[snapshot.ohStone])
+		text = (mh and oh and mh ~= oh) and (mh .. " / " .. oh) or (mh or oh or L.DPSSIM_UNKNOWN_IMBUE)
+	end
+	if snapshot.stance then
+		local stanceName = PlainString(C_Spell.GetSpellName(snapshot.stance))
+		if stanceName then text = text .. " · " .. stanceName end
 	end
 	if snapshot.other ~= "" then text = text .. " · " .. L.DPSSIM_OTHER_ENCHANT end
 	return snapshot.weapon .. " · " .. text
@@ -391,6 +448,7 @@ local LIVE_EVENTS = {
 	"PLAYER_EQUIPMENT_CHANGED", "SPELLS_CHANGED", "ACTIVE_TALENT_GROUP_CHANGED",
 	"PLAYER_SPECIALIZATION_CHANGED", "TRAIT_CONFIG_UPDATED", "TRAIT_TREE_CURRENCY_INFO_UPDATED",
 	"SPELL_POWER_CHANGED", "GROUP_ROSTER_UPDATE", "PLAYER_REGEN_ENABLED",
+	"UPDATE_SHAPESHIFT_FORM", "BAG_UPDATE_DELAYED",
 }
 local LIVE_UNIT_EVENTS = { "UNIT_INVENTORY_CHANGED", "UNIT_AURA", "UNIT_STATS", "UNIT_ATTACK_POWER" }
 local livePending = false

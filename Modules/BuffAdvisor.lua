@@ -1,5 +1,5 @@
--- Gear-sensitive buff, aura, seal, imbue and totem advisor for Paladin and Shaman.
--- Evaluates learned spells from the character's current stats outside combat,
+-- Gear-sensitive buff, aura, seal, imbue, totem, poison, stance and shout advisor
+-- for Paladin, Shaman, Rogue and Warrior. Evaluates learned spells outside combat,
 -- powers the ranking view in /fp dps and drives dynamic action-bar highlights.
 local _, ns = ...
 local L = ns.L
@@ -192,17 +192,60 @@ local function ResolveContext(mode)
 	return "solo"
 end
 
-function Advisor.ReadMainHandEnchant(imbueOnly)
+local function SecretTable(value)
+	return type(value) ~= "table" or ns.Secret(value) or (issecrettable and issecrettable(value)) or false
+end
+
+function Advisor.ReadWeaponEnchant(slot, imbueOnly)
 	if not (Enum and Enum.WeaponSlot and C_Item and type(C_Item.GetWeaponEnchantInfo) == "function") then
 		return nil
 	end
-	local list = C_Item.GetWeaponEnchantInfo(Enum.WeaponSlot.MainHand)
-	if type(list) ~= "table" or ns.Secret(list) then return nil end
+	local list = C_Item.GetWeaponEnchantInfo(slot or Enum.WeaponSlot.MainHand)
+	if SecretTable(list) then return nil end
+	local permanent = Enum.ItemEnchantType and Enum.ItemEnchantType.Permanent
+	local fallback
 	for _, enchant in pairs(list) do
-		if type(enchant) == "table" and not ns.Secret(enchant) and not ns.Secret(enchant.hasEnchant) and enchant.hasEnchant then
+		if not SecretTable(enchant)
+			and not ns.Secret(enchant.hasEnchant) and enchant.hasEnchant
+			and (not permanent or (not ns.Secret(enchant.enchantType) and enchant.enchantType ~= permanent)) then
 			local id = ns.Number(enchant.enchantID)
-			if id and (not imbueOnly or imbuesByEnchant[id]) then return id end
+			if id then
+				if imbueOnly then
+					if imbuesByEnchant[id] then return id end
+				elseif (ns.WeaponImbues and ns.WeaponImbues[id])
+					or (ns.WeaponPoisons and ns.WeaponPoisons[id])
+					or (ns.WeaponStones and ns.WeaponStones[id]) then
+					return id
+				else
+					fallback = fallback or id
+				end
+			end
 		end
+	end
+	return imbueOnly and nil or fallback
+end
+
+function Advisor.ReadMainHandEnchant(imbueOnly)
+	return Advisor.ReadWeaponEnchant(Enum and Enum.WeaponSlot and Enum.WeaponSlot.MainHand, imbueOnly)
+end
+
+function Advisor.ReadOffHandEnchant()
+	return Advisor.ReadWeaponEnchant(Enum and Enum.WeaponSlot and Enum.WeaponSlot.OffHand)
+end
+
+local function ReadActiveStance(activeIDs)
+	if type(GetNumShapeshiftForms) == "function" and type(GetShapeshiftFormInfo) == "function" then
+		local count = ns.Number(GetNumShapeshiftForms(), 0)
+		for index = 1, count do
+			local _, isActive, _, spellID = GetShapeshiftFormInfo(index)
+			if not ns.Secret(isActive) and isActive then
+				local id = ns.Number(spellID)
+				if id then return id end
+			end
+		end
+	end
+	for _, id in ipairs({ 2457, 71, 2458 }) do
+		if activeIDs[id] then return id end
 	end
 	return nil
 end
@@ -237,10 +280,12 @@ local function HasAnyAura(activeIDs, activeNames, list, extra)
 	return Match(list) or Match(extra) or false
 end
 
+local SUPPORTED_CLASSES = { PALADIN = true, SHAMAN = true, ROGUE = true, WARRIOR = true }
+
 local function ReadState(armorPct, contextMode)
 	if InCombatLockdown() then return nil, "combat" end
 	local _, class = UnitClass("player")
-	if class ~= "PALADIN" and class ~= "SHAMAN" then return nil, "unsupported" end
+	if not SUPPORTED_CLASSES[class] then return nil, "unsupported" end
 	local weights, specName, weightTree = ns.StatWeights()
 	if type(weights) ~= "table" then return nil, "unavailable" end
 	local tree = weightTree or (ns.TalentTreeOf and select(3, ns.TalentTreeOf())) or 1
@@ -265,28 +310,39 @@ local function ReadState(armorPct, contextMode)
 		spellCrit[school] = math.min(100, math.max(0, ns.Number(GetSpellCritChance(school), 5))) / 100
 	end
 
-	local low, high, _, _, _, _, mult = UnitDamage("player")
-	local speed = UnitAttackSpeed("player")
+	local low, high, offLow, offHigh, _, _, mult = UnitDamage("player")
+	local speed, offSpeed = UnitAttackSpeed("player")
 	low, high, mult, speed = ns.Number(low), ns.Number(high), ns.Number(mult), ns.Number(speed)
+	offLow, offHigh, offSpeed = ns.Number(offLow), ns.Number(offHigh), ns.Number(offSpeed)
 	local mainID = ns.Number(GetInventoryItemID("player", INVSLOT_MAINHAND))
-	local hasWeapon, isTwoHand, baseSpeed, avgDamage = false, false, nil, nil
+	local hasWeapon, isTwoHand, mainSubClass, baseSpeed, avgDamage = false, false, nil, nil, nil
 	if mainID and low and high and speed and speed > 0 and mult and mult > 0 then
 		local _, _, _, equipLoc, _, itemClass, subClass = C_Item.GetItemInfoInstant(mainID)
-		if not ns.Secret(itemClass) and itemClass == Enum.ItemClass.Weapon
+		if not ns.Secret(itemClass) and not ns.Secret(subClass) and not ns.Secret(equipLoc)
+			and itemClass == Enum.ItemClass.Weapon
 			and subClass ~= Enum.ItemWeaponSubclass.Fishingpole
 			and equipLoc ~= "INVTYPE_RANGED" and equipLoc ~= "INVTYPE_RANGEDRIGHT" and equipLoc ~= "INVTYPE_THROWN" then
-			hasWeapon, isTwoHand = true, equipLoc == "INVTYPE_2HWEAPON"
+			hasWeapon, isTwoHand, mainSubClass = true, equipLoc == "INVTYPE_2HWEAPON", ns.Number(subClass)
 			avgDamage, baseSpeed = (low + high) / 2, speed * (1 + haste / 100)
 		end
 	end
 
 	local offID = ns.Number(GetInventoryItemID("player", INVSLOT_OFFHAND))
-	local hasShield = false
+	local hasShield, hasOffWeapon, offSubClass, offBaseSpeed, offAvgDamage = false, false, nil, nil, nil
 	if offID then
 		local _, _, _, offLoc, _, offClass, offSub = C_Item.GetItemInfoInstant(offID)
-		if not ns.Secret(offLoc) and (offLoc == "INVTYPE_SHIELD"
-			or (offClass == Enum.ItemClass.Armor and offSub == Enum.ItemArmorSubclass.Shield)) then
-			hasShield = true
+		if not ns.Secret(offLoc) and not ns.Secret(offClass) and not ns.Secret(offSub) then
+			if offLoc == "INVTYPE_SHIELD"
+				or (offClass == Enum.ItemClass.Armor and offSub == Enum.ItemArmorSubclass.Shield) then
+				hasShield = true
+			elseif offClass == Enum.ItemClass.Weapon
+				and offSub ~= Enum.ItemWeaponSubclass.Fishingpole
+				and offLoc ~= "INVTYPE_RANGED" and offLoc ~= "INVTYPE_RANGEDRIGHT" and offLoc ~= "INVTYPE_THROWN"
+				and offSpeed and offSpeed > 0 then
+				hasOffWeapon, offSubClass = true, ns.Number(offSub)
+				offBaseSpeed = offSpeed * (1 + haste / 100)
+				offAvgDamage = (offLow and offHigh and (offLow + offHigh) > 0) and ((offLow + offHigh) / 2) or 0
+			end
 		end
 	end
 
@@ -294,16 +350,22 @@ local function ReadState(armorPct, contextMode)
 		and ns.Number(UnitPowerMax("player", Enum and Enum.PowerType and Enum.PowerType.Mana or 0), 0) or 0
 	local activeIDs, activeNames = ReadActiveAuras()
 	return {
-		class = class, tree = tree or 1, specName = specName, weights = weights,
+		class = class, level = ns.Number(UnitLevel("player"), 60),
+		tree = tree or 1, specName = specName, weights = weights,
 		stats = stats, statsReadable = statsReadable, ap = ap,
 		holySP = ns.Number(GetSpellBonusDamage(2), 0), fireSP = ns.Number(GetSpellBonusDamage(3), 0),
 		natureSP = ns.Number(GetSpellBonusDamage(4), 0), frostSP = ns.Number(GetSpellBonusDamage(5), 0),
 		crit = crit, spellCrit = spellCrit, haste = haste,
-		hasWeapon = hasWeapon, isTwoHand = isTwoHand, hasShield = hasShield,
+		hasWeapon = hasWeapon, isTwoHand = isTwoHand, mainSubClass = mainSubClass,
+		hasShield = hasShield, hasOffWeapon = hasOffWeapon, offSubClass = offSubClass,
 		avgDamage = avgDamage, speed = speed, baseSpeed = baseSpeed, dmgMult = mult or 1,
+		offAvgDamage = offAvgDamage, offSpeed = offSpeed, offBaseSpeed = offBaseSpeed,
 		maxMana = maxMana, armorFactor = 1 - (ns.Number(armorPct, 30) / 100),
 		context = ResolveContext(contextMode), talents = ReadTalentRanks(),
-		activeIDs = activeIDs, activeNames = activeNames, mainEnchant = Advisor.ReadMainHandEnchant(),
+		activeIDs = activeIDs, activeNames = activeNames,
+		activeStance = class == "WARRIOR" and ReadActiveStance(activeIDs) or nil,
+		mainEnchant = Advisor.ReadMainHandEnchant(),
+		offEnchant = hasOffWeapon and Advisor.ReadOffHandEnchant() or nil,
 	}
 end
 
@@ -796,6 +858,18 @@ function Advisor.Invalidate()
 	tooltipEstimate = nil
 end
 
+local function EvaluateClass(state)
+	if state.class == "PALADIN" then
+		return EvaluatePaladin(state)
+	elseif state.class == "SHAMAN" then
+		return EvaluateShaman(state)
+	elseif state.class == "ROGUE" and Advisor.EvaluateRogue then
+		return Advisor.EvaluateRogue(state)
+	elseif state.class == "WARRIOR" and Advisor.EvaluateWarrior then
+		return Advisor.EvaluateWarrior(state)
+	end
+end
+
 function Advisor.Evaluate(armorPct, contextMode, force)
 	local resolved = ResolveContext(contextMode or "auto")
 	local key = tostring(armorPct or 30) .. ":" .. resolved
@@ -809,16 +883,33 @@ function Advisor.Evaluate(armorPct, contextMode, force)
 		end
 		return nil, err
 	end
-	local result = state.class == "PALADIN" and EvaluatePaladin(state) or EvaluateShaman(state)
+	local result = EvaluateClass(state)
+	if not result then return nil, "unsupported" end
 	cachedResult, cachedKey = result, key
 	return result
 end
 
-function Advisor.Best(groupID, armorPct, contextMode, requireReliable)
+-- Shared helpers for BuffAdvisorMelee.lua.
+Advisor.Helpers = {
+	PlainString = PlainString,
+	IsKnownSpell = IsKnownSpell,
+	HighestKnown = HighestKnown,
+	FamilyNames = FamilyNames,
+	HasAnyAura = HasAnyAura,
+	SortEntries = SortEntries,
+	SpellLabel = SpellLabel,
+	ReadTalentRanks = ReadTalentRanks,
+}
+
+function Advisor.EvaluateConfigured(armorPct, contextMode, force)
 	local sim = ns:GetModule("DPSSim")
 	local armor = armorPct or (sim and sim.cdb and sim.cdb.armor) or 30
 	local mode = contextMode or (sim and sim.cdb and sim.cdb.context) or "auto"
-	local result = Advisor.Evaluate(armor, mode)
+	return Advisor.Evaluate(armor, mode, force)
+end
+
+function Advisor.Best(groupID, armorPct, contextMode, requireReliable)
+	local result = Advisor.EvaluateConfigured(armorPct, contextMode)
 	if not result then return nil end
 	for _, group in ipairs(result.groups) do
 		if group.id == groupID and group.entries[1] then

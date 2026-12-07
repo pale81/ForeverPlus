@@ -14,6 +14,7 @@ local Tooltip = ns:NewModule("Tooltip", {
 		vendorSource = true,
 		questRewardSource = true,
 		recipeUsage = true,
+		buffAdvisorInfo = true,
 		foodBuffs = true,
 		weaponBuffDPS = true,
 		trainerCompare = true,

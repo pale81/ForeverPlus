@@ -308,7 +308,7 @@ local PAGES = {
 		{ "ActionBarRanks" },
 		{ "Visuals", header = L.VISUALS_ACTION_HEADER, keys = Keys("actionColors", "colorRange", "colorMana", "colorUnusable",
 			"colorActiveBuff", "castsLeft", "totemTimers", "totemRecallColors", "paladinRecommendations", "paladinSealRecommendation",
-			"shamanRecommendations", "combatBuffRecommendation", "buffExceptions") },
+			"shamanRecommendations", "rogueRecommendations", "warriorRecommendations", "combatBuffRecommendation", "buffExceptions") },
 		{ "Visuals", header = L.VISUALS_SQUID_HEADER, keys = Keys("squid") },
 		{ "MacroIcons", header = L.MACROICONS_TITLE },
 		{ "ConsumeMacros", header = L.CONSUMEMACROS_TITLE },

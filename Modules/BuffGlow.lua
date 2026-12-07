@@ -1,4 +1,4 @@
--- Action-button recommendation glow and Shaman weapon-imbue bar highlight.
+-- Action-button recommendation glow and Shaman/Rogue/Warrior bar highlights.
 local _, ns = ...
 
 local Advisor = ns.BuffAdvisor
@@ -228,6 +228,240 @@ function Advisor.UpdateShamanWatch()
 	UpdateShamanHighlights()
 end
 
+local function ActionItemID(slot)
+	local actionType, id = GetActionInfo(slot)
+	if ns.Secret(actionType) or ns.Secret(id) or not id then return nil end
+	if actionType == "macro" and type(GetMacroItem) == "function" then
+		local _, link = GetMacroItem(id)
+		local itemID = link and not ns.Secret(link) and C_Item and C_Item.GetItemInfoInstant and C_Item.GetItemInfoInstant(link)
+		return ns.Number(itemID)
+	end
+	return actionType == "item" and ns.Number(id) or nil
+end
+
+local function HasMeleeWeapon(slot)
+	local id = ns.Number(GetInventoryItemID("player", slot))
+	if not id then return false end
+	local _, _, _, equipLoc, _, itemClass, subClass = C_Item.GetItemInfoInstant(id)
+	return not ns.Secret(itemClass) and not ns.Secret(subClass) and not ns.Secret(equipLoc)
+		and itemClass == Enum.ItemClass.Weapon
+		and subClass ~= Enum.ItemWeaponSubclass.Fishingpole
+		and equipLoc ~= "INVTYPE_RANGED" and equipLoc ~= "INVTYPE_RANGEDRIGHT" and equipLoc ~= "INVTYPE_THROWN"
+end
+
+local BAR_ONLY_EVENTS = {
+	ACTIONBAR_SLOT_CHANGED = true, ACTIONBAR_PAGE_CHANGED = true,
+	UPDATE_BONUS_ACTIONBAR = true, UPDATE_MACROS = true,
+}
+
+local function RegisterWatchEvents(frame, events, unitEvents)
+	for _, event in ipairs(events) do
+		if not C_EventUtils or not C_EventUtils.IsEventValid or C_EventUtils.IsEventValid(event) then
+			frame:RegisterEvent(event)
+		end
+	end
+	for _, event in ipairs(unitEvents) do
+		if not C_EventUtils or not C_EventUtils.IsEventValid or C_EventUtils.IsEventValid(event) then
+			frame:RegisterUnitEvent(event, "player")
+		end
+	end
+end
+
+---------------------------------------------------------------------------
+-- Rogue poison recommendation on the action bars (uses BuffAdvisor).
+---------------------------------------------------------------------------
+local rogueWatch, roguePending, rogueDirty
+local rogueButtons = {}
+local rogueGlows = setmetatable({}, { __mode = "k" })
+
+local function ClearRogueGlows()
+	for button in pairs(rogueButtons) do
+		ns.HideRecommendationGlow(rogueGlows[button])
+	end
+	wipe(rogueButtons)
+end
+
+local function UpdateRogueHighlights()
+	roguePending = false
+	local visuals = ns:GetModule("Visuals")
+	local resting = IsResting()
+	if not (visuals and visuals.db and visuals.db.rogueRecommendations)
+		or select(2, UnitClass("player")) ~= "ROGUE"
+		or InCombatLockdown()
+		or (not ns.Secret(resting) and resting == true) then
+		ClearRogueGlows()
+		return
+	end
+	local hasMH = HasMeleeWeapon(INVSLOT_MAINHAND)
+	local hasOH = HasMeleeWeapon(INVSLOT_OFFHAND)
+	if not hasMH and not hasOH then
+		ClearRogueGlows()
+		return
+	end
+	local poisons = ns.WeaponPoisons or {}
+	local mainEnch = hasMH and Advisor.ReadMainHandEnchant() or nil
+	local offEnch = hasOH and Advisor.ReadOffHandEnchant() or nil
+	local missingMH = hasMH and not (mainEnch and poisons[mainEnch])
+	local missingOH = hasOH and not (offEnch and poisons[offEnch])
+	if not missingMH and not missingOH then
+		ClearRogueGlows()
+		return
+	end
+	if rogueDirty then
+		rogueDirty = false
+		Advisor.Invalidate()
+	end
+	local best = Advisor.Best("poisonCombos", nil, nil, true)
+	ClearRogueGlows()
+	if not (best and best.dps and best.dps > 0) then
+		return
+	end
+	local neededKinds = {}
+	if missingMH and best.mhKind then neededKinds[best.mhKind] = true end
+	if missingOH and best.ohKind then neededKinds[best.ohKind] = true end
+	local poisonItems = ns.PoisonItems or {}
+	for _, button in pairs(ActionBarButtonEventsFrame and ActionBarButtonEventsFrame.frames or {}) do
+		local slot = ns.Number(button.action)
+		local itemID = slot and ActionItemID(slot)
+		local info = itemID and poisonItems[itemID]
+		if info and neededKinds[info.kind] then
+			rogueButtons[button] = true
+			ns.ShowRecommendationGlow(rogueGlows, button)
+		end
+	end
+end
+
+local ROGUE_EVENTS = {
+	"PLAYER_ENTERING_WORLD", "PLAYER_UPDATE_RESTING", "PLAYER_EQUIPMENT_CHANGED",
+	"SPELLS_CHANGED", "ACTIVE_TALENT_GROUP_CHANGED", "PLAYER_SPECIALIZATION_CHANGED",
+	"TRAIT_CONFIG_UPDATED", "TRAIT_TREE_CURRENCY_INFO_UPDATED",
+	"ACTIONBAR_SLOT_CHANGED", "ACTIONBAR_PAGE_CHANGED", "UPDATE_BONUS_ACTIONBAR", "UPDATE_MACROS",
+	"BAG_UPDATE_DELAYED", "GROUP_ROSTER_UPDATE",
+	"PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
+}
+
+function Advisor.UpdateRogueWatch()
+	local visuals = ns:GetModule("Visuals")
+	local enabled = visuals and visuals.db and visuals.db.rogueRecommendations
+		and select(2, UnitClass("player")) == "ROGUE"
+	if enabled then
+		if not rogueWatch then
+			rogueWatch = CreateFrame("Frame")
+			rogueWatch:SetScript("OnEvent", ns.Measured("BuffAdvisor: rogue event", function(_, event)
+				if event == "PLAYER_REGEN_DISABLED" then
+					ClearRogueGlows()
+					return
+				end
+				if not BAR_ONLY_EVENTS[event] then rogueDirty = true end
+				if InCombatLockdown() then return end
+				if not roguePending then
+					roguePending = true
+					ns.After("BuffAdvisor: rogue update", 0.05, UpdateRogueHighlights)
+				end
+			end))
+		end
+		RegisterWatchEvents(rogueWatch, ROGUE_EVENTS, SHAMAN_UNIT_EVENTS)
+	elseif rogueWatch then
+		rogueWatch:UnregisterAllEvents()
+	end
+	rogueDirty = true
+	UpdateRogueHighlights()
+end
+
+---------------------------------------------------------------------------
+-- Warrior stance recommendation on the stance and action bars (BuffAdvisor).
+---------------------------------------------------------------------------
+local warriorWatch, warriorPending, warriorDirty
+local warriorButtons = {}
+local warriorGlows = setmetatable({}, { __mode = "k" })
+
+local function ClearWarriorGlows()
+	for button in pairs(warriorButtons) do
+		ns.HideRecommendationGlow(warriorGlows[button])
+	end
+	wipe(warriorButtons)
+end
+
+local function UpdateWarriorHighlights()
+	warriorPending = false
+	local visuals = ns:GetModule("Visuals")
+	local resting = IsResting()
+	if not (visuals and visuals.db and visuals.db.warriorRecommendations)
+		or select(2, UnitClass("player")) ~= "WARRIOR"
+		or InCombatLockdown()
+		or (not ns.Secret(resting) and resting == true) then
+		ClearWarriorGlows()
+		return
+	end
+	if warriorDirty then
+		warriorDirty = false
+		Advisor.Invalidate()
+	end
+	local best = Advisor.Best("stances", nil, nil, true)
+	ClearWarriorGlows()
+	if not (best and not best.active and best.families) then
+		return
+	end
+	local families = best.families
+	for _, button in pairs(ActionBarButtonEventsFrame and ActionBarButtonEventsFrame.frames or {}) do
+		local slot = ns.Number(button.action)
+		local spellID = slot and ActionSpellID(slot)
+		local name = spellID and PlainString(C_Spell.GetSpellName(spellID))
+		if name and families[name] then
+			warriorButtons[button] = true
+			ns.ShowRecommendationGlow(warriorGlows, button)
+		end
+	end
+	if StanceBar and StanceBar.actionButtons then
+		for index = 1, ns.Number(GetNumShapeshiftForms(), 0) do
+			local button = StanceBar.actionButtons[index]
+			local spellID = ns.Number(select(4, GetShapeshiftFormInfo(index)))
+			local name = spellID and PlainString(C_Spell.GetSpellName(spellID))
+			if button and name and families[name] then
+				warriorButtons[button] = true
+				ns.ShowRecommendationGlow(warriorGlows, button)
+			end
+		end
+	end
+end
+
+local WARRIOR_EVENTS = {
+	"PLAYER_ENTERING_WORLD", "PLAYER_UPDATE_RESTING", "PLAYER_EQUIPMENT_CHANGED",
+	"SPELLS_CHANGED", "ACTIVE_TALENT_GROUP_CHANGED", "PLAYER_SPECIALIZATION_CHANGED",
+	"TRAIT_CONFIG_UPDATED", "TRAIT_TREE_CURRENCY_INFO_UPDATED",
+	"ACTIONBAR_SLOT_CHANGED", "ACTIONBAR_PAGE_CHANGED", "UPDATE_BONUS_ACTIONBAR", "UPDATE_MACROS",
+	"UPDATE_SHAPESHIFT_FORMS", "UPDATE_SHAPESHIFT_FORM", "GROUP_ROSTER_UPDATE",
+	"PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
+}
+
+function Advisor.UpdateWarriorWatch()
+	local visuals = ns:GetModule("Visuals")
+	local enabled = visuals and visuals.db and visuals.db.warriorRecommendations
+		and select(2, UnitClass("player")) == "WARRIOR"
+	if enabled then
+		if not warriorWatch then
+			warriorWatch = CreateFrame("Frame")
+			warriorWatch:SetScript("OnEvent", ns.Measured("BuffAdvisor: warrior event", function(_, event)
+				if event == "PLAYER_REGEN_DISABLED" then
+					ClearWarriorGlows()
+					return
+				end
+				if not BAR_ONLY_EVENTS[event] then warriorDirty = true end
+				if InCombatLockdown() then return end
+				if not warriorPending then
+					warriorPending = true
+					ns.After("BuffAdvisor: warrior update", 0.05, UpdateWarriorHighlights)
+				end
+			end))
+		end
+		RegisterWatchEvents(warriorWatch, WARRIOR_EVENTS, SHAMAN_UNIT_EVENTS)
+	elseif warriorWatch then
+		warriorWatch:UnregisterAllEvents()
+	end
+	warriorDirty = true
+	UpdateWarriorHighlights()
+end
+
 local settingsListeners = {}
 
 function Advisor.OnSettingsChanged(callback)
@@ -245,6 +479,10 @@ function Advisor.NotifySettingsChanged(source)
 		callback(source)
 	end
 	UpdateShamanHighlights()
+	UpdateRogueHighlights()
+	UpdateWarriorHighlights()
 end
 
 Advisor.ShamanGlows = shamanGlows
+Advisor.RogueGlows = rogueGlows
+Advisor.WarriorGlows = warriorGlows

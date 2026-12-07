@@ -174,8 +174,18 @@ local function SamePlan(first, second)
 	return true
 end
 
-local function Label(parent, font, x, y, width, height, message, color)
+local function Label(parent, font, x, y, width, height, message, color, parchment)
 	local label = parent:CreateFontString(nil, "ARTWORK", font)
+	if parchment then
+		local plain = ns.PlainFont(font)
+		if plain and plain ~= _G[font] then
+			label:SetFontObject(plain)
+		else
+			local face, size, flags = label:GetFont()
+			if face and flags and flags:find("OUTLINE", 1, true) then label:SetFont(face, size, "") end
+		end
+		label:SetShadowColor(0, 0, 0, 0)
+	end
 	label:SetPoint("TOPLEFT", x, y)
 	label:SetSize(width, height)
 	label:SetJustifyH("LEFT")
@@ -229,10 +239,8 @@ local function Choice(parent, x, y, width, height, title, description, icon, han
 	edge:SetColorTexture(0.95, 0.72, 0.29, 0.92)
 	button:SetHighlightTexture(HIGHLIGHT, "ADD")
 
-	local indicator = icon and "UIRadioButtonTemplate" or "UICheckButtonTemplate"
-	local check = CreateFrame("CheckButton", nil, button, indicator)
-	local checkSize = icon and 17 or 23
-	check:SetSize(checkSize, checkSize)
+	local check = CreateFrame("CheckButton", nil, button, "UICheckButtonTemplate")
+	check:SetSize(23, 23)
 	check:SetPoint("RIGHT", -7, 0)
 	check:EnableMouse(false)
 	if icon then Icon(button, icon, 25, 10, -(height - 25) / 2) end
@@ -385,12 +393,12 @@ local function CreateGuide(panel)
 	portrait:SetTexCoord(0, 1, 0, 0.98)
 	Rule(guide, 5, -130, GUIDE_WIDTH - 10, 0.37, 0.23, 0.12, 0.78)
 	local textWidth = GUIDE_WIDTH - 42
-	guide.title = Label(guide, "QuestTitleFont", 21, -144, textWidth, 30, nil, PAPER_INK)
-	guide.body = Label(guide, "QuestFont", 21, -182, textWidth, 64, nil, PAPER_INK)
+	guide.title = Label(guide, "QuestTitleFont", 21, -144, textWidth, 30, nil, PAPER_INK, true)
+	guide.body = Label(guide, "QuestFont", 21, -182, textWidth, 64, nil, PAPER_INK, true)
 	Rule(guide, 21, -248, textWidth, 0.51, 0.34, 0.20, 0.45)
-	Label(guide, "GameFontNormal", 21, -258, textWidth, 17, L.ONBOARDING_FIRST_STEP, PAPER_INK)
-	guide.tip = Label(guide, "QuestFont", 21, -276, textWidth, 41, nil, PAPER_INK)
-	guide.merchant = Label(guide, "GameFontHighlightSmall", 21, -318, textWidth, 39, nil, PAPER_MUTED)
+	Label(guide, "GameFontNormal", 21, -258, textWidth, 17, L.ONBOARDING_FIRST_STEP, PAPER_INK, true)
+	guide.tip = Label(guide, "QuestFont", 21, -276, textWidth, 41, nil, PAPER_INK, true)
+	guide.merchant = Label(guide, "GameFontHighlightSmall", 21, -318, textWidth, 39, nil, PAPER_MUTED, true)
 	panel.guide = guide
 end
 

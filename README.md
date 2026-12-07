@@ -5,7 +5,7 @@ Verbessert das originale Forever-Interface (Blizzard-Code „Camelot“) und ble
 
 ## Kurzüberblick
 
-**Erste Schritte:** Der Einrichtungsassistent öffnet sich bei einer Neuinstallation nach dem ersten Login. Er bietet sechs Schwerpunkte für Quests, Reisen, Dungeons und Gruppen, Berufe, Ausrüstung sowie Kampf und Talente. Branns Wegweiser zeigt zu jedem Schwerpunkt einen ersten Schritt und bei Ausrüstung den aktuellen Stand von Schrottverkauf und Reparatur. In der Vorschau kannst du die vorgeschlagenen Änderungen einzeln abwählen. Erst beim Übernehmen werden sie accountweit gespeichert. Der Assistent lässt sich in den Addon-Einstellungen und mit **`/fp setup`** erneut öffnen.
+**Erste Schritte:** Der Einrichtungsassistent öffnet sich bei einer Neuinstallation nach dem ersten Login. Du kannst einen der sechs Schwerpunkte anhaken. Zur Auswahl stehen Quests, Reisen, Dungeons und Gruppen, Berufe, Ausrüstung sowie Kampf und Talente. Branns Wegweiser zeigt zu jedem Schwerpunkt einen ersten Schritt und bei Ausrüstung den aktuellen Stand von Schrottverkauf und Reparatur. Die Pergamentschrift im Wegweiser verwendet eine Schrift ohne Kontur und Schatten. In der Vorschau kannst du die vorgeschlagenen Änderungen einzeln abwählen. Erst beim Übernehmen werden sie accountweit gespeichert. Der Assistent lässt sich in den Addon-Einstellungen und mit **`/fp setup`** erneut öffnen.
 
 Jeder Punkt ist einzeln abschaltbar; die vollständige Liste mit allen Optionen steht unter „Funktionen“.
 

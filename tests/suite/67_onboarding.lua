@@ -30,6 +30,7 @@
 
 	local create, uiParent, specialFrames = CreateFrame, UIParent, UISpecialFrames
 	local combatLockdown, setOption, handler = InCombatLockdown, ns.SetOption, geterrorhandler
+	local plainFont = ns.PlainFont
 	local onboarding = ns:GetModule("Onboarding")
 	local register, unregister, after, outOfCombat = onboarding.RegisterEvent, onboarding.UnregisterEvent, ns.After, ns.RunOutOfCombat
 	local frame, onEnterWorld, afterWorld, afterCombat
@@ -51,9 +52,24 @@
 		widget.SetShown = SetShown
 		widget.Show = function(self) SetShown(self, true) end
 		widget.Hide = function(self) SetShown(self, false) end
-		widget.CreateFontString = function() return TextWidget(NewFrame("FontString")) end
+		widget.fontStrings = {}
+		widget.CreateFontString = function(self, _, _, font)
+			local label = TextWidget(NewFrame("FontString"))
+			label.GetFont = function() return "Fonts\\FRIZQT__.TTF", 12, "THICKOUTLINE" end
+			label.SetFont = function(target, _, _, flags) target.flags = flags end
+			label.SetFontObject = function(target, object) target.fontObject = object end
+			label.SetShadowColor = function(target, _, _, _, alpha) target.shadowAlpha = alpha end
+			label.template = font
+			self.fontStrings[#self.fontStrings + 1] = label
+			return label
+		end
 		widget.SetScale = function(self, scale) self.scale = scale end
 		widget.SetEnabled = function(self, enabled) self.enabled = enabled end
+		if kind == "CheckButton" then
+			assert(template == "UICheckButtonTemplate", "all check marks use square native controls")
+			widget.SetChecked = function(self, checked) self.checked = checked end
+			parent.choiceCheck = widget
+		end
 		if name == "ForeverPlusOnboarding" then
 			assert(template == "PortraitFrameTemplate", "use the native window")
 			widget.GetName = function() return name end
@@ -78,6 +94,9 @@
 		afterWorld = fn
 	end
 	ns.RunOutOfCombat = function(fn) afterCombat = fn end
+	ns.PlainFont = function(name)
+		if name ~= "GameFontHighlightSmall" then return { source = name } end
+	end
 
 	onboarding:OnLogin()
 	assert(not onEnterWorld and not frame, "existing installs don't auto-open")
@@ -92,7 +111,17 @@
 	afterCombat()
 	assert(frame:IsShown() and not ns.db.onboardingPending and frame.scale < 1, "first offer fits and is consumed")
 	assert(UISpecialFrames[1] == "ForeverPlusOnboarding", "Escape can close the wizard")
-	ns.After, ns.RunOutOfCombat = after, outOfCombat
+	ns.After, ns.RunOutOfCombat, ns.PlainFont = after, outOfCombat, plainFont
+	assert(#frame.guide.fontStrings == 5, "check all parchment labels")
+	for _, label in ipairs(frame.guide.fontStrings) do
+		assert(label.shadowAlpha == 0, "parchment text has no shadow")
+		if label.template == "GameFontHighlightSmall" then
+			assert(label.flags == "", "fallback strips thick outline from merchant text")
+		else
+			assert(label.fontObject.source == label.template, "use the unoutlined copy of the native font")
+		end
+	end
+	assert(rawget(frame.form.fontStrings[1], "shadowAlpha") == nil, "only the parchment uses plain ink")
 
 	local quests, worldMap = ns:GetModule("Quests"), ns:GetModule("WorldMap")
 	local journal, radar = ns:GetModule("DungeonJournal"), ns:GetModule("RecipeRadar")
@@ -160,6 +189,9 @@
 	}
 	for index, result in ipairs(expected) do
 		Click(frame.goals[index])
+		for position, button in ipairs(frame.goals) do
+			assert(button.choiceCheck.checked == (position == index), "the square check still represents one focus")
+		end
 		assert(frame.guide.tip.text == result[3], "the selected goal has its own in-game instructions")
 		assert(frame.guide.merchant:IsShown() == (index == 5), "merchant settings appear only with the gear guide")
 		Click(frame.next)

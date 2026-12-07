@@ -84,6 +84,7 @@ do
 		end
 
 		function map:IsShown() return ui.shown end
+		function map:IsForbidden() return false end
 		function map:GetMapID() return ui.mapID end
 		function map:GetCanvas() return canvas end
 		function map:GetCanvasContainer() return self end
@@ -293,13 +294,27 @@ do
 	atlas.map:OnCanvasSizeChanged()
 	assert(first.point[4] * first.scale == 200, "the exact position follows canvas dimensions")
 
-	atlas:ClickPin(first)
-	assert(#atlas.records == 0 and atlas.pinMenu and not editor:IsShown(), "Alt-click edits the existing pin")
+	-- A click-through marker can keep its hover texture while Blizzard reports the canvas as focus.
+	atlas.focus = atlas.map
+	atlas:Click(0.255, 0.495)
+	atlas:Flush()
+	assert(#atlas.records == 0 and atlas.pinMenu and not editor:IsShown(), "a hit on a pin opens its actions even with canvas focus")
+	atlas.focus = nil
 	atlas.alt = false
 	atlas:ClickPin(first, "RightButton")
 	assert(#atlas.records == 0, "right-click belongs to native map navigation")
-	atlas:ClickPin(first)
-	local dest = atlas.records[1]
+	atlas.focus = atlas.nativePin
+	atlas:Click(0.25, 0.5)
+	atlas:Flush()
+	assert(#atlas.records == 0, "a native marker takes precedence over an overlapping Atlas pin")
+	atlas.focus = atlas.map
+	atlas:Click(0.26, 0.5)
+	atlas:Flush()
+	assert(#atlas.records == 0, "a click outside the small zoomed marker does not set a waypoint")
+	atlas:Click(0.255, 0.495)
+	atlas:Flush()
+	atlas.focus = nil
+	local dest = assert(atlas.records[1], "a left click on the pin sets the waypoint with canvas focus")
 	assert(dest[1] == elwynn and dest[2] == 25 and dest[3] == 50 and dest[4] == "Kräuter ||c12345678")
 	atlas.rejectWaypoint = true
 	atlas:ClickPin(first)
@@ -394,6 +409,20 @@ do
 	assert(atlas:MarkerCount() == 1 and not pins[2] and reloaded:Notes()[elwynn][2])
 	second:Find(L.MAP_ATLAS_EDIT).action()
 	assert(not editor:IsShown(), "a removed pin no longer has live menu actions")
+
+	local overlap = Session({ atlasPins = { [elwynn] = {
+		{ x = 0.25, y = 0.5, note = "One" },
+		{ x = 0.258, y = 0.5, note = "Two" },
+	} } })
+	local bottom, top = overlap.buttons[1].pin, overlap.buttons[2]
+	overlap.alt, overlap.focus = false, top
+	overlap:Click(bottom.x, bottom.y)
+	overlap:Flush()
+	assert(overlap.records[1][4] == top.pin.note, "the actual Atlas focus wins over a closer, overlapping marker")
+	overlap.focus = overlap.map
+	overlap:Click(bottom.x, bottom.y)
+	overlap:Flush()
+	assert(overlap.records[2][4] == bottom.note, "without marker focus the closest hit wins")
 
 	print("personal map atlas OK")
 end

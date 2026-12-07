@@ -6,6 +6,7 @@ local Atlas = {}
 ns.MapAtlas = Atlas
 
 local NOTE_LIMIT, PIN_SIZE = 80, 22
+local PIN_RADIUS = PIN_SIZE / 2
 local PIN_LEVEL = "PIN_FRAME_LEVEL_MAP_HIGHLIGHT"
 local map, canvas, layer, editor, draft, pending, nativePlacementOnPress
 local markers, atlasFrames = {}, {}
@@ -294,12 +295,33 @@ local function AfterCanvasClick(id, action)
 	end)
 end
 
-local function IsBlankCanvas(focus)
-	if map:IsCanvasMouseFocus() and (not focus or focus == map:GetCanvasContainer()) then return true end
+local function IsPlaceHint(focus)
 	-- Place labels have invisible, click-through hover rectangles over otherwise empty artwork.
 	local owner = focus and focus.owningMap
 	local symbol = not ns.Secret(owner) and owner == map and focus.symbol
 	return type(symbol) == "table" and not ns.Secret(symbol) and not ns.Secret(symbol.hover) and symbol.hover == true
+end
+
+local function FindMarker(x, y)
+	if used == 0 then return end
+	-- Blizzard reports the canvas as the click receiver for our click-through markers.
+	-- Convert its normalized click to the same zoomed UI units as the marker footprint.
+	local scale = ns.Number(map:GetCanvasScale(), 0)
+	local width = ns.Number(canvas:GetWidth(), 0) * scale
+	local height = ns.Number(canvas:GetHeight(), 0) * scale
+	if width <= 0 or height <= 0 then return end
+	local nearest, bestDistance
+	for i = used, 1, -1 do
+		local marker = markers[i]
+		local dx, dy = (x - marker.pin.x) * width, (y - marker.pin.y) * height
+		if math.abs(dx) <= PIN_RADIUS and math.abs(dy) <= PIN_RADIUS then
+			local distance = dx * dx + dy * dy
+			if not bestDistance or distance < bestDistance then
+				nearest, bestDistance = marker, distance
+			end
+		end
+	end
+	return nearest
 end
 
 local function CanvasClick(_, button, x, y)
@@ -308,16 +330,23 @@ local function CanvasClick(_, button, x, y)
 	nativePlacementOnPress = nil
 	if wasNativePlacement or IsShiftKeyDown() or IsControlKeyDown() then return end
 	local id = MapID()
-	if not (CanAct(id) and not draft and not NativePlacement() and canvas:IsMouseOver()) then return end
+	if not (CanAct(id) and not draft and not NativePlacement() and canvas:IsMouseOver()
+		and IsCoordinate(x) and IsCoordinate(y)) then return end
 
 	local alt, focus = IsAltKeyDown(), GetMouseFoci()[1]
 	if ns.Secret(focus) or (focus and focus:IsForbidden()) then return end
-	if atlasFrames[focus] and focus.mapID == id then
-		local pin = focus.pin
+	local canvasFocus = not focus or focus == map or focus == canvas or focus == map:GetCanvasContainer()
+	local placeHint = not canvasFocus and IsPlaceHint(focus)
+	local focusedMarker = atlasFrames[focus] and focus.mapID == id and focus
+	if not (canvasFocus or placeHint or focusedMarker) then return end
+
+	local marker = focusedMarker or FindMarker(x, y)
+	if marker then
+		local pin = marker.pin
 		AfterCanvasClick(id, function()
-			if alt then OpenPinMenu(focus, id, pin) else SetWaypoint(id, pin) end
+			if alt then OpenPinMenu(marker, id, pin) else SetWaypoint(id, pin) end
 		end)
-	elseif alt and IsBlankCanvas(focus) and IsCoordinate(x) and IsCoordinate(y) then
+	elseif alt and (placeHint or (canvasFocus and map:IsCanvasMouseFocus())) then
 		local point = { x = x, y = y }
 		AfterCanvasClick(id, function()
 			if CanSetWaypoint(id) then OpenEditor(id, point) end

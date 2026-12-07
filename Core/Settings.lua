@@ -346,6 +346,7 @@ local PAGES = {
 		{ "SoloParty", header = L.SOLO_PARTY_TITLE },
 		{ "Info", header = L.INFO_TITLE },
 		{ "AccountTimers", header = L.TIMERS_TITLE },
+		{ "GoldLedger", header = L.GOLD_TITLE },
 		{ "Errors", header = L.ERRORS_TITLE },
 	},
 	{ group = 3, title = L.XP_TITLE, { "XPBar", exclude = Keys("textMode") }, { "RepFlash", header = L.REPFLASH_TITLE } },

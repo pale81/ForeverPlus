@@ -88,6 +88,18 @@ local function MoneyClick(moneyFrame, afterBlizzard)
 	end)
 end
 
+local function ShowMoneyAreaTooltip(self)
+	GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+	GameTooltip:SetText(L.ITEMS_MONEY_TIP, 1, 1, 1)
+	GameTooltip:AddLine(L.ITEMS_MONEY_TIP_PICK, nil, nil, nil, true)
+	GameTooltip:AddLine(L.ITEMS_MONEY_TIP_CURRENCY, 0.7, 0.7, 0.7, true)
+	if ns.GoldLedgerOnBagMoneyEnter then
+		ns.GoldLedgerOnBagMoneyEnter(self, true)
+	end
+	GameTooltip:Show()
+end
+ns.ShowBagMoneyAreaTooltip = ShowMoneyAreaTooltip
+
 local function HookMoneyFrame(moneyFrame)
 	if not moneyFrame then
 		return
@@ -98,17 +110,27 @@ local function HookMoneyFrame(moneyFrame)
 			local area = CreateFrame("Button", nil, button)
 			area:SetAllPoints(button)
 			area:SetFrameLevel(button:GetFrameLevel() + 3)
-			area:SetScript("OnClick", function()
+			area:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+			area:SetScript("OnClick", ns.Measured("Items: money area click", function(self, mouseButton)
+				if mouseButton == "RightButton" then
+					if ns.GoldLedgerOnBagMoneyLeave then
+						ns.GoldLedgerOnBagMoneyLeave(self)
+					end
+					if ns.GoldLedgerOpenMenu then
+						GameTooltip:Hide()
+						ns.GoldLedgerOpenMenu(self)
+					end
+					return
+				end
 				MoneyClick(moneyFrame)
-			end)
-			area:SetScript("OnEnter", function(self)
-				GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-				GameTooltip:SetText(L.ITEMS_MONEY_TIP, 1, 1, 1)
-				GameTooltip:AddLine(L.ITEMS_MONEY_TIP_PICK, nil, nil, nil, true)
-				GameTooltip:AddLine(L.ITEMS_MONEY_TIP_CURRENCY, 0.7, 0.7, 0.7, true)
-				GameTooltip:Show()
-			end)
-			area:SetScript("OnLeave", GameTooltip_Hide)
+			end))
+			area:SetScript("OnEnter", ns.Measured("Items: money area enter", ShowMoneyAreaTooltip))
+			area:SetScript("OnLeave", ns.Measured("Items: money area leave", function(self)
+				if ns.GoldLedgerOnBagMoneyLeave then
+					ns.GoldLedgerOnBagMoneyLeave(self)
+				end
+				GameTooltip_Hide()
+			end))
 			moneyAreas[button] = area
 		end
 		if moneyAreas[button] then

@@ -259,6 +259,8 @@ local function RunSlashCommand(msg)
 		ns:GetModule("Talents"):PrintStatus()
 	elseif msg:find("^geld") or msg:find("^money") then
 		ns:GetModule("Items").MoneyCommand(msg:match("^%S+%s*(.*)"))
+	elseif msg == "gold" or msg:find("^gold%s") then
+		ns:GetModule("GoldLedger").Command(msg)
 	elseif msg == "logo" then
 		ns:GetModule("Quests").PrintLogoAtlases()
 	elseif msg == "grundwerte" or msg == "basesettings" then

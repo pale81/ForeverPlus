@@ -112,6 +112,8 @@ Modules\ActionBarRanks.lua
 Modules\Info.lua
 Modules\AccountTimers.lua
 Modules\AccountTimersTooltip.lua
+Modules\GoldLedger.lua
+Modules\GoldLedgerUI.lua
 Modules\Quests.lua
 Modules\QuestsDungeonOffers.lua
 Modules\QuestsTracker.lua

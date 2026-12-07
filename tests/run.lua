@@ -23,6 +23,7 @@ for _, part in ipairs({
 	"09_solo_party.lua",
 	"10_world_map.lua",
 	"flight_point_colors.lua",
+	"minimap_flight_points.lua",
 	"personal_map_atlas.lua",
 	"weapon_master_map.lua",
 	"60_inn_rumors.lua",

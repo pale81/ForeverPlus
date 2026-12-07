@@ -20,7 +20,6 @@ local QUEST_START_MERGE, QUEST_START_TOOLTIP_LIMIT = 0.008, 15 -- canvas fractio
 -- are recognised by their base title as well.
 local FLIGHT_MASTER_FLAG, INNKEEPER_FLAG = 8, 128
 local INNKEEPER_TITLE = "Innkeeper"
-local FLIGHT_ATLAS = { A = "taxinode_alliance", H = "taxinode_horde", AH = "taxinode_neutral" }
 local ROUND_MASK = [[Interface\CharacterFrame\TempPortraitAlphaMask]]
 
 local frames = {}; P.used = 0
@@ -365,7 +364,6 @@ P.BuildNpcs = BuildNpcs
 P.BuildQuestStarts = BuildQuestStarts
 P.Continent = Continent
 P.ENTRANCE_SIZE = ENTRANCE_SIZE
-P.FLIGHT_ATLAS = FLIGHT_ATLAS
 P.FLIGHT_SIZE = FLIGHT_SIZE
 P.ForZones = ForZones
 P.INN_SIZE = INN_SIZE

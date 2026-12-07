@@ -40,10 +40,12 @@ Modules\TooltipTrainer.lua
 Modules\TooltipSources.lua
 Modules\QuestieInfo.lua
 Data\EmitterSounds.lua
+Modules\MapFlightPoints.lua
 Modules\Minimap.lua
 Modules\MinimapEmitterSounds.lua
 Modules\MinimapMailMoney.lua
 Modules\MinimapMailInventory.lua
+Modules\MinimapFlightPoints.lua
 Modules\Teleports.lua
 Modules\InstanceStats.lua
 Data\MapOverlays.lua

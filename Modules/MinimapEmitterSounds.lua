@@ -763,6 +763,7 @@ local function UpdateMailIcon()
 end
 
 function MinimapCoords:OnLogin()
+	P.ApplyFlightPoints()
 	ns.OnAddOnLoaded("Blizzard_Minimap", UpdateMailIcon)
 	P.ApplyMailMoney()
 	P.ApplyMailInventory()
@@ -775,6 +776,7 @@ function MinimapCoords:OnLogin()
 	end
 	ns.AddTrackingEntry(function(root)
 		local displays = root:CreateButton(L.MINIMAP_DISPLAYS)
+		ns.CreateOptionCheckbox(displays, L.WORLDMAP_FLIGHT_COLORS, "Minimap", "flightPointDiscoveryColors", L.MINIMAP_FLIGHT_COLORS_DESC)
 		ns.CreateOptionCheckbox(displays, L.INFO_PERF, "Info", "performance", L.INFO_PERF_DESC)
 		ns.CreateOptionCheckbox(displays, L.MINIMAP_CAMPFIRES, "Minimap", "campfires", L.MINIMAP_CAMPFIRES_DESC)
 		ns.CreateOptionCheckbox(displays, L.MINIMAP_MAIL_MONEY_OPTION, "Minimap", "mailMoney", L.MINIMAP_MAIL_MONEY_DESC)
@@ -845,7 +847,9 @@ function MinimapCoords:OnLogin()
 end
 
 function MinimapCoords:OnOptionChanged(key)
-	if key == "wholeCoords" then
+	if key == "flightPointDiscoveryColors" then
+		P.ApplyFlightPoints()
+	elseif key == "wholeCoords" then
 		P.lastX, P.lastY, P.lastCursorText, P.lastPlayerText = nil, nil, nil, nil
 		if P.text then
 			Update()
@@ -854,6 +858,7 @@ function MinimapCoords:OnOptionChanged(key)
 		self:ToggleEvent("UNIT_SPELLCAST_SUCCEEDED", self.db.campfires)
 		P.PositionCampfires()
 	elseif key == "symbolScale" then
+		P.ApplyFlightPoints()
 		for _, fire in ipairs(campfires) do
 			fire.pin:SetScale(SymbolScale())
 		end
@@ -885,6 +890,7 @@ MinimapCoords.options = {
 	{ key = "wholeCoords", type = "toggle", name = L.MINIMAP_WHOLE_COORDS, desc = L.MINIMAP_WHOLE_COORDS_DESC, new = true },
 	{ key = "trackingIcons", type = "toggle", name = L.MINIMAP_TRACKING_ICONS, desc = L.MINIMAP_TRACKING_ICONS_DESC },
 	{ key = "trackingEntries", type = "toggle", name = L.MINIMAP_TRACKING_ENTRIES, desc = L.MINIMAP_TRACKING_ENTRIES_DESC },
+	{ key = "flightPointDiscoveryColors", type = "toggle", name = L.WORLDMAP_FLIGHT_COLORS, desc = L.MINIMAP_FLIGHT_COLORS_DESC },
 	{ key = "emitterSoundMenu", type = "toggle", name = L.MINIMAP_EMITTER_TITLE, desc = L.MINIMAP_EMITTER_DESC },
 	{ key = "restoreMailIcon", type = "toggle", name = L.MINIMAP_RESTORE_MAIL_ICON, desc = L.MINIMAP_RESTORE_MAIL_ICON_DESC },
 	{ key = "mailMoney", type = "toggle", name = L.MINIMAP_MAIL_MONEY_OPTION, desc = L.MINIMAP_MAIL_MONEY_DESC, new = true },

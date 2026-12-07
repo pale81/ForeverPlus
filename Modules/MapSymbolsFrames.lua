@@ -4,6 +4,8 @@ local P = ns.MapSymbolsPrivate
 local BuildEntrances, BuildNpcs, BuildQuestStarts = P.BuildEntrances, P.BuildNpcs, P.BuildQuestStarts
 local Options, QuestCalendar, ROUND_MASK, Symbols = P.Options, P.QuestCalendar, P.ROUND_MASK, P.Symbols
 local frames, sources = P.frames, P.sources
+local flightFrames = {}
+local playerX, playerY
 
 ---------------------------------------------------------------------------
 -- Frames
@@ -100,6 +102,27 @@ local function Setup(frame, symbol)
 	frame:SetMouseClickEnabled(symbol.click ~= nil)
 end
 
+local function FlightOffset(frame, scale, width, height)
+	if not playerX then return 0 end
+	local dx = (frame.x - playerX) * width / scale
+	local dy = (frame.y - playerY) * height / scale
+	-- Blizzard's GroupMembersDataProvider uses a 27-pixel player arrow.
+	local clearance = (frame:GetWidth() + 27) / 2 + 3
+	if math.abs(dx) < clearance and math.abs(dy) < clearance then
+		local side = frame.x > 0.85 and -1 or 1
+		return side * clearance - dx
+	end
+	return 0
+end
+
+local function ReadPlayerPosition(mapID)
+	local position = C_Map.GetPlayerMapPosition and C_Map.GetPlayerMapPosition(mapID, "player")
+	if ns.Secret(position) or not position then return end
+	local x, y = position:GetXY()
+	x, y = ns.Number(x), ns.Number(y)
+	if x and y then return x, y end
+end
+
 -- Position in the canvas: icons keep their screen size while zooming;
 -- area hover rects stay locked to the underlying map artwork.
 function P.PositionOne(frame, canvas, scale, width, height)
@@ -117,7 +140,27 @@ function P.PositionOne(frame, canvas, scale, width, height)
 	scale = scale or 1 / ns.Number(WorldMapFrame:GetCanvasScale(), 1)
 	frame:SetScale(scale)
 	frame:ClearAllPoints()
-	frame:SetPoint("CENTER", canvas, "TOPLEFT", width * frame.x / scale, -height * frame.y / scale)
+	local offset = frame.symbol.kind == "flight" and FlightOffset(frame, scale, width, height) or 0
+	frame.flightOffset = offset
+	frame:SetPoint("CENTER", canvas, "TOPLEFT", width * frame.x / scale + offset, -height * frame.y / scale)
+end
+
+local elapsed = 0
+local function MoveFlightsFromPlayer(_, dt)
+	elapsed = elapsed + dt
+	if elapsed < 0.1 then return end
+	elapsed = 0
+	local x, y = ReadPlayerPosition(P.currentMap)
+	if x == playerX and y == playerY then return end
+	playerX, playerY = x, y
+	local canvas = WorldMapFrame:GetCanvas()
+	local scale = 1 / ns.Number(WorldMapFrame:GetCanvasScale(), 1)
+	local width, height = canvas:GetWidth(), canvas:GetHeight()
+	for _, frame in ipairs(flightFrames) do
+		if FlightOffset(frame, scale, width, height) ~= frame.flightOffset then
+			P.PositionOne(frame, canvas, scale, width, height)
+		end
+	end
 end
 
 local function Position()
@@ -165,6 +208,13 @@ local function PlaceSymbol(symbol, canvas, scale, width, height)
 	local frame = Acquire()
 	frame.x, frame.y = symbol.x, symbol.y
 	Setup(frame, symbol)
+	if symbol.kind == "flight" then
+		if #flightFrames == 0 then
+			playerX, playerY = ReadPlayerPosition(P.currentMap)
+			ns.SetUpdate(P.layer, "Map symbols: flight point positions", MoveFlightsFromPlayer)
+		end
+		flightFrames[#flightFrames + 1] = frame
+	end
 	P.PositionOne(frame, canvas, scale, width, height)
 end
 
@@ -188,6 +238,10 @@ end
 
 local function Draw()
 	CancelDraw()
+	if #flightFrames > 0 then
+		wipe(flightFrames)
+		ns.SetUpdate(P.layer, "Map symbols: flight point positions", nil)
+	end
 	local deadline = debugprofilestop() + DRAW_BUDGET
 	for i = 1, P.used do
 		frames[i]:Hide()

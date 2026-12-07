@@ -2,7 +2,8 @@
 local _, ns = ...
 local L = ns.L
 local P = ns.MapSymbolsPrivate
-local Continent, ENTRANCE_SIZE, FLIGHT_ATLAS, FLIGHT_SIZE = P.Continent, P.ENTRANCE_SIZE, P.FLIGHT_ATLAS, P.FLIGHT_SIZE
+local Continent, ENTRANCE_SIZE, FLIGHT_SIZE = P.Continent, P.ENTRANCE_SIZE, P.FLIGHT_SIZE
+local Flights = ns.MapFlightPoints
 local ForZones, INN_SIZE, IsContinent, Options, PlaceName = P.ForZones, P.INN_SIZE, P.IsContinent, P.Options, P.PlaceName
 local PlacePosition, QUEST_START_MERGE, QUEST_START_TOOLTIP_LIMIT = P.PlacePosition, P.QUEST_START_MERGE, P.QUEST_START_TOOLTIP_LIMIT
 local QuestCalendar, Rect, Symbols, Text, WorldToMap = P.QuestCalendar, P.Rect, P.Symbols, P.Text, P.WorldToMap
@@ -480,42 +481,6 @@ Symbols.AddSource(function(mapID, add)
 	end
 end)
 
-local FLIGHT_COLORS = { [false] = { 0.3, 1, 0.3 }, [true] = { 1, 0.27, 0.27 } } -- indexed by isUndiscovered
-
-local function TaxiMapStatus(mapID, byMap)
-	local status = byMap[mapID]
-	if status then return status end
-	local info = C_Map.GetMapInfo(mapID)
-	local parent = type(info) == "table" and not ns.Secret(info) and ns.Number(info.parentMapID) or 0
-	status = { parent = parent, nodes = {} }
-	byMap[mapID] = status
-	local list = C_TaxiMap.GetTaxiNodesForMap(mapID)
-	if type(list) == "table" and not ns.Secret(list) then
-		for _, node in ipairs(list) do
-			if type(node) == "table" and not ns.Secret(node) then
-				local id, undiscovered = ns.Number(node.nodeID), node.isUndiscovered
-				if id and type(undiscovered) == "boolean" and not ns.Secret(undiscovered) then
-					status.nodes[id] = undiscovered
-				end
-			end
-		end
-	end
-	return status
-end
-
-local function FlightColor(nodeID, mapID, flightMapID, byMap)
-	if not (nodeID and byMap) then return end
-	local status = TaxiMapStatus(mapID, byMap)
-	local undiscovered = status.nodes[nodeID]
-	-- City and zone maps can omit nodes that are listed on their parent map.
-	while undiscovered == nil and flightMapID > 0 do
-		status = TaxiMapStatus(flightMapID, byMap)
-		undiscovered = status.nodes[nodeID]
-		flightMapID = status.parent
-	end
-	return FLIGHT_COLORS[undiscovered]
-end
-
 local cityFlightsCache, cityFlightsNpcs = {}, nil
 
 Symbols.AddSource(function(mapID, add)
@@ -523,10 +488,10 @@ Symbols.AddSource(function(mapID, add)
 	if not (db.flightPoints and P.npcs) then
 		return
 	end
-	local taxiStatus = db.flightPointDiscoveryColors and C_TaxiMap and type(C_TaxiMap.GetTaxiNodesForMap) == "function" and {}
+	local taxiStatus = db.flightPointDiscoveryColors and {}
 	local function AddFlight(x, y, flight, flightMapID)
-		add(x, y, { kind = "flight", atlas = FLIGHT_ATLAS[flight.faction] or FLIGHT_ATLAS.AH, size = FLIGHT_SIZE, data = flight,
-			color = FlightColor(flight.nodeID, mapID, flightMapID, taxiStatus), fallback = L.WORLDMAP_FLIGHT, tooltip = NpcTooltip })
+		add(x, y, { kind = "flight", atlas = Flights.atlas[flight.faction] or Flights.atlas.N, size = FLIGHT_SIZE, data = flight,
+			color = Flights.Color(flight.nodeID, mapID, flightMapID, taxiStatus), fallback = L.WORLDMAP_FLIGHT, tooltip = NpcTooltip })
 	end
 	ForZones(mapID, function(zoneMapID, toMap)
 		for _, flight in ipairs(P.npcs.flights[zoneMapID] or {}) do

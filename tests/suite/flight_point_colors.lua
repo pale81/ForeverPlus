@@ -1,8 +1,9 @@
 -- The world map paints flight points from the character's current taxi-node data.
 do
-	local zoneID, cityID, continentID = 1429, 1453, 1415
+	local zoneID, cityID, continentID, teldrassil = 1429, 1453, 1415, 1438
 	local db = { flightPoints = true, flightPointDiscoveryColors = ns:GetModule("WorldMap").defaults.flightPointDiscoveryColors }
 	local canvas, worldMap = NewFrame("Frame"), NewFrame("Frame")
+	canvas.w, canvas.h = 800, 500
 	worldMap.GetCanvas = function() return canvas end
 	worldMap.GetCanvasScale = function() return 1 end
 	local activeMap = zoneID
@@ -10,10 +11,12 @@ do
 	local events, reads = {}, {}
 	local clock, pending = 0, nil
 	local holdRefresh, refreshCallback
+	local playerX, playerY = 0.584, 0.94
 	local maps = {
 		[zoneID] = { mapType = 3, parentMapID = continentID },
 		[cityID] = { mapType = 4, parentMapID = zoneID },
 		[continentID] = { mapType = 2, parentMapID = 0 },
+		[teldrassil] = { mapType = 3, parentMapID = 1414 },
 	}
 	local newFlight = { nodeID = 5, isUndiscovered = true }
 	local secret = {}
@@ -50,6 +53,7 @@ do
 			[5] = { "Undiscovered", zoneID, 50, 60, "N" },
 			[6] = { "Missing status", zoneID, 70, 80, "A" },
 			[7] = { "Other faction", zoneID, 80, 90, "H" },
+			[27] = ns.Points.flights[27],
 		} },
 	}, { __index = ns })
 	local env = setmetatable({
@@ -59,6 +63,9 @@ do
 		GetLocale = function() return "enUS" end,
 		Enum = { UIMapType = { Continent = 2, City = 4 } },
 		C_Map = {
+			GetPlayerMapPosition = function(id)
+				if id == teldrassil then return { GetXY = function() return playerX, playerY end } end
+			end,
 			GetMapInfo = function(id) return maps[id] end,
 			GetMapChildrenInfo = function() return { { mapID = zoneID }, { mapID = cityID } } end,
 			GetMapRectOnMap = function() return 0.1, 0.9, 0.2, 0.8 end,
@@ -83,8 +90,8 @@ do
 			return frame
 		end,
 	}, { __index = _G })
-	for _, suffix in ipairs({ "", "Sources", "Frames" }) do
-		local chunk = assert(loadfile(root .. "/Modules/MapSymbols" .. suffix .. ".lua"))
+	for _, name in ipairs({ "MapFlightPoints", "MapSymbols", "MapSymbolsSources", "MapSymbolsFrames" }) do
+		local chunk = assert(loadfile(root .. "/Modules/" .. name .. ".lua"))
 		setfenv(chunk, env)
 		chunk("ForeverPlus", fixture)
 	end
@@ -117,9 +124,17 @@ do
 	symbols.Refresh()
 	assert(Paint(4)[1] == 1 and Paint(4)[2] == 1 and not Marker(4).Icon.desaturated and reads[zoneID] == readsBefore,
 		"turning off colors resets the pooled icon and skips taxi data reads")
+	activeMap = teldrassil
+	symbols.Refresh()
+	local village = assert(Marker(27), "Rut'theran is drawn at its shipped position")
+	assert(math.abs(village.x - 0.584) < 1e-6 and math.abs(village.y - 0.94) < 1e-6 and village.flightOffset >= 24,
+		"Rut'theran stays visible when the player stands at the flight master")
+	playerX = 0.7
+	private.layer:GetScript("OnUpdate")(private.layer, 0.2)
+	assert(village.flightOffset == 0, "the marker returns to its exact position when the player leaves")
 	db.flightPoints = false
 	symbols.Refresh()
-	assert(private.used == 0, "the flight-point filter still hides every marker")
+	assert(private.used == 0 and not private.layer:GetScript("OnUpdate"), "the flight-point filter hides markers and stops updates")
 	local firstCalls, secondCalls = 0, 0
 	symbols.AddSource(function(_, add)
 		firstCalls = firstCalls + 1

@@ -13,6 +13,7 @@ local MinimapCoords = ns:NewModule("Minimap", {
 		wholeCoords = false, -- coordinates without the decimal place
 		trackingIcons = true,
 		trackingEntries = true,
+		flightPointDiscoveryColors = true,
 		emitterSoundMenu = true,
 		nearbyEmitters = true,
 		emitterSoundKind = "all",

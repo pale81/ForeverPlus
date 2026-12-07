@@ -423,4 +423,6 @@ read_globals = {
 	"SendMail", "SendMailFrame_Update", "ClickSendMailItemButton", "HasSendMailItem", "ATTACHMENTS_MAX_SEND",
 	"GetMinimapZoneText",
 	"PartyFrame", "CompactPartyFrame", "CompactRaidFrameContainer", "CompactUnitFrame_UpdateAll", "CompactUnitFrame_SetUnit",
+	"AcceptResurrect", "C_GameRules", "IsEncounterInProgress", "C_SummonInfo", "PlayerCanTeleport", "C_BattleNet",
+	"IsGuildMember", "WillAcceptInviteRemoveQueues", "AcceptGroup", "CancelDuel",
 }

@@ -295,7 +295,7 @@ local PAGES = {
 	},
 	{ group = 2, title = L.QUESTS_TITLE, { "Quests" }, { "SpeechBubbles", header = L.SPEECH_TITLE },
 		{ "Dialog", header = L.DIALOG_TITLE } },
-	{ group = 2, title = L.GROUPFINDER_TITLE, { "GroupFinder" } },
+	{ group = 2, title = L.GROUPFINDER_TITLE, { "GroupFinder" }, { "AutoAccept", header = L.AUTOACCEPT_TITLE } },
 	{ group = 1, title = L.PAGE_MOUSEOVER,
 		{ "QoL", header = L.QOL_MOUSEOVER_HEADER, keys = MOUSEOVER_BAR_KEYS },
 		{ "QoL", header = L.QOL_MOUSEOVER_FRAMES_HEADER, keys = MOUSEOVER_FRAME_KEYS },

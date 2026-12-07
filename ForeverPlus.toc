@@ -137,6 +137,7 @@ Modules\Profiles.lua
 Modules\LootSources.lua
 Modules\Observations.lua
 Modules\GroupFinder.lua
+Modules\AutoAccept.lua
 Modules\Roleplay.xml
 Modules\RoleplayMSP.lua
 Modules\Roleplay.lua

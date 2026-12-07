@@ -650,7 +650,8 @@ end)()
 	notes.Set(key, "Gank", nil, "enemy")
 	uv(notes.OnLogin, "OnUnitTooltip")(GameTooltip)
 	assert(lines[1]:find("|A:common-icon-redx:", 1, true) and lines[1]:find(ns.L.NOTES_ENEMY, 1, true)
-		and lines[2] == ns.L.NOTES_TITLE .. ": Camps the flight master" and notes.Get(key).seen == now,
+		and lines[2]:find(ns.L.NOTES_TITLE, 1, true) and lines[2]:find("Camps the flight master", 1, true)
+		and notes.Get(key).seen == now,
 		"mark and note in the tooltip")
 	-- warning when a marked enemy shows up
 	local printed = {}

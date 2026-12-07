@@ -283,16 +283,17 @@ local function DockTooltip(tooltip, symbol)
 		or dock.kind == "airship" and L.TRANSPORTS_AIRSHIP or L.TRANSPORTS_DOCK
 	tooltip:AddLine(kind, 1, 1, 1)
 	tooltip:AddLine(PlaceName(dock.mapID, dock.area), NORMAL_FONT_COLOR.r, NORMAL_FONT_COLOR.g, NORMAL_FONT_COLOR.b)
-	for _, route in ipairs(routes) do
+	for index, route in ipairs(routes) do
+		if index > 1 then GameTooltip_AddBlankLineToTooltip(tooltip) end
 		local destination = PlaceName(route.to.mapID, route.to.area)
 		if #route.seconds > 0 then
 			tooltip:AddDoubleLine(L.TRANSPORTS_TO:format(destination, #route.seconds),
-				FormatTime(Median(route.seconds)), 0.8, 0.8, 0.8, 1, 1, 1)
+				FormatTime(Median(route.seconds)), 1, 1, 1, 1, 1, 1, true)
 		else
-			tooltip:AddLine(L.TRANSPORTS_TO_KNOWN:format(destination), 0.8, 0.8, 0.8)
+			tooltip:AddLine(L.TRANSPORTS_TO_KNOWN:format(destination), 1, 1, 1, true)
 		end
 		for _, stop in ipairs(route.following or {}) do
-			tooltip:AddLine(L.TRANSPORTS_THEN:format(PlaceName(stop[2][1], stop[1])), 0.8, 0.8, 0.8)
+			tooltip:AddLine(L.TRANSPORTS_THEN:format(PlaceName(stop[2][1], stop[1])), 0.75, 0.75, 0.75, true, 8)
 		end
 	end
 	if #routes == 0 then

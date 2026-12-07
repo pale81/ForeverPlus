@@ -22,32 +22,44 @@ end
 local function EntranceTooltip(tooltip, symbol)
 	local db = Options()
 	local showInfo = db.placeInfo and ns.InstanceInfo
-	local showDetails = db.entranceDetails and ns.MapEntranceInfo
-	local count = #symbol.data.names
-	for index, entry in ipairs(symbol.data.names) do
-		if index > 1 then
-			tooltip:AddLine(" ")
+	local details = db.entranceDetails and ns.MapEntranceInfo
+	local names = symbol.data.names
+	local compact = #names > 1
+	if compact then
+		tooltip:AddLine(L.WORLDMAP_ENTRANCE, 1, 1, 1)
+	end
+	for _, entry in ipairs(names) do
+		local instanceID = entry[3]
+		local name = entry[2] == "raid" and L.WORLDMAP_RAID:format(entry[1]) or entry[1]
+		if compact then
+			GameTooltip_AddBlankLineToTooltip(tooltip)
+			GameTooltip_AddNormalLine(tooltip, name)
+		else
+			tooltip:AddLine(name, 1, 1, 1, true)
+			tooltip:AddLine(L.WORLDMAP_ENTRANCE, 0.7, 0.7, 0.7, true)
 		end
-		tooltip:AddLine(entry[2] == "raid" and L.WORLDMAP_RAID:format(entry[1]) or entry[1], 1, 1, 1)
-		if showDetails and entry[3] then
-			ns.MapEntranceInfo.AddLines(tooltip, entry[3], count > 1, symbol)
-		end
-		-- A short text about the place (own texts, Data/PlaceInfo.lua).
-		local info = showInfo and entry[3] and ns.InstanceInfo[entry[3]]
-		if info then
-			tooltip:AddLine(ns.PlaceText(GetLocale() == "deDE" and info.de or info.en), 0.8, 0.8, 0.8, true)
-		end
-		-- How often this character went through and died in it (counted by ForeverPlus).
-		local stats = entry[3] and ns:GetModule("InstanceStats")
+		local characterQuests = details and instanceID and details.AddSummary(tooltip, instanceID)
+		local stats = instanceID and ns:GetModule("InstanceStats")
 		if stats then
-			local runs, deaths = stats.Get(entry[3])
+			local runs, deaths = stats.Get(instanceID)
 			if runs then
-				tooltip:AddLine(L.INSTSTATS_LINE:format(runs, deaths), 0.6, 0.8, 1)
+				tooltip:AddDoubleLine(L.WORLDMAP_ENTRANCE_HISTORY, L.INSTSTATS_LINE:format(runs, deaths),
+					0.85, 0.85, 0.85, 1, 1, 1, true)
 			end
 		end
+		if characterQuests then
+			details.AddUpgrades(tooltip, instanceID, characterQuests, compact, symbol)
+		end
+		local info = showInfo and instanceID and ns.InstanceInfo[instanceID]
+		if info then
+			GameTooltip_AddBlankLineToTooltip(tooltip)
+			tooltip:AddLine(ns.PlaceText(GetLocale() == "deDE" and info.de or info.en), 0.8, 0.8, 0.8, true)
+		end
 	end
-	tooltip:AddLine(L.WORLDMAP_ENTRANCE, NORMAL_FONT_COLOR.r, NORMAL_FONT_COLOR.g, NORMAL_FONT_COLOR.b)
-	if symbol.click then GameTooltip_AddInstructionLine(tooltip, L.JOURNAL_ENTRANCE_CLICK) end
+	if symbol.click then
+		GameTooltip_AddBlankLineToTooltip(tooltip)
+		GameTooltip_AddInstructionLine(tooltip, L.JOURNAL_ENTRANCE_CLICK)
+	end
 end
 
 local function OpenEntrance(symbol, button)
@@ -219,7 +231,8 @@ local function QuestStartTooltip(tooltip, symbol)
 			tooltip:AddLine(L.WORLDMAP_QUEST_START_MORE:format(#titles - shown), 0.8, 0.8, 0.8)
 		end
 	end
-	tooltip:AddLine(L.WORLDMAP_QUEST_START_REQUIREMENTS, 0.8, 0.8, 0.8, true)
+	GameTooltip_AddBlankLineToTooltip(tooltip)
+	tooltip:AddLine(L.WORLDMAP_QUEST_START_REQUIREMENTS, 0.7, 0.7, 0.7, true)
 end
 
 Symbols.AddSource(function(mapID, add)
@@ -377,10 +390,12 @@ local function DiscoveryTooltip(tooltip, symbol)
 		start = start[UnitFactionGroup("player")] or start.default
 	end
 	tooltip:AddLine(L.WORLDMAP_DISCOVERY_START:format(strings[start]), 0.9, 0.9, 0.9, true)
-	tooltip:AddLine(strings[discovery.hint], 1, 0.82, 0, true)
 	local coordinates = (discovery.approximate or #discovery.points > 1) and L.WORLDMAP_DISCOVERY_POSSIBLE
 		or L.WORLDMAP_DISCOVERY_COORDS
-	tooltip:AddLine(coordinates:format(point[1], point[2]), 0.8, 0.8, 0.8)
+	tooltip:AddLine(coordinates:format(point[1], point[2]), 0.8, 0.8, 0.8, true)
+	GameTooltip_AddBlankLineToTooltip(tooltip)
+	tooltip:AddLine(strings[discovery.hint], 1, 0.82, 0, true)
+	GameTooltip_AddBlankLineToTooltip(tooltip)
 	if Options().discoveryWaypoint then
 		GameTooltip_AddInstructionLine(tooltip, L.WORLDMAP_DISCOVERY_WAYPOINT_CLICK)
 	end

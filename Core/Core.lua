@@ -151,10 +151,9 @@ function ns.AddDataSection(text, clear)
 	ns.dataSections[#ns.dataSections + 1] = { text = text, clear = clear }
 end
 
--- Extra lines of item tooltips: modules register a section, Modules/Tooltip.lua
--- puts all sections together under one separator, in the order given. A section
--- is fn(data) returning lines { left =, right =, lc = {r, g, b}, rc = {r, g, b},
--- wrap = true } or nil.
+-- Modules register item tooltip sections in display order. A section is
+-- fn(data) returning lines { left =, right =, lc = {r, g, b}, rc = {r, g, b},
+-- wrap = true, indent = pixels } or nil.
 ns.itemSections = {}
 
 function ns.AddItemSection(order, fn)

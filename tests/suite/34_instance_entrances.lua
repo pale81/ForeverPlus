@@ -238,21 +238,56 @@
 		"level-gated BiS upgrade shown after usable-now upgrades")
 
 	-- 5. Full tooltip rendering with entranceDetails on vs off, and no-loot-data honesty.
+	local L = ns.L
 	local lines = {}
 	local mockTip = {
-		AddLine = function(_, text) lines[#lines + 1] = tostring(text) end,
+		AddLine = function(_, text, _, _, _, wrap, indent)
+			lines[#lines + 1] = { text = text, wrap = wrap, indent = indent }
+		end,
+		AddDoubleLine = function(_, label, value) lines[#lines + 1] = { text = label, value = value } end,
 		GetOwner = function() return nil end,
 	}
+	local stats = ns:GetModule("InstanceStats")
+	local savedStats, savedInfo = stats.Get, ns.InstanceInfo
+	local savedBlank, savedNormal, savedInstruction =
+		GameTooltip_AddBlankLineToTooltip, GameTooltip_AddNormalLine, GameTooltip_AddInstructionLine
+	GameTooltip_AddBlankLineToTooltip = function(tip) tip:AddLine(" ") end
+	GameTooltip_AddNormalLine = function(tip, text) tip:AddLine(text) end
+	GameTooltip_AddInstructionLine = function(tip, text) tip:AddLine(text) end
+	local function Index(text, first)
+		for i = first or 1, #lines do
+			if lines[i].text == text then return i end
+		end
+	end
+	local function Joined()
+		local text = {}
+		for i, row in ipairs(lines) do text[i] = row.text .. (row.value or "") end
+		return table.concat(text, "\n")
+	end
+
+	stats.Get = function(id) if id == 36 then return 1, 0 end end
+	ns.InstanceInfo = { [36] = { de = "Testbeschreibung", en = "Test description" } }
 	wm.db.entranceDetails = true
-	wm.db.placeInfo = false
+	wm.db.placeInfo = true
 	local westfallSymbols = collect(1436)
 	assert(#westfallSymbols == 1 and westfallSymbols[1].kind == "entrance", "Westfall entrance symbol")
-	westfallSymbols[1].tooltip(mockTip, westfallSymbols[1])
-	local joined = table.concat(lines, "\n")
-	assert(joined:find("Todesminen", 1, true), "title present")
-	assert(joined:find("17–26", 1, true), "level range present")
-	assert(joined:find("35–50", 1, true), "approx duration present")
-	assert(joined:find("Quests:", 1, true), "quest summary present")
+	local entrance = westfallSymbols[1]
+	entrance.click = function() end
+	entrance.tooltip(mockTip, entrance)
+	local joined = Joined()
+	assert(lines[1].text == "Todesminen" and lines[2].text == L.WORLDMAP_ENTRANCE, "title and pin type lead")
+	assert(lines[3].text == L.WORLDMAP_ENTRANCE_LEVEL and lines[3].value:find("17–26", 1, true), "level range")
+	assert(lines[4].text == L.WORLDMAP_ENTRANCE_DURATION and lines[4].value:find("35–50", 1, true), "approx duration")
+	assert(lines[5].text == L.JOURNAL_QUESTS and lines[5].value, "quest counts have a separate label")
+	assert(lines[6].text == L.WORLDMAP_ENTRANCE_HISTORY and lines[6].value == L.INSTSTATS_LINE:format(1, 0),
+		"personal history belongs with summary")
+	local upgradeHeader = assert(Index(L.WORLDMAP_ENTRANCE_BIS_HEADER_LOADING))
+	assert(upgradeHeader == 8 and lines[7].text == " " and lines[9].wrap and lines[9].indent > 0,
+		"upgrades are separated and wrap with indentation")
+	assert(lines[#lines - 3].text == " " and lines[#lines - 2].wrap
+		and joined:find(GetLocale() == "deDE" and "Testbeschreibung" or "Test description", 1, true)
+		and lines[#lines - 1].text == " " and lines[#lines].text == L.JOURNAL_ENTRANCE_CLICK,
+		"description separated from click hint")
 	assert(joined:find("Cruel Barb", 1, true) and joined:find("Later Chest", 1, true), "BiS upgrades listed")
 	assert(not joined:find("Weak Sword", 1, true) and not joined:find("Downgrade Dagger", 1, true) and not joined:find("Unusable Plate", 1, true),
 		"non-BiS, downgrades and unusable items omitted")
@@ -260,18 +295,44 @@
 	-- Turning off entranceDetails hides level/duration/quests/BiS cleanly.
 	lines = {}
 	wm.db.entranceDetails = false
-	westfallSymbols[1].tooltip(mockTip, westfallSymbols[1])
-	joined = table.concat(lines, "\n")
-	assert(joined:find("Todesminen", 1, true) and not joined:find("Cruel Barb", 1, true) and not joined:find("35–50", 1, true),
-		"entranceDetails=false hides instance details")
+	entrance.tooltip(mockTip, entrance)
+	joined = Joined()
+	assert(lines[3].text == L.WORLDMAP_ENTRANCE_HISTORY and not Index(L.WORLDMAP_ENTRANCE_DURATION)
+		and not joined:find("Cruel Barb", 1, true), "disabling details leaves personal history and description")
+
+	wm.db.placeInfo = false
+	lines = {}
+	entrance.tooltip(mockTip, { data = { names = { { "Unknown entrance" } } } })
+	assert(#lines == 2 and lines[1].text == "Unknown entrance" and lines[2].text == L.WORLDMAP_ENTRANCE,
+		"unlinked pins without detail data or action show no empty sections")
+
+	-- Loaded loot replaces the loading header. Shared portals list fewer upgrades.
+	wm.db.entranceDetails = true
+	mockItems[5204].link, mockItems[5204].gain, mockItems[5204].block = "item:5204", 9, "ok"
+	lines = {}
+	entrance.tooltip(mockTip, entrance)
+	assert(Index(L.WORLDMAP_ENTRANCE_BIS_HEADER) and not Index(L.WORLDMAP_ENTRANCE_BIS_HEADER_LOADING)
+		and Joined():find("Unloaded Cloak", 1, true) and Joined():find("Later Chest", 1, true),
+		"loaded single entrance lists all three upgrades")
+	lines = {}
+	local merged = { data = { names = { { "First dungeon", "dungeon", 36 }, { "Second raid", "raid", 409 } } }, click = entrance.click }
+	entrance.tooltip(mockTip, merged)
+	local second = assert(Index(L.WORLDMAP_RAID:format("Second raid")))
+	assert(lines[1].text == L.WORLDMAP_ENTRANCE and lines[2].text == " " and lines[3].text == "First dungeon"
+		and lines[second - 1].text == " " and lines[second + 1].text == L.WORLDMAP_ENTRANCE_LEVEL
+		and Index(L.WORLDMAP_ENTRANCE_BIS_MORE:format(1)) == second - 2
+		and Index(L.JOURNAL_ENTRANCE_CLICK) == #lines, "shared portal layout and compact loot limit")
 
 	-- Instance with no loot data shows honest no-data line rather than claiming no upgrades.
-	wm.db.entranceDetails = true
 	journal.BossLoot = function() return {} end
 	lines = {}
-	Info.AddLines(mockTip, 409, false)
-	joined = table.concat(lines, "\n")
-	assert(joined:find(ns.L.WORLDMAP_ENTRANCE_BIS_NO_DATA, 1, true), "no-loot-data message shown when instance has no recorded drops")
+	entrance.tooltip(mockTip, { data = { names = { { "No loot info", "raid", 409 } } } })
+	assert(lines[#lines - 1].text == " " and lines[#lines].text == L.WORLDMAP_ENTRANCE_BIS_NO_DATA,
+		"absent loot data is shown in its own block")
+
+	stats.Get, ns.InstanceInfo = savedStats, savedInfo
+	GameTooltip_AddBlankLineToTooltip, GameTooltip_AddNormalLine, GameTooltip_AddInstructionLine =
+		savedBlank, savedNormal, savedInstruction
 
 	-- Option exists with new = true in WorldMap.options.
 	local foundOpt

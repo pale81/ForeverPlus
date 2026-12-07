@@ -300,11 +300,12 @@ local function OnUnitTooltip(tooltip)
 	local entry = Notes.Get(key)
 	if not entry then return end
 	local mark = Notes.GetMark(entry)
+	if mark or entry.note or entry.seen then GameTooltip_AddBlankLineToTooltip(tooltip) end
 	if mark then
 		tooltip:AddLine(mark.tooltip, mark.color[1], mark.color[2], mark.color[3], true)
 	end
 	if entry.note then
-		tooltip:AddLine(L.NOTES_TITLE .. ": " .. entry.note, 1, 0.82, 0, true)
+		tooltip:AddLine(("|cffffd100%s:|r %s"):format(L.NOTES_TITLE, entry.note), 1, 1, 1, true)
 	end
 	if entry.seen then
 		tooltip:AddLine(L.NOTES_SEEN:format(date(L.NOTES_DATE, entry.seen)), 0.7, 0.7, 0.7)

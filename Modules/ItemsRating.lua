@@ -788,22 +788,22 @@ end
 local function AddRatingLines(tooltip, link, score, equippedScore, humanoidScore, equippedHumanoidScore)
 	local _, treeName = GetWeights()
 	tooltip:AddLine(L.ITEMS_SCORE_LINE:format(score, equippedScore, ("%+.1f"):format(score - equippedScore),
-		treeName or L.ITEMS_SCORE_DEFAULT), 0.5, 0.7, 1)
+		treeName or L.ITEMS_SCORE_DEFAULT), 0.5, 0.7, 1, true)
 	if humanoidScore then
-		tooltip:AddLine(L.ITEMS_SCORE_HUMANOID_LINE:format(humanoidScore, equippedHumanoidScore), 0.5, 0.7, 1)
+		tooltip:AddLine(L.ITEMS_SCORE_HUMANOID_LINE:format(humanoidScore, equippedHumanoidScore), 0.8, 0.85, 0.95, true, 8)
 	end
 	local slots = ns.EquipSlots(select(4, C_Item.GetItemInfoInstant(link)))
 	local _, _, procPoints, speedPoints, creatures = Score(link, slots and slots[1] == INVSLOT_RANGED)
 	local apWeight = GetWeights().AP or 0
 	for _, bonus in ipairs(creatures or {}) do
-		tooltip:AddLine(L.ITEMS_SCORE_CREATURE_LINE:format(bonus[2], score + apWeight * bonus[1]), 0.5, 0.7, 1)
+		tooltip:AddLine(L.ITEMS_SCORE_CREATURE_LINE:format(bonus[2], score + apWeight * bonus[1]), 0.8, 0.85, 0.95, true, 8)
 	end
 	if procPoints and procPoints ~= 0 then
 		local perMinute, kind = PROC.Rate(link)
-		tooltip:AddLine(L.ITEMS_SCORE_PROC_LINE:format(procPoints, perMinute, L["ITEMS_PROC_RATE_" .. kind]), 0.5, 0.7, 1)
+		tooltip:AddLine(L.ITEMS_SCORE_PROC_LINE:format(procPoints, perMinute, L["ITEMS_PROC_RATE_" .. kind]), 0.8, 0.85, 0.95, true, 8)
 	end
 	if speedPoints and speedPoints ~= 0 then
-		tooltip:AddLine(L.ITEMS_SCORE_SPEED_LINE:format(speedPoints), 0.5, 0.7, 1)
+		tooltip:AddLine(L.ITEMS_SCORE_SPEED_LINE:format(speedPoints), 0.8, 0.85, 0.95, true, 8)
 	end
 end
 
@@ -850,6 +850,7 @@ local function AddScoreLine(tooltip)
 	if not score then
 		return
 	end
+	GameTooltip_AddBlankLineToTooltip(tooltip)
 	AddRatingLines(tooltip, link, score, equippedScore, humanoidScore, equippedHumanoidScore)
 	tooltip:Show()
 end

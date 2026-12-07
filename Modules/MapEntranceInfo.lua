@@ -525,46 +525,45 @@ local function SlotLabel(equipLoc)
 	return nil
 end
 
-function Info.AddLines(tooltip, instanceID, compact, symbol)
+function Info.AddSummary(tooltip, instanceID)
 	local entry = InstanceEntry(instanceID)
 	if not entry then
-		return
+		return nil
 	end
 	local WorldMap = ns:GetModule("WorldMap")
-	local parts = {}
 	if type(entry.min) == "number" and entry.min > 0 then
 		local low, high = entry.min, type(entry.max) == "number" and entry.max >= entry.min and entry.max or entry.min
-		local rangeText = high > low and (low .. "–" .. high) or tostring(low)
-		local levelText = L.JOURNAL_LEVEL:format(rangeText)
+		local level = high > low and (low .. "–" .. high) or tostring(low)
 		if WorldMap and WorldMap.LevelText then
 			local _, color = WorldMap.LevelText(low, high, ns.Number(UnitLevel("player"), 1))
-			levelText = ColorHex(color) .. levelText .. "|r"
+			level = ColorHex(color) .. level .. "|r"
 		end
-		parts[#parts + 1] = levelText
+		tooltip:AddDoubleLine(L.WORLDMAP_ENTRANCE_LEVEL, level, 0.85, 0.85, 0.85, 1, 1, 1)
 	end
 	local duration = Info.DURATIONS[instanceID]
 	local durationText = duration and Info.FormatDuration(duration[1], duration[2])
 	if durationText then
-		parts[#parts + 1] = durationText
+		tooltip:AddDoubleLine(L.WORLDMAP_ENTRANCE_DURATION, durationText,
+			0.85, 0.85, 0.85, 1, 1, 1)
 	end
-	if #parts > 0 then
-		tooltip:AddLine(table.concat(parts, "  ·  "), 0.85, 0.85, 0.85)
-	end
-
 	local inLog, available, total, characterQuests = Info.QuestCounts(instanceID)
 	if total > 0 then
-		local hasAny = inLog > 0 or available > 0
-		local r, g, b = hasAny and 1 or 0.65, hasAny and 0.82 or 0.65, hasAny and 0 or 0.65
-		tooltip:AddLine(L.WORLDMAP_ENTRANCE_QUESTS:format(inLog, available), r, g, b)
+		local summary = L.WORLDMAP_ENTRANCE_QUESTS:format(inLog, available)
+		local shade = inLog == 0 and available == 0 and 0.65 or 1
+		tooltip:AddDoubleLine(L.JOURNAL_QUESTS, summary, 0.85, 0.85, 0.85, shade, shade, shade)
 	end
+	return characterQuests
+end
 
+function Info.AddUpgrades(tooltip, instanceID, characterQuests, compact, symbol)
+	GameTooltip_AddBlankLineToTooltip(tooltip)
 	local upgrades, loading, hasLootData = Info.BestUpgrades(instanceID, characterQuests)
 	if loading > 0 and symbol then
 		WatchItemLoad(tooltip, symbol)
 	end
 	if #upgrades > 0 then
 		local header = loading > 0 and L.WORLDMAP_ENTRANCE_BIS_HEADER_LOADING or L.WORLDMAP_ENTRANCE_BIS_HEADER
-		tooltip:AddLine(header, 0.35, 0.95, 0.45)
+		GameTooltip_AddNormalLine(tooltip, header)
 		local limit = compact and MAX_BIS_MERGED or MAX_BIS_SINGLE
 		local shown = math.min(#upgrades, limit)
 		for i = 1, shown do
@@ -575,14 +574,14 @@ function Info.AddLines(tooltip, instanceID, compact, symbol)
 			local slotName = SlotLabel(row.equipLoc)
 			if slotName then meta[#meta + 1] = slotName end
 			if row.source then meta[#meta + 1] = row.source end
-			local suffix = #meta > 0 and (" |cffb8b8b8(" .. table.concat(meta, " · ") .. ")|r") or ""
+			local suffix = #meta > 0 and (" |cffb8b8b8· " .. table.concat(meta, " · ") .. "|r") or ""
 			if row.state == "later" and row.minLevel > 0 then
 				suffix = suffix .. " |cff999999" .. L.UPGRADES_LEVEL:format(row.minLevel) .. "|r"
 			end
-			tooltip:AddLine("  " .. itemText .. suffix, 1, 1, 1)
+			tooltip:AddLine(itemText .. suffix, 1, 1, 1, true, 8)
 		end
 		if #upgrades > shown then
-			tooltip:AddLine("  " .. L.WORLDMAP_ENTRANCE_BIS_MORE:format(#upgrades - shown), 0.7, 0.7, 0.7)
+			tooltip:AddLine(L.WORLDMAP_ENTRANCE_BIS_MORE:format(#upgrades - shown), 0.7, 0.7, 0.7, true, 8)
 		end
 	elseif loading > 0 then
 		tooltip:AddLine(L.WORLDMAP_ENTRANCE_BIS_LOADING, 0.7, 0.7, 0.7)

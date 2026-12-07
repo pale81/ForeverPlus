@@ -168,7 +168,8 @@ end)()
 	}
 	loot.db.tooltip = true
 	local lines = section({ id = 777991 })
-	assert(lines[2].left == "  " .. (german and "Steinhauereber" or "Stonetusk Boar"), "German names win over stale recorded English names")
+	assert(lines[2].left == (german and "Steinhauereber" or "Stonetusk Boar"), "German names win over stale recorded English names")
+	assert(lines[2].wrap and lines[3].indent > lines[2].indent, "wrapped source and indented sample")
 	assert(lines[2].right == ns.L.LOOTSRC_CHANCE:format(german and "100 %" or "100%")
 		and lines[3].left:find(ns.L.LOOTSRC_LOCATION_ZONE:format(zone), 1, true)
 		and lines[3].left:find(ns.L.LOOTSRC_UNIT_COUNT:format(1, 1), 1, true), "single sample has a rate, zone and sample size")

@@ -91,7 +91,8 @@ local function ShowRecipientTooltip(button)
 	GameTooltip:AddLine(entry.name, r, g, b)
 	if entry.isRecent then
 		GameTooltip:AddLine(L.MAILSEND_RECENT_TOOLTIP, 0.8, 0.8, 0.8, true)
-		GameTooltip:AddLine(L.MAILSEND_RECENT_HINT, 0.2, 1, 0.2, true)
+		GameTooltip_AddBlankLineToTooltip(GameTooltip)
+		GameTooltip_AddInstructionLine(GameTooltip, L.MAILSEND_RECENT_HINT)
 	else
 		local meta = {}
 		if entry.level and entry.level > 0 then
@@ -114,7 +115,8 @@ local function ShowRecipientTooltip(button)
 				end
 			end
 		end
-		GameTooltip:AddLine(L.MAILSEND_RECIPIENT_HINT, 0.2, 1, 0.2, true)
+		GameTooltip_AddBlankLineToTooltip(GameTooltip)
+		GameTooltip_AddInstructionLine(GameTooltip, L.MAILSEND_RECIPIENT_HINT)
 	end
 	GameTooltip:Show()
 end
@@ -134,29 +136,32 @@ local function ShowCategoryTooltip(button)
 	if #items == 0 then
 		GameTooltip:AddLine(L.MAILSEND_CAT_NONE, 0.65, 0.65, 0.65, true)
 	else
-		if #free == 0 then
-			GameTooltip:AddLine(L.MAILSEND_CAT_FULL, 1, 0.35, 0.35, true)
-		else
-			GameTooltip:AddLine(L.MAILSEND_CAT_CLICK_HINT, 0.2, 1, 0.2, true)
-		end
-		if IsShiftKeyDown and IsShiftKeyDown() then
-			GameTooltip:AddLine(" ")
+		local showItems = IsShiftKeyDown and IsShiftKeyDown()
+		if showItems then
+			GameTooltip_AddBlankLineToTooltip(GameTooltip)
 			GameTooltip:AddLine(L.MAILSEND_SHIFT_PREVIEW_HEADER, 1, 0.82, 0)
 			local shown = math.min(#items, MAX_PREVIEW_ITEMS)
 			for i = 1, shown do
 				local item = items[i]
 				local label = item.link or item.name or ("#" .. tostring(item.itemID))
 				if item.stackCount and item.stackCount > 1 then
-					GameTooltip:AddDoubleLine(label, "x" .. tostring(item.stackCount), 1, 1, 1, 0.85, 0.85, 0.85)
+					GameTooltip:AddDoubleLine(label, "x" .. tostring(item.stackCount), 1, 1, 1, 0.85, 0.85, 0.85, true, 8)
 				else
-					GameTooltip:AddLine(label, 1, 1, 1)
+					GameTooltip:AddLine(label, 1, 1, 1, true, 8)
 				end
 			end
 			if #items > shown then
 				GameTooltip:AddLine(L.MAILSEND_SHIFT_PREVIEW_MORE:format(#items - shown), 0.7, 0.7, 0.7)
 			end
+		end
+		GameTooltip_AddBlankLineToTooltip(GameTooltip)
+		if #free == 0 then
+			GameTooltip:AddLine(L.MAILSEND_CAT_FULL, 1, 0.35, 0.35, true)
 		else
-			GameTooltip:AddLine(L.MAILSEND_SHIFT_PREVIEW_HINT, 0.65, 0.65, 0.65)
+			GameTooltip_AddInstructionLine(GameTooltip, L.MAILSEND_CAT_CLICK_HINT)
+		end
+		if not showItems then
+			GameTooltip:AddLine(L.MAILSEND_SHIFT_PREVIEW_HINT, 0.7, 0.7, 0.7, true)
 		end
 	end
 	GameTooltip:Show()

@@ -681,19 +681,28 @@ do
 	C_Item.GetItemInfo = function() return "x", nil, 1, 1, 1, "", "", 1 end
 	assert(stack.fn({ id = 1 }) == nil, "no line for single items")
 	C_Item.GetItemInfo = orig
-	-- composed: one separator, then the lines of the sections in order
+	-- One divider, spacing between nonempty sections, stable order.
 	local order, added = {}, {}
 	for _, section in ipairs(ns.itemSections) do order[#order + 1] = section.order end
 	for i = 2, #order do assert(order[i - 1] <= order[i], "sections sorted") end
-	local composed = {}
+	local composed, dividers = {}, 0
 	local tipFake = { IsForbidden = function() return false end, AddLine = function(_, t) composed[#composed + 1] = t end,
 		AddDoubleLine = function(_, a, b) composed[#composed + 1] = a .. "=" .. tostring(b) end, Show = function() end }
+	local savedBlank, savedDivider = GameTooltip_AddBlankLineToTooltip, ns.AddTooltipSeparator
+	GameTooltip_AddBlankLineToTooltip = function(tip) tip:AddLine(" ") end
+	ns.AddTooltipSeparator = function(tip) dividers = dividers + 1; savedDivider(tip) end
+	ns.itemSections[#ns.itemSections + 1] = { order = 98, fn = function() return {} end }
 	ns.itemSections[#ns.itemSections + 1] = { order = 99, fn = function() return { { left = "last" } } end }
 	C_Item.GetItemInfo = function() return "x", nil, 1, 1, 1, "", "", 20 end
 	local OnItem = uv(Tooltip.OnInitialize, "OnItemTooltip")
 	if OnItem then OnItem(tipFake, { id = 2589 }) end
 	C_Item.GetItemInfo = orig
 	table.remove(ns.itemSections)
+	table.remove(ns.itemSections)
+	GameTooltip_AddBlankLineToTooltip, ns.AddTooltipSeparator = savedBlank, savedDivider
+	assert(dividers == 1 and composed[2] == ns.L.TOOLTIP_STACK_SIZE .. "=20", "one divider above all item extras")
+	assert(composed[#composed] == "last" and composed[#composed - 1] == " " and composed[#composed - 2] ~= " ",
+		"empty sections add no spacing and visible sections keep their order")
 	print("extra block:", table.concat(composed, " | "))
 	end)()
 	local jv = uv(uv(Items.Refresh, "CreateSellButton"), "UpdateSellButton")

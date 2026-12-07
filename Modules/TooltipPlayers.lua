@@ -313,30 +313,33 @@ function ns.AddTooltipSeparator(tooltip)
 	end
 end
 
--- All extra lines of the item tooltip in one block under a separator.
+local function AddItemLines(tooltip, lines, hasPrevious)
+	if not lines or #lines == 0 then return hasPrevious end
+	if hasPrevious then
+		GameTooltip_AddBlankLineToTooltip(tooltip)
+	else
+		ns.AddTooltipSeparator(tooltip)
+	end
+	for _, line in ipairs(lines) do
+		local lc, rc = line.lc or { 1, 1, 1 }, line.rc or { 0.8, 0.8, 0.8 }
+		if line.right then
+			tooltip:AddDoubleLine(line.left, line.right, lc[1], lc[2], lc[3], rc[1], rc[2], rc[3], line.wrap, line.indent)
+		else
+			tooltip:AddLine(line.left, lc[1], lc[2], lc[3], line.wrap, line.indent)
+		end
+	end
+	return true
+end
+
 local function AddItemSections(tooltip, data)
 	if ns.IsShoppingTooltip(tooltip) or not ns.ExtraInfoShown() then
 		return
 	end
-	local lines = P.RecipeUsageLines(tooltip, data) or {}
+	local shown = AddItemLines(tooltip, P.RecipeUsageLines(tooltip, data), false)
 	for _, section in ipairs(ns.itemSections) do
-		for _, line in ipairs(section.fn(data) or {}) do
-			lines[#lines + 1] = line
-		end
+		shown = AddItemLines(tooltip, section.fn(data), shown)
 	end
-	if #lines == 0 then
-		return
-	end
-	ns.AddTooltipSeparator(tooltip)
-	for _, line in ipairs(lines) do
-		local lc, rc = line.lc or { 1, 1, 1 }, line.rc or { 0.8, 0.8, 0.8 }
-		if line.right then
-			tooltip:AddDoubleLine(line.left, line.right, lc[1], lc[2], lc[3], rc[1], rc[2], rc[3])
-		else
-			tooltip:AddLine(line.left, lc[1], lc[2], lc[3], line.wrap)
-		end
-	end
-	tooltip:Show()
+	if shown then tooltip:Show() end
 end
 
 ---------------------------------------------------------------------------

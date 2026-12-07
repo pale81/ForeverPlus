@@ -405,13 +405,16 @@ local function FillVendorTooltip(tooltip, entry, onWorldMap)
 	if subName then
 		GameTooltip_AddNormalLine(tooltip, subName)
 	end
-	GameTooltip_AddNormalLine(tooltip, ("%.1f, %.1f"):format(vendor.x, vendor.y))
+	tooltip:AddLine(("%.1f, %.1f"):format(vendor.x, vendor.y), 0.7, 0.7, 0.7)
+	GameTooltip_AddBlankLineToTooltip(tooltip)
+	GameTooltip_AddNormalLine(tooltip, L.RADAR_TOOLTIP_RECIPES)
 	for _, recipe in ipairs(entry.recipes) do
 		local itemID, status = recipe[1], recipe[2]
 		local name = C_Item.GetItemNameByID(itemID) or DB and DB.Item.Get(itemID, "name") or ("item:" .. itemID)
 		local color = status == "ok" and GREEN_FONT_COLOR or ORANGE_FONT_COLOR
-		tooltip:AddLine(name, color.r, color.g, color.b)
+		tooltip:AddLine(name, color.r, color.g, color.b, true, 8)
 	end
+	GameTooltip_AddBlankLineToTooltip(tooltip)
 	if onWorldMap then
 		GameTooltip_AddInstructionLine(tooltip, L.RADAR_CLICK_WOWHEAD)
 		GameTooltip_AddInstructionLine(tooltip, L.RADAR_SHIFT_WAYPOINT)

@@ -298,6 +298,7 @@ local function AddQuestRequirements(id, name, bundled, resolveTitle, path, depth
 	local all, any, parent = unpack(requirements, 1, 3)
 	if not ((all and #all > 0) or (any and #any > 0) or parent) then return end
 	if depth == 0 then
+		GameTooltip_AddBlankLineToTooltip(GameTooltip)
 		GameTooltip:AddLine(L.JOURNAL_QUEST_REQUIREMENTS, NORMAL_FONT_COLOR:GetRGB())
 	end
 	path[id] = true
@@ -354,14 +355,19 @@ local function QuestTooltip(row)
 	if point then
 		local map = C_Map.GetMapInfo(point[1])
 		if map and Text(map.name) then
-			GameTooltip:AddLine(L.JOURNAL_PICKUP:format(map.name, point[2], point[3]), NORMAL_FONT_COLOR:GetRGB())
+			GameTooltip_AddBlankLineToTooltip(GameTooltip)
+			GameTooltip_AddNormalLine(GameTooltip, L.JOURNAL_PICKUP:format(map.name, point[2], point[3]))
 		end
 	end
+	GameTooltip_AddBlankLineToTooltip(GameTooltip)
 	if Journal.db.questWaypoint then
-		local hint = canSet and L.JOURNAL_PICKUP_CLICK or point and L.JOURNAL_PICKUP_UNAVAILABLE or L.JOURNAL_PICKUP_UNKNOWN
-		GameTooltip:AddLine(hint, 0.68, 0.73, 0.81, true)
+		if canSet then
+			GameTooltip_AddInstructionLine(GameTooltip, L.JOURNAL_PICKUP_CLICK)
+		else
+			GameTooltip:AddLine(point and L.JOURNAL_PICKUP_UNAVAILABLE or L.JOURNAL_PICKUP_UNKNOWN, 0.68, 0.73, 0.81, true)
+		end
 	end
-	GameTooltip:AddLine(Journal.db.questWaypoint and L.JOURNAL_QUEST_RIGHT_CLICK or L.JOURNAL_QUEST_LINK, 0.68, 0.73, 0.81, true)
+	GameTooltip_AddInstructionLine(GameTooltip, Journal.db.questWaypoint and L.JOURNAL_QUEST_RIGHT_CLICK or L.JOURNAL_QUEST_LINK)
 	GameTooltip:Show()
 end
 
@@ -471,9 +477,10 @@ local function BossTooltip(button)
 	if button.overlaps then
 		Tooltip(button, L.JOURNAL_BOSSES, L.JOURNAL_SHARED_BOSS_POINT)
 		for _, entry in ipairs(button.overlaps) do
-			GameTooltip:AddLine(BossName(entry[1]), 1, 0.82, 0.35, true)
+			GameTooltip:AddLine(BossName(entry[1]), 1, 1, 1, true, 8)
 		end
-		GameTooltip:AddLine(L.JOURNAL_SHARED_BOSS_CLICK, 0.68, 0.73, 0.81, true)
+		GameTooltip_AddBlankLineToTooltip(GameTooltip)
+		GameTooltip_AddInstructionLine(GameTooltip, L.JOURNAL_SHARED_BOSS_CLICK)
 		GameTooltip:Show()
 		return
 	end
@@ -482,15 +489,20 @@ local function BossTooltip(button)
 	if info and info.note then
 		GameTooltip:AddLine(info.note[german and 2 or 1], 0.85, 0.85, 0.85, true)
 	end
-	local spells = info and info.spells or {}
-	for index = 1, math.min(#spells, 5) do
-		GameTooltip:AddLine(BossSpellName(spells[index]), 1, 0.82, 0.35, true)
-	end
 	local source = BossPositionSource(info)
 	if source then
 		GameTooltip:AddLine(source, 0.68, 0.73, 0.81, true)
 	end
-	GameTooltip:AddLine(L.JOURNAL_BOSS_CLICK, 0.68, 0.73, 0.81, true)
+	local spells = info and info.spells or {}
+	if #spells > 0 then
+		GameTooltip_AddBlankLineToTooltip(GameTooltip)
+		GameTooltip_AddNormalLine(GameTooltip, L.JOURNAL_BOSS_ABILITIES)
+		for index = 1, math.min(#spells, 5) do
+			GameTooltip:AddLine(BossSpellName(spells[index]), 1, 1, 1, true, 8)
+		end
+	end
+	GameTooltip_AddBlankLineToTooltip(GameTooltip)
+	GameTooltip_AddInstructionLine(GameTooltip, L.JOURNAL_BOSS_CLICK)
 	GameTooltip:Show()
 end
 

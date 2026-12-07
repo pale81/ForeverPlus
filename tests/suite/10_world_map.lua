@@ -773,13 +773,15 @@ assert(loadfile("quest_calendar.lua"))(ns, uv, setuv)
 	assert(#loch == 7 and loch[1].x == 0.457 and loch[1].y == 0.433, "the toolbox, dam and hatchling, without QuestieDB")
 	local lines = {}
 	local tooltip = { AddLine = function(_, line) lines[#lines + 1] = line end }
-	local savedInstruction = GameTooltip_AddInstructionLine
+	local savedInstruction, savedBlank = GameTooltip_AddInstructionLine, GameTooltip_AddBlankLineToTooltip
 	GameTooltip_AddInstructionLine = tooltip.AddLine
+	GameTooltip_AddBlankLineToTooltip = function(tip) tip:AddLine(" ") end
 	loch[1].tooltip(tooltip, loch[1])
-	assert(lines[1] == ns.L.WORLDMAP_DISCOVERY_TEXT.SILVER and lines[3] == ns.L.WORLDMAP_DISCOVERY_TEXT.SILVER_TOOLBOX
-		and lines[4] == ns.L.WORLDMAP_DISCOVERY_POSSIBLE:format(45.7, 43.3), "localized hint and possible coordinates")
-	assert(lines[5] == ns.L.WORLDMAP_DISCOVERY_WAYPOINT_CLICK and lines[6] == ns.L.WORLDMAP_DISCOVERY_MARK,
-		"the tooltip shows both mouse actions")
+	assert(lines[1] == ns.L.WORLDMAP_DISCOVERY_TEXT.SILVER and lines[3] == ns.L.WORLDMAP_DISCOVERY_POSSIBLE:format(45.7, 43.3)
+		and lines[4] == " " and lines[5] == ns.L.WORLDMAP_DISCOVERY_TEXT.SILVER_TOOLBOX, "coordinates above the localized hint")
+	assert(lines[6] == " " and lines[7] == ns.L.WORLDMAP_DISCOVERY_WAYPOINT_CLICK and lines[8] == ns.L.WORLDMAP_DISCOVERY_MARK,
+		"both mouse actions grouped at the bottom")
+	GameTooltip_AddBlankLineToTooltip = savedBlank
 	assert(loadfile("map_discoveries.lua"))(ns, pins, fire, marks, function(value) faction = value end)
 	local waypoint = ns:GetModule("Waypoint")
 	local savedSetOnMap, savedPrint = waypoint.SetOnMap, ns.PrintAlways

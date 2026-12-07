@@ -676,26 +676,27 @@ local function NodeTooltip(tooltip, symbol)
 	end
 	local nc = NORMAL_FONT_COLOR
 	local nr, ng, nb = nc and nc.r or 1, nc and nc.g or 0.82, nc and nc.b or 0
-	tooltip:AddLine(L.SCOUT_DETAIL_KIND:format(KindLabel(kind)), nr, ng, nb)
+	tooltip:AddLine(L.SCOUT_DETAIL_KIND:format(KindLabel(kind)), 0.8, 0.8, 0.8)
 	tooltip:AddLine(L.SCOUT_DETAIL_COORDS:format(FormatCoord((node[1] or 0) * 100), FormatCoord((node[2] or 0) * 100)), 0.8, 0.8, 0.8)
-	if not legacyMaterialsAsTitle and (#itemNames > 0 or node.hasMoney) then
-		tooltip:AddLine(L.SCOUT_DETAIL_LOOT, nr, ng, nb)
-		local shown = math.min(#itemNames, MAX_TOOLTIP_ITEMS)
-		for i = 1, shown do
-			tooltip:AddLine("  " .. itemNames[i], 1, 1, 1)
-		end
-		if #itemNames > shown then
-			tooltip:AddLine("  " .. L.SCOUT_DETAIL_MORE:format(#itemNames - shown), 0.7, 0.7, 0.7)
-		end
-		if node.hasMoney then
-			tooltip:AddLine("  " .. L.SCOUT_DETAIL_COINS, 0.9, 0.82, 0.4)
-		end
-	end
 	if type(node.lastSeen) == "number" and node.lastSeen > 0 then
 		tooltip:AddLine(L.SCOUT_DETAIL_LAST_SEEN:format(date(L.SCOUT_DATE, node.lastSeen)), 0.7, 0.7, 0.7)
 	end
 	if type(node[3]) == "number" and node[3] > 0 then
 		tooltip:AddLine(L.SCOUT_DETAIL_OBJECT:format(node[3]), 0.6, 0.6, 0.6)
+	end
+	if not legacyMaterialsAsTitle and (#itemNames > 0 or node.hasMoney) then
+		GameTooltip_AddBlankLineToTooltip(tooltip)
+		tooltip:AddLine(L.SCOUT_DETAIL_LOOT, nr, ng, nb)
+		local shown = math.min(#itemNames, MAX_TOOLTIP_ITEMS)
+		for i = 1, shown do
+			tooltip:AddLine(itemNames[i], 1, 1, 1, true, 8)
+		end
+		if #itemNames > shown then
+			tooltip:AddLine(L.SCOUT_DETAIL_MORE:format(#itemNames - shown), 0.7, 0.7, 0.7, true, 8)
+		end
+		if node.hasMoney then
+			tooltip:AddLine(L.SCOUT_DETAIL_COINS, 0.9, 0.82, 0.4, true, 8)
+		end
 	end
 end
 

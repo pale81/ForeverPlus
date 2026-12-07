@@ -592,13 +592,13 @@ ns.AddItemSection(20, function(data)
 	for i = 1, math.min(TOOLTIP_SOURCES, #sources) do
 		local source = sources[i]
 		local chance = LootSources.DropChance(source.drops, source.windows, source.multiple)
-		lines[#lines + 1] = { left = "  " .. SourceName(source.key), right = L.LOOTSRC_CHANCE:format(chance) }
+		lines[#lines + 1] = { left = SourceName(source.key), right = L.LOOTSRC_CHANCE:format(chance), wrap = true, indent = 8 }
 		local sample = L.LOOTSRC_UNIT_COUNT:format(source.drops, source.windows)
 		local place = SourceLocation(source.key)
-		lines[#lines + 1] = { left = "    " .. (place and place .. " · " or "") .. sample, lc = { 0.7, 0.7, 0.7 }, wrap = true }
+		lines[#lines + 1] = { left = (place and place .. " · " or "") .. sample, lc = { 0.7, 0.7, 0.7 }, wrap = true, indent = 16 }
 	end
 	if #sources > TOOLTIP_SOURCES then
-		lines[#lines + 1] = { left = "  " .. L.LOOTSRC_MORE:format(#sources - TOOLTIP_SOURCES), lc = { 0.7, 0.7, 0.7 } }
+		lines[#lines + 1] = { left = L.LOOTSRC_MORE:format(#sources - TOOLTIP_SOURCES), lc = { 0.7, 0.7, 0.7 }, wrap = true, indent = 8 }
 	end
 	return lines
 end)
@@ -750,7 +750,7 @@ local function OnUnitTooltip(tooltip, data)
 		quality = ns.Number(quality)
 		local color = quality and ITEM_QUALITY_COLORS[quality]
 		tooltip:AddDoubleLine(name, DropRate(row.drops, rows.windows), color and color.r or 1, color and color.g or 1,
-			color and color.b or 1, 0.7, 0.7, 0.7)
+			color and color.b or 1, 0.85, 0.85, 0.85, true)
 	end
 	if #rows > TOOLTIP_DROPS then
 		tooltip:AddLine(L.LOOTSRC_UNIT_MORE:format(#rows - TOOLTIP_DROPS), 0.7, 0.7, 0.7)

@@ -93,18 +93,20 @@ local function OnRowEnter(self)
 	if point then
 		local map = C_Map.GetMapInfo(point[1])
 		if map and Text(map.name) then
-			GameTooltip:AddLine(L.JOURNAL_PICKUP:format(map.name, point[2], point[3]), NORMAL_FONT_COLOR:GetRGB())
+			GameTooltip_AddBlankLineToTooltip(GameTooltip)
+			GameTooltip_AddNormalLine(GameTooltip, L.JOURNAL_PICKUP:format(map.name, point[2], point[3]))
 		end
 	end
+	GameTooltip_AddBlankLineToTooltip(GameTooltip)
 	if canSet then
-		GameTooltip:AddLine(L.QUESTS_DUNGEON_LOG_CLICK, 0.68, 0.73, 0.81, true)
+		GameTooltip_AddInstructionLine(GameTooltip, L.QUESTS_DUNGEON_LOG_CLICK)
 	elseif point then
 		GameTooltip:AddLine(L.QUESTS_DUNGEON_LOG_MAP_ONLY, 0.68, 0.73, 0.81, true)
 	else
 		GameTooltip:AddLine(L.JOURNAL_PICKUP_UNKNOWN, 0.68, 0.73, 0.81, true)
 	end
 	if Quests.db.wowheadLink then
-		GameTooltip:AddLine(L.JOURNAL_QUEST_RIGHT_CLICK, 0.68, 0.73, 0.81, true)
+		GameTooltip_AddInstructionLine(GameTooltip, L.JOURNAL_QUEST_RIGHT_CLICK)
 	end
 	GameTooltip:Show()
 end

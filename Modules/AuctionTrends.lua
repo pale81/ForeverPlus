@@ -587,7 +587,7 @@ function Auction.ShowCraftProfitTooltip(owner, title, eval, anchor)
 	GameTooltip:SetOwner(owner, anchor or "ANCHOR_TOP")
 	local gold = NORMAL_FONT_COLOR
 	local gr, gg, gb = gold and gold.r or 1, gold and gold.g or 0.82, gold and gold.b or 0
-	GameTooltip:AddLine(title or L.AUCTION_PROFIT_TOOLTIP_TITLE, gr, gg, gb)
+	GameTooltip:AddLine(title or L.AUCTION_PROFIT_TOOLTIP_TITLE, 1, 1, 1, true)
 	if eval.materialCost then
 		local label = eval.costComplete and L.AUCTION_PROFIT_TOOLTIP_MATERIAL or L.AUCTION_PROFIT_TOOLTIP_MATERIAL_PARTIAL
 		local value = (eval.costComplete and "" or "~") .. Money(eval.materialCost)
@@ -599,9 +599,9 @@ function Auction.ShowCraftProfitTooltip(owner, title, eval, anchor)
 		for _, det in ipairs(eval.reagentDetails) do
 			local left = L.AUCTION_PROFIT_TOOLTIP_REAGENT_LINE:format(det.quantity, ItemNameFor(det.id))
 			if det.totalCost then
-				GameTooltip:AddDoubleLine(left, Money(det.totalCost), 0.85, 0.85, 0.85, 1, 1, 1)
+				GameTooltip:AddDoubleLine(left, Money(det.totalCost), 0.85, 0.85, 0.85, 1, 1, 1, true, 8)
 			else
-				GameTooltip:AddDoubleLine(left, L.AUCTION_PROFIT_TOOLTIP_NO_PRICE, 0.85, 0.85, 0.85, 0.6, 0.6, 0.6)
+				GameTooltip:AddDoubleLine(left, L.AUCTION_PROFIT_TOOLTIP_NO_PRICE, 0.85, 0.85, 0.85, 0.65, 0.65, 0.65, true, 8)
 			end
 		end
 	end
@@ -609,6 +609,7 @@ function Auction.ShowCraftProfitTooltip(owner, title, eval, anchor)
 		local value = (eval.missingBuyComplete and "" or "~") .. Money(eval.missingBuyCost)
 		GameTooltip:AddDoubleLine(L.AUCTION_PROFIT_TOOLTIP_MISSING_SHOP, value, gr, gg, gb, 1, 1, 1)
 	end
+	if eval.ahGross or eval.outputItemID then GameTooltip_AddBlankLineToTooltip(GameTooltip) end
 	if eval.ahGross then
 		local prefix = eval.ahComplete and "" or "~"
 		GameTooltip:AddDoubleLine(L.AUCTION_PROFIT_TOOLTIP_AH_GROSS, prefix .. Money(eval.ahGross), gr, gg, gb, 1, 1, 1)
@@ -630,11 +631,13 @@ function Auction.ShowCraftProfitTooltip(owner, title, eval, anchor)
 		elseif eval.profit < 0 then
 			pr, pg, pb = 1, 0.3, 0.3
 		end
-		GameTooltip:AddDoubleLine(L.AUCTION_PROFIT_TOOLTIP_PROFIT, amount, gr, gg, gb, pr, pg, pb)
+		GameTooltip_AddBlankLineToTooltip(GameTooltip)
+		GameTooltip:AddDoubleLine(L.AUCTION_PROFIT_TOOLTIP_PROFIT, amount, gr, gg, gb, pr, pg, pb, true)
 	end
 	if eval.outputItemID and Auction.db and Auction.db.priceTrend then
 		local trendLines = Auction.TrendTooltipLines(eval.outputItemID, time())
 		if trendLines then
+			GameTooltip_AddBlankLineToTooltip(GameTooltip)
 			for i = 1, #trendLines do
 				GameTooltip:AddDoubleLine(trendLines[i].left, trendLines[i].right, gr, gg, gb, 1, 1, 1)
 			end

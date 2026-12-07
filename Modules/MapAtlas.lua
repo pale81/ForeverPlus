@@ -187,10 +187,10 @@ local function ShowTooltip(marker)
 	local pin = marker.pin
 	if not pin then return end
 	GameTooltip:SetOwner(marker, "ANCHOR_RIGHT")
-	GameTooltip_SetTitle(GameTooltip, L.MAP_ATLAS_PIN)
-	GameTooltip_AddNormalLine(GameTooltip, Coordinates(pin))
-	if pin.note ~= "" then GameTooltip_AddNormalLine(GameTooltip, Name(pin), true) end
-	GameTooltip_AddNormalLine(GameTooltip, L.MAP_ATLAS_PIN_CLICKS, true)
+	GameTooltip_SetTitle(GameTooltip, Name(pin), nil, true)
+	GameTooltip:AddLine(Coordinates(pin), 0.75, 0.75, 0.75, true)
+	GameTooltip_AddBlankLineToTooltip(GameTooltip)
+	GameTooltip_AddInstructionLine(GameTooltip, L.MAP_ATLAS_PIN_CLICKS)
 	GameTooltip:Show()
 end
 

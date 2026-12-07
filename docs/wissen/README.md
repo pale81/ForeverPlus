@@ -22,7 +22,7 @@ Belegte Spielregeln (Klassen, Völker, Zauber, Forever-Abweichungen), damit sie 
 | Einstieg und Abschluss von Karten-Geheimnissen | `Data/MapDiscoveries.lua` und „Map discoveries“ in `DATA-SOURCES.md`. Belegt für WoW Forever, Stand 04.12.2026. Quest- und Gegenstands-IDs sind mit den dort verlinkten Forever-Datensätzen und `Data/QuestRewardsEG.lua` abgeglichen. |
 | Orte, Gasthäuser, Flug- und Schiffsrouten | `Data/Places.lua`, `Data/Inns.lua`, `Data/TransportPaths.lua` |
 | Talent-Vorlagen | `Data/TalentPresets.lua` |
-| Welche Emotes bereits eine Stimme haben | Bei Zwergen (Volk 3) und Nachtelfen (Volk 4) dieselben 30 registrierten Emotes für beide Geschlechter. 217 weitere sind stumm. [EmotesTextSound](https://wago.tools/db2/EmotesTextSound?build=1.60.1.71139) und die registrierten Tokens in Blizzards `ChatEmoteConstants.lua`, Build `1.60.1.71139`, geprüft am 04.12.2026. |
+| Welche Emotes bereits eine Stimme haben | Bei Menschen (Volk 1), Zwergen (Volk 3) und Nachtelfen (Volk 4) dieselben 30 registrierten Emotes für beide Geschlechter. 217 weitere sind stumm. [EmotesTextSound](https://wago.tools/db2/EmotesTextSound?build=1.60.1.71309) und die registrierten Tokens in Blizzards `ChatEmoteConstants.lua`, Build `1.60.1.71309`, geprüft am 07.12.2026. |
 | Blizzard-API, Templates, Atlanten, Schriften | `~/ForeverPlus-dev/wow-ui-source` (Branch `forever`) |
 | Herkunft und Lizenz der Daten | `DATA-SOURCES.md` |
 

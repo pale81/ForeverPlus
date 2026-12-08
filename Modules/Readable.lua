@@ -762,15 +762,34 @@ function Readable.DrawBook()
 		end
 	end
 	Draw("BOOK", "Parchment", pages)
+	if customView and customView.onDraw then
+		customView.onDraw(view, customView)
+	end
+end
+
+function Readable.GoToPage(page)
+	if not customView then return end
+	local count = #customView.pages
+	if count == 0 then return end
+	page = math.max(1, math.min(count, math.floor(ns.Number(page, 1))))
+	local first = page % 2 == 1 and page or page - 1
+	if first ~= customView.first then
+		PlaySound(SOUNDKIT.IG_ABILITY_PAGE_TURN or SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+		customView.first = first
+		Readable.DrawBook()
+	end
 end
 
 function Readable.IsBookShown(key)
 	return customView ~= nil and (key == nil or customView.key == key) and view ~= nil and view:IsShown()
 end
 
-function Readable.RefreshBook(key, pages, first, report)
+function Readable.RefreshBook(key, pages, first, report, meta)
 	if not Readable.IsBookShown(key) then return end
 	customView.pages, customView.first, customView.report = pages, first, report
+	if meta ~= nil then
+		customView.meta = meta
+	end
 	Readable.DrawBook()
 end
 

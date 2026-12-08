@@ -162,8 +162,10 @@ local function CanRefreshTooltip(tooltip, unitLootOnly, includeSpells)
 			if i == 1 then
 				local loot = ns:GetModule("LootSources")
 				local hunter = ns:GetModule("HunterPets")
+				local chronicle = ns:GetModule("Chronicle")
 				local refreshUnit = (loot and loot.ShouldRefreshUnitLoot and loot.ShouldRefreshUnitLoot(data))
 					or (hunter and hunter.ShouldRefreshUnitTooltip and hunter.ShouldRefreshUnitTooltip(data))
+					or (chronicle and chronicle.ShouldRefreshUnitTooltip and chronicle.ShouldRefreshUnitTooltip(data))
 				if kind ~= types.Unit or not refreshUnit then
 					return false
 				end
@@ -233,7 +235,11 @@ local function HasShiftItemExtras(tooltip)
 		return true
 	end
 	local auction = ns:GetModule("Auction")
-	return auction and auction.IsPriceTrendTooltip and auction.IsPriceTrendTooltip(tooltip) or false
+	if auction and auction.IsPriceTrendTooltip and auction.IsPriceTrendTooltip(tooltip) then
+		return true
+	end
+	local chronicle = ns:GetModule("Chronicle")
+	return chronicle and chronicle.IsChronicleItemTooltip and chronicle.IsChronicleItemTooltip(tooltip) or false
 end
 
 -- Pressing or releasing Shift rebuilds the open tooltip if its data can be replayed.

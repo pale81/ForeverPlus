@@ -208,7 +208,7 @@ read_globals = {
 	"C_CurveUtil",
 	"C_Container",
 	"C_Item",
-	"C_Map", "C_MapExplorationInfo", "C_DeathInfo",
+	"C_Map", "C_MapExplorationInfo", "C_DeathInfo", "C_DeathRecap",
 	"C_MerchantFrame",
 	"GetCVarDefault", "C_CVar", "C_Console", "C_EditMode", "GetNumBindings", "GetBinding", "SetBinding",
 	"SaveBindings", "GetCurrentBindingSet", "StaticPopup_Show",

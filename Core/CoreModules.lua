@@ -289,6 +289,8 @@ local function RunSlashCommand(msg)
 		ns:GetModule("FishingJournal").Open()
 	elseif msg == "chronik" or msg == "chronicle" then
 		ns:GetModule("Chronicle").Open()
+	elseif msg:find("^chronik%s") or msg:find("^chronicle%s") then
+		ns:GetModule("Chronicle").Command(msg)
 	elseif msg == "mausrad" or msg == "wheel" then
 		ns.StartWheelCheck()
 	elseif msg == "schrift" or msg == "font" then

@@ -2,6 +2,8 @@
 -- the first arrival in a zone or instance, boss victories, epic loot, a death, the first flight to a place,
 -- a text read for the first time. Personal notes share the same open book (/fp chronik), newest spread first.
 local _, ns = ...
+local P = {} -- shared with ChronicleBook.lua and ChronicleMemories.lua
+ns.ChroniclePrivate = P
 local L = ns.L
 
 local Chronicle = ns:NewModule("Chronicle", {
@@ -11,10 +13,16 @@ local Chronicle = ns:NewModule("Chronicle", {
 		enabled = true,
 		calendarClick = true,
 		rpDiary = false,
+		chapterBook = false,
+		zoneMemories = true,
+		tooltipInfo = true,
+		tooltipShiftOnly = true,
 	},
 	charDefaults = {
 		entries = {}, -- { t = time(), k = kind, v = value, z = place, l = level }, oldest first
 		seen = { zones = {}, flights = {}, books = {} },
+		zoneVisits = {},
+		memoryState = { lastGlobal = 0, byZone = {}, lastEntryByZone = {} },
 	},
 })
 
@@ -39,7 +47,21 @@ function Chronicle.Store()
 	for _, key in ipairs({ "zones", "flights", "books" }) do
 		cdb.seen[key] = type(cdb.seen[key]) == "table" and cdb.seen[key] or {}
 	end
+	cdb.zoneVisits = type(cdb.zoneVisits) == "table" and cdb.zoneVisits or {}
+	cdb.memoryState = type(cdb.memoryState) == "table" and cdb.memoryState or {}
+	cdb.memoryState.lastGlobal = ns.Number(cdb.memoryState.lastGlobal, 0)
+	cdb.memoryState.byZone = type(cdb.memoryState.byZone) == "table" and cdb.memoryState.byZone or {}
+	cdb.memoryState.lastEntryByZone = type(cdb.memoryState.lastEntryByZone) == "table" and cdb.memoryState.lastEntryByZone or {}
 	return cdb
+end
+
+-- Zone name extracted from "Subzone, Zone" or "Zone".
+function Chronicle.ZoneOf(place)
+	place = Text(place)
+	if not place then
+		return nil
+	end
+	return place:match(",%s+([^,]+)$") or place
 end
 
 -- Where the player is: "Subzone, Zone" or the zone alone.
@@ -196,16 +218,22 @@ local function ReportSentence(group, previousPlace, occurrences, followingJourne
 end
 
 -- Both styles share the day headings, page budgets and handling of text that wraps beyond a page.
-function Chronicle.Pages(entries, report)
-	local pages, body, used, day = {}, {}, 0, nil
+-- Optional opts: { firstPageLines = number, headerHtml = string, headerLines = number } for chapters.
+function Chronicle.Pages(entries, report, opts)
+	local pages, body, used, day, hasEntries = {}, {}, 0, nil, false
+	local firstRoom = opts and opts.firstPageLines or FIRST_PAGE_LINES
+	if opts and opts.headerHtml then
+		body[#body + 1] = opts.headerHtml
+		used = opts.headerLines or HEADING_LINES
+	end
 	local function Room()
-		return #pages == 0 and FIRST_PAGE_LINES or PAGE_LINES
+		return #pages == 0 and firstRoom or PAGE_LINES
 	end
 	local function Finish()
 		if #body > 0 then
 			pages[#pages + 1] = "<html><body>" .. table.concat(body) .. "</body></html>"
 		end
-		body, used = {}, 0
+		body, used, hasEntries = {}, 0, false
 	end
 	local function HeadingLines()
 		return HEADING_LINES + (used > 0 and GAP_LINES or 0)
@@ -217,7 +245,7 @@ function Chronicle.Pages(entries, report)
 	local function Paragraph(stamp, html, lines)
 		local entryDay = Day(stamp)
 		local newDay = entryDay ~= day
-		if used + (newDay and HeadingLines() or 0) + lines > Room() then
+		if hasEntries and used + (newDay and HeadingLines() or 0) + lines > Room() then
 			Finish()
 		end
 		if newDay or used == 0 then
@@ -226,6 +254,7 @@ function Chronicle.Pages(entries, report)
 		day = entryDay
 		body[#body + 1] = "<p>" .. html .. "</p>"
 		used = used + lines
+		hasEntries = true
 	end
 	local sentences, batch, seen = {}, {}, {}
 	local reportStamp, reportDay, previousPlace, previousKind
@@ -406,10 +435,18 @@ local function ReportEnabled()
 	return Chronicle.db.rpDiary == true
 end
 
-function Chronicle.Open(keepOpen)
+function Chronicle.Open(keepOpen, forceChapterBook, targetPage)
 	local readable = ns:GetModule("Readable")
+	local store = Chronicle.Store()
 	local report = ReportEnabled()
-	local pages = Chronicle.Pages(Chronicle.Store().entries, report)
+	local chapterMode = (forceChapterBook or Chronicle.db.chapterBook == true) and Chronicle.BuildChapterBook ~= nil
+	local pages, meta
+	if chapterMode then
+		pages, meta = Chronicle.BuildChapterBook(store.entries, store.zoneVisits, report)
+	else
+		pages = Chronicle.Pages(store.entries, report)
+		meta = { chapterMode = false }
+	end
 	if #pages == 0 then
 		if not Chronicle.db.enabled and not readable.IsBookShown(BOOK_KEY) then
 			ns.PrintAlways(L.CHRONICLE_EMPTY)
@@ -418,8 +455,14 @@ function Chronicle.Open(keepOpen)
 		pages[1] = "<html><body><p>" .. Escape(L.CHRONICLE_EMPTY) .. "</p></body></html>"
 	end
 	local first = Chronicle.LastSpread(#pages)
+	if targetPage == "records" and meta and meta.recordsPage then
+		first = meta.recordsPage % 2 == 1 and meta.recordsPage or meta.recordsPage - 1
+	elseif type(targetPage) == "number" then
+		local clamped = math.max(1, math.min(#pages, math.floor(targetPage)))
+		first = clamped % 2 == 1 and clamped or clamped - 1
+	end
 	if keepOpen then
-		readable.RefreshBook(BOOK_KEY, pages, first, report)
+		readable.RefreshBook(BOOK_KEY, pages, first, report, meta)
 		return
 	end
 	local name = Text(UnitName("player")) or ""
@@ -429,12 +472,36 @@ function Chronicle.Open(keepOpen)
 		pages = pages,
 		first = first,
 		report = report,
+		meta = meta,
 		action = Chronicle.db.enabled and { text = L.CHRONICLE_NOTE_BUTTON, run = EditNote } or nil,
 		option = { text = L.CHRONICLE_RP_OPTION, alternateText = L.CHRONICLE_RP_LIST, toggle = function()
 			ns.SetOption("Chronicle", "rpDiary", not ReportEnabled())
 		end },
-		onHide = CloseNoteEditor,
+		onDraw = Chronicle.OnBookDraw,
+		onHide = function()
+			CloseNoteEditor()
+			if Chronicle.OnBookHide then
+				Chronicle.OnBookHide()
+			end
+		end,
 	})
+end
+
+function Chronicle.OpenRecords()
+	Chronicle.Open(false, true, "records")
+end
+
+function Chronicle.Command(msg)
+	local arg = type(msg) == "string" and strtrim(msg:match("^%S+%s*(.*)$") or "") or ""
+	if arg == "rekorde" or arg == "records" then
+		Chronicle.OpenRecords()
+	elseif arg == "erinnerung" or arg == "memory" then
+		if Chronicle.PreviewMemory then
+			Chronicle.PreviewMemory()
+		end
+	else
+		Chronicle.Open()
+	end
 end
 
 function Chronicle.Toggle()
@@ -449,22 +516,46 @@ end
 ---------------------------------------------------------------------------
 -- Moments of the journey
 ---------------------------------------------------------------------------
+local lastZone
+
+function Chronicle.SetLastZone(zoneName)
+	lastZone = Text(zoneName)
+end
+
 -- The zone (or instance) the player is in; a first arrival is written down. The very first call of a character
 -- opens the chronicle instead (the zone counts as seen).
-function Chronicle.Arrive()
+function Chronicle.Arrive(_, event, isInitialLogin, isReloadingUi)
 	local zone = Text(GetRealZoneText())
 	-- On a flight the zones below are only flown over: the zone counts after the landing.
 	if not zone or UnitOnTaxi("player") then
 		return
 	end
 	local store = Chronicle.Store()
+	local loginFlag = not ns.Secret(isInitialLogin) and isInitialLogin == true
+	local reloadFlag = not ns.Secret(isReloadingUi) and isReloadingUi == true
+	local isLoginOrReload = event == "PLAYER_ENTERING_WORLD" and (loginFlag or reloadFlag)
+	local previousZone = lastZone
+	lastZone = zone
 	if #store.entries == 0 or (store.entries[1].k == "note" and not next(store.seen.zones)) then
 		store.seen.zones[zone] = true
+		store.zoneVisits[zone] = (store.zoneVisits[zone] or 0) + 1
 		Chronicle.Add("start", nil, zone)
 		return
 	end
 	local inInstance = IsInInstance()
-	Chronicle.AddFirst("zones", zone, inInstance and "instance" or "zone", zone, zone)
+	local firstArrival = Chronicle.AddFirst("zones", zone, inInstance and "instance" or "zone", zone, zone)
+	if previousZone ~= zone then
+		if isLoginOrReload then
+			if not store.zoneVisits[zone] then
+				store.zoneVisits[zone] = 1
+			end
+		else
+			store.zoneVisits[zone] = (store.zoneVisits[zone] or 0) + 1
+			if not firstArrival and previousZone ~= nil and Chronicle.OnZoneReturn then
+				Chronicle.OnZoneReturn(zone)
+			end
+		end
+	end
 end
 
 -- PLAYER_CONTROL_GAINED: after a landing the zone of arrival; the game may still report "on taxi" for a moment.
@@ -536,7 +627,11 @@ function Chronicle.Loot(_, _, text)
 end
 
 function Chronicle.Died()
-	Chronicle.Add("death")
+	local killer = Chronicle.DetectKiller and Chronicle.DetectKiller() or nil
+	local entry = Chronicle.Add("death")
+	if killer then
+		entry.by = killer
+	end
 end
 
 -- TakeTaxiNode: the first flight of this character to a flight point.
@@ -644,8 +739,17 @@ function Chronicle:Apply()
 		end))
 	end
 	UpdateCalendarButton()
+	if Chronicle.ApplyMemories then
+		Chronicle.ApplyMemories(on)
+	end
 	if on then
-		Chronicle.Arrive()
+		Chronicle.Arrive(nil, "PLAYER_ENTERING_WORLD", true, true)
+	end
+end
+
+function Chronicle:OnInitialize()
+	if Chronicle.InitTooltips then
+		Chronicle.InitTooltips()
 	end
 end
 
@@ -656,9 +760,21 @@ end
 
 function Chronicle:OnOptionChanged(key)
 	local readable = ns:GetModule("Readable")
-	if key == "rpDiary" then
+	if key == "rpDiary" or key == "chapterBook" then
 		if readable.IsBookShown(BOOK_KEY) then
 			Chronicle.Open(true)
+		end
+		return
+	end
+	if key == "zoneMemories" then
+		if Chronicle.ApplyMemories then
+			Chronicle.ApplyMemories(self.db.enabled)
+		end
+		return
+	end
+	if key == "tooltipInfo" or key == "tooltipShiftOnly" then
+		if Chronicle.RefreshTooltips then
+			Chronicle.RefreshTooltips()
 		end
 		return
 	end
@@ -671,8 +787,20 @@ end
 Chronicle.options = {
 	{ key = "enabled", type = "toggle", name = L.CHRONICLE_ENABLE, desc = L.CHRONICLE_ENABLE_DESC, new = true },
 	{ key = "calendarClick", type = "toggle", name = L.CHRONICLE_CALENDAR, desc = L.CHRONICLE_CALENDAR_DESC, parent = "enabled", new = true },
+	{ key = "chapterBook", type = "toggle", name = L.CHRONICLE_CHAPTER_BOOK, desc = L.CHRONICLE_CHAPTER_BOOK_DESC, parent = "enabled", new = true },
 	{ key = "rpDiary", type = "toggle", name = L.CHRONICLE_RP_OPTION, desc = L.CHRONICLE_RP_DESC },
+	{ key = "zoneMemories", type = "toggle", name = L.CHRONICLE_MEMORIES, desc = L.CHRONICLE_MEMORIES_DESC, parent = "enabled", new = true },
+	{ key = "tooltipInfo", type = "toggle", name = L.CHRONICLE_TOOLTIP_INFO, desc = L.CHRONICLE_TOOLTIP_INFO_DESC, parent = "enabled", new = true },
+	{ key = "tooltipShiftOnly", type = "toggle", name = L.CHRONICLE_TOOLTIP_SHIFT, desc = L.CHRONICLE_TOOLTIP_SHIFT_DESC, parent = "tooltipInfo", new = true },
 	{ type = "button", name = L.CHRONICLE_OPEN, text = L.CHRONICLE_OPEN_BUTTON, func = function()
 		Chronicle.Open()
 	end },
 }
+
+P.BOOK_KEY = BOOK_KEY
+P.Day = Day
+P.Escape = Escape
+P.FIRST_PAGE_LINES = FIRST_PAGE_LINES
+P.HEADING_LINES = HEADING_LINES
+P.PAGE_LINES = PAGE_LINES
+P.Text = Text

@@ -168,6 +168,8 @@ Modules\RoutePlannerUI.lua
 Modules\Moments.lua
 Modules\Chronicle.xml
 Modules\Chronicle.lua
+Modules\ChronicleBook.lua
+Modules\ChronicleMemories.lua
 Modules\Landing.lua
 Modules\WorldReactions.lua
 Modules\WorldReactionsOverlayCreation.lua

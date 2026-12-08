@@ -157,8 +157,65 @@ local function OnQuestPinEnter(_, pin, questID)
 	GameTooltip:Show()
 end
 
+function Waypoint.IsQuestClickEnabled()
+	return Waypoint.db and Waypoint.db.enabled and Waypoint.db.questWaypoint and true or false
+end
+
+-- Toggles a quest waypoint (used by ForeverPlus's own turn-in question marks):
+-- sets a waypoint (driving arrow or Guiding Wind) on first click and clears it on a second click.
+function Waypoint.ToggleQuestPoint(mapID, x, y, name, questIDs)
+	if not Waypoint.IsQuestClickEnabled() then
+		return false
+	end
+	mapID, x, y = ns.Number(mapID), ns.Number(x), ns.Number(y)
+	if not (mapID and mapID > 0 and x and y and x >= 0 and x <= 100 and y >= 0 and y <= 100) then
+		return false
+	end
+	local nx, ny = x / 100, y / 100
+	local current = Waypoint.Target()
+	if current and current.mapID == mapID
+		and math.abs(current.x - nx) < 0.0005 and math.abs(current.y - ny) < 0.0005 then
+		Waypoint.Clear()
+		return false
+	end
+	local questID, questSet
+	if type(questIDs) == "table" then
+		for _, id in ipairs(questIDs) do
+			id = ns.Number(id)
+			if id and id > 0 then
+				questID = questID or id
+				questSet = questSet or {}
+				questSet[id] = true
+			end
+		end
+		if questSet and not next(questSet, next(questSet)) then
+			questSet = nil
+		end
+	else
+		local id = ns.Number(questIDs)
+		if id and id > 0 then
+			questID = id
+		end
+	end
+	return SetPoint(mapID, x, y, name, true, false, questID, questSet)
+end
+
 local function OnQuestEnded(_, _, questID)
-	if P.target and P.target.questID and ns.Number(questID) == P.target.questID then
+	local id = ns.Number(questID)
+	if not (P.target and id) then
+		return
+	end
+	if P.target.questIDs then
+		if P.target.questIDs[id] then
+			P.target.questIDs[id] = nil
+			local remaining = next(P.target.questIDs)
+			if not remaining then
+				Waypoint.Clear()
+			elseif P.target.questID == id then
+				P.target.questID = remaining
+			end
+		end
+	elseif P.target.questID and P.target.questID == id then
 		Waypoint.Clear()
 	end
 end
@@ -231,6 +288,9 @@ function Waypoint:OnOptionChanged(key)
 		return
 	end
 	self:Apply()
+	if (key == "enabled" or key == "questWaypoint") and ns.MapSymbols and ns.MapSymbols.Refresh then
+		ns.MapSymbols.Refresh()
+	end
 	if not (self.db.enabled and self.db.arrow) then
 		P.EndPreview(true)
 		P.Refresh()

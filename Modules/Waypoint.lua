@@ -73,7 +73,7 @@ function Waypoint.Bearing(px, py, tx, ty, width, height, facing)
 end
 
 
-local function SetPoint(mapID, x, y, name, allowArrowOnly, keepSuperTrack, questID)
+local function SetPoint(mapID, x, y, name, allowArrowOnly, keepSuperTrack, questID, questIDs)
 	local canSet = C_Map.CanSetUserWaypointOnMap(mapID)
 	if not canSet and not allowArrowOnly then
 		return false
@@ -90,7 +90,7 @@ local function SetPoint(mapID, x, y, name, allowArrowOnly, keepSuperTrack, quest
 	if P.EndPreview then
 		P.EndPreview(true)
 	end
-	P.target = { mapID = mapID, x = x / 100, y = y / 100, name = name, questID = questID }
+	P.target = { mapID = mapID, x = x / 100, y = y / 100, name = name, questID = questID, questIDs = questIDs }
 	P.Refresh()
 	if Waypoint.db.message then
 		ns.Print(L.WAYPOINT_SET, x, y, name and (" " .. name) or "")

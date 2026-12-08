@@ -421,7 +421,22 @@ local function QuestTurnInTooltip(tooltip, symbol)
 	for _, title in ipairs(symbol.data) do
 		tooltip:AddLine(title, 1, 1, 1, true)
 	end
+	if symbol.click then
+		GameTooltip_AddInstructionLine(tooltip, L.WAYPOINT_QUEST_CLICK)
+	end
 end
+
+local ClickQuestTurnIn = ns.Measured("Map symbols: quest turn-in click", function(symbol, button)
+	if button ~= "LeftButton" or (IsShiftKeyDown and IsShiftKeyDown()) then
+		return
+	end
+	local waypoint = ns:GetModule("Waypoint")
+	if not (waypoint and waypoint.ToggleQuestPoint and waypoint.IsQuestClickEnabled and waypoint.IsQuestClickEnabled()) then
+		return
+	end
+	GameTooltip:Hide()
+	waypoint.ToggleQuestPoint(symbol.mapID, symbol.targetX * 100, symbol.targetY * 100, symbol.data[1], symbol.questIDs)
+end)
 
 Symbols.AddSource(function(mapID, add)
 	-- Blizzard draws its own hand-in pins while its quest objectives filter is on.
@@ -442,21 +457,29 @@ Symbols.AddSource(function(mapID, add)
 
 	local bundled = ns.QuestieDB.Bundled()
 	local calendar = QuestCalendar.Read()
+	local continent = IsContinent(mapID)
+	local waypoint = ns:GetModule("Waypoint")
 	local pins = {}
-	local function AddPoint(id, x, y, zone)
+	local function AddPoint(id, x, y, zone, targetMapID, targetX, targetY)
 		if not QuestCalendar.Allows(calendar, id, zone) then return false end
 		x, y = ns.Number(x), ns.Number(y)
 		if not (x and y and x >= 0 and x <= 1 and y >= 0 and y <= 1) or (x == 0 and y == 0) then
 			return false
 		end
+		local tx, ty = ns.Number(targetX), ns.Number(targetY)
+		if not (tx and ty and tx >= 0 and tx <= 1 and ty >= 0 and ty <= 1) then
+			targetMapID, tx, ty = mapID, x, y
+		end
 		local key = ("%.5f:%.5f"):format(x, y)
 		local pin = pins[key]
 		if not pin then
-			pin = { x = x, y = y, titles = {}, quests = {} }
+			pin = { x = x, y = y, titles = {}, quests = {}, questIDs = {},
+				targetMapID = targetMapID or mapID, targetX = tx, targetY = ty }
 			pins[key] = pin
 		end
 		if not pin.quests[id] then
 			pin.quests[id] = true
+			pin.questIDs[#pin.questIDs + 1] = id
 			local title = Text(ready[id].title) or ns.QuestieDB.QuestName(bundled, id) or L.JOURNAL_QUEST_ID:format(id)
 			pin.titles[#pin.titles + 1] = title
 		end
@@ -467,32 +490,55 @@ Symbols.AddSource(function(mapID, add)
 	local clientPoints = C_QuestLog.GetQuestsOnMap and C_QuestLog.GetQuestsOnMap(mapID)
 	for _, point in ipairs(clientPoints or {}) do
 		local id = ns.Number(point.questID)
-		if ready[id] and not (point.isQuestStart or point.isMapIndicatorQuest)
-			and AddPoint(id, point.x, point.y, ns.Number(point.mapID) or mapID) then
-			fromClient[id] = true
+		if ready[id] and not (point.isQuestStart or point.isMapIndicatorQuest) then
+			local zone = ns.Number(point.mapID) or mapID
+			local tMap, tx, ty = mapID, point.x, point.y
+			if continent then
+				local wMap, wx, wy
+				if waypoint and waypoint.QuestPoint then
+					wMap, wx, wy = waypoint.QuestPoint(id)
+				end
+				if wMap and wMap ~= mapID and wx and wy then
+					tMap, tx, ty = wMap, wx, wy
+				elseif zone ~= mapID then
+					local rect = Rect(zone, mapID)
+					if rect and rect[1] < rect[2] and rect[3] < rect[4] then
+						local px, py = ns.Number(point.x), ns.Number(point.y)
+						local zx = px and (px - rect[1]) / (rect[2] - rect[1])
+						local zy = py and (py - rect[3]) / (rect[4] - rect[3])
+						if zx and zy and zx >= 0 and zx <= 1 and zy >= 0 and zy <= 1 then
+							tMap, tx, ty = zone, zx, zy
+						end
+					end
+				end
+			end
+			if AddPoint(id, point.x, point.y, zone, tMap, tx, ty) then
+				fromClient[id] = true
+			end
 		end
 	end
 	-- The bundled hand-in locations also work for quests missing from the client POIs.
 	if bundled then
-		local continent = IsContinent(mapID)
 		for id in pairs(ready) do
 			if not fromClient[id] then
 				for _, point in ipairs(bundled.Quest.Get(id, "turnInPoint") or {}) do
 					local zone, x, y = point[1], point[2] / 100, point[3] / 100
 					local rect = continent and zone ~= mapID and Rect(zone, mapID)
 					if zone == mapID then
-						AddPoint(id, x, y, zone)
+						AddPoint(id, x, y, zone, zone, x, y)
 					elseif rect and rect[1] < rect[2] and rect[3] < rect[4] then
-						AddPoint(id, rect[1] + x * (rect[2] - rect[1]), rect[3] + y * (rect[4] - rect[3]), zone)
+						AddPoint(id, rect[1] + x * (rect[2] - rect[1]), rect[3] + y * (rect[4] - rect[3]), zone, zone, x, y)
 					end
 				end
 			end
 		end
 	end
+	local clickable = waypoint and waypoint.IsQuestClickEnabled and waypoint.IsQuestClickEnabled() or false
 	for _, pin in pairs(pins) do
 		table.sort(pin.titles)
 		add(pin.x, pin.y, { kind = "questTurnIn", atlas = "QuestTurnin", size = 20, data = pin.titles,
-			tooltip = QuestTurnInTooltip })
+			mapID = pin.targetMapID, targetX = pin.targetX, targetY = pin.targetY, questIDs = pin.questIDs,
+			tooltip = QuestTurnInTooltip, click = clickable and ClickQuestTurnIn or nil })
 	end
 end)
 

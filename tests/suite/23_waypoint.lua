@@ -299,3 +299,248 @@ end)()
 	helpers:Update()
 	print("helpers open button macrotext and preclick OK")
 end)()
+
+;(function()
+	-- Own world map quest turn-in question marks: left-click sets/clears waypoint and drives arrow or Guiding Wind.
+	local wm, way, wind, symbols = ns:GetModule("WorldMap"), ns:GetModule("Waypoint"), ns:GetModule("GuidingWind"), ns.MapSymbols
+	local collect = uv(symbols.Count, "Collect")
+	local listeners = uv(ns.RegisterEvent, "listeners")
+	local saved = {
+		C_QuestLog = C_QuestLog,
+		GetCVarBool = GetCVarBool,
+		GetNumQuestLeaderBoards = GetNumQuestLeaderBoards,
+		Bundled = ns.QuestieDB.Bundled,
+		CanSet = C_Map.CanSetUserWaypointOnMap,
+		SetUserWp = C_Map.SetUserWaypoint,
+		ClearUserWp = C_Map.ClearUserWaypoint,
+		HasUserWp = C_Map.HasUserWaypoint,
+		GetUserWp = C_Map.GetUserWaypoint,
+		SuperTrackUser = C_SuperTrack.SetSuperTrackedUserWaypoint,
+		UiMapPoint = rawget(_G, "UiMapPoint"),
+		GetMapInfo = C_Map.GetMapInfo,
+		GetMapRect = C_Map.GetMapRectOnMap,
+		GetBestMap = C_Map.GetBestMapForUnit,
+		GetPlayerPos = C_Map.GetPlayerMapPosition,
+		GetMapSize = C_Map.GetMapWorldSize,
+		GetFacing = GetPlayerFacing,
+		IsShift = IsShiftKeyDown,
+		Print = ns.Print,
+		RefreshSymbols = symbols.Refresh,
+		AddInst = GameTooltip_AddInstructionLine,
+		NewTimer = ns.NewTimer,
+		InCombat = InCombatLockdown,
+		IsInInstance = IsInInstance,
+		questTurnIns = wm.db.questTurnIns,
+		wayEnabled = way.db.enabled,
+		wayQuest = way.db.questWaypoint,
+		wayArrow = way.db.arrow,
+		windEnabled = wind.db.enabled,
+		windAuto = wind.db.autoGusts,
+		windSound = wind.db.sound,
+	}
+
+	local userWp, superTrackedUser, shiftDown, canSetMap, symbolRefreshes = nil, false, false, true, 0
+	C_Map.CanSetUserWaypointOnMap = function() return canSetMap end
+	C_Map.SetUserWaypoint = function(point)
+		userWp = point
+		return true
+	end
+	C_Map.ClearUserWaypoint = function() userWp = nil end
+	C_Map.HasUserWaypoint = function() return userWp ~= nil end
+	C_Map.GetUserWaypoint = function() return userWp end
+	C_SuperTrack.SetSuperTrackedUserWaypoint = function(on) superTrackedUser = on end
+	_G.UiMapPoint = {
+		CreateFromCoordinates = function(mapID, x, y)
+			return { uiMapID = mapID, position = { x = x, y = y } }
+		end,
+	}
+	C_Map.GetMapInfo = function(id)
+		if id == 1415 then return { mapID = 1415, mapType = Enum.UIMapType.Continent, name = "Eastern Kingdoms" } end
+		return { mapID = id, mapType = Enum.UIMapType.Zone, name = "Westfall" }
+	end
+	C_Map.GetMapRectOnMap = function(child, parent)
+		if child == 1436 and parent == 1415 then return 0.4, 0.5, 0.7, 0.8 end
+	end
+	C_Map.GetBestMapForUnit = function() return 1436 end
+	C_Map.GetPlayerMapPosition = function(mapID)
+		if mapID == 1436 then return { GetXY = function() return 0.5, 0.5 end } end
+	end
+	C_Map.GetMapWorldSize = function() return 2000, 1500 end
+	GetPlayerFacing = function() return 0 end
+	IsShiftKeyDown = function() return shiftDown end
+	InCombatLockdown = function() return false end
+	IsInInstance = function() return false, "none" end
+	ns.Print = function() end
+	symbols.Refresh = function() symbolRefreshes = symbolRefreshes + 1 end
+	local timers = {}
+	ns.NewTimer = function(_, _, fn)
+		local handle = { cancelled = false, fn = fn }
+		function handle:Cancel() self.cancelled = true end
+		timers[#timers + 1] = handle
+		return handle
+	end
+
+	local entries = {
+		{ questID = 101, title = "Keeper of the Flame", isComplete = true },
+		{ questID = 102, title = "Red Silk Bandanas", isComplete = true },
+		{ questID = 103, title = "Westfall Stew", isComplete = true },
+	}
+	C_QuestLog = {
+		GetNumQuestLogEntries = function() return #entries end,
+		GetInfo = function(i) return entries[i] end,
+		IsComplete = function() return true end,
+		IsFailed = function() return false end,
+		GetQuestObjectives = function() return { { finished = true } } end,
+		GetQuestsOnMap = function(mapID)
+			if mapID == 1436 then
+				return {
+					{ questID = 101, x = 0.30, y = 0.86 },
+					{ questID = 102, x = 0.30, y = 0.86 },
+				}
+			end
+			return {}
+		end,
+		GetNextWaypoint = function() return nil end,
+		GetNextWaypointForMap = function() return nil end,
+		IsQuestFlaggedCompleted = function() return false end,
+		GetLogIndexForQuestID = function() return nil end,
+	}
+	ns.QuestieDB.Bundled = function()
+		return { Quest = { Get = function(id, field)
+			if field == "turnInPoint" and id == 103 then
+				return { { 1436, 56, 31 } }
+			end
+		end } }
+	end
+	GetCVarBool = function() return false end
+	GetNumQuestLeaderBoards = function() return 1 end
+
+	wm.db.questTurnIns = true
+	way.db.enabled, way.db.questWaypoint, way.db.arrow = true, true, true
+	wind.db.enabled, wind.db.autoGusts, wind.db.sound = false, true, false
+	way.Clear()
+
+	local function turnInPins(mapID)
+		local out = {}
+		for _, pin in ipairs(collect(mapID)) do
+			if pin.kind == "questTurnIn" then out[#out + 1] = pin end
+		end
+		table.sort(out, function(a, b) return a.x < b.x end)
+		return out
+	end
+
+	local zonePins = turnInPins(1436)
+	assert(#zonePins == 2, "two turn-in pins on Westfall map")
+	local multiPin, singlePin = zonePins[1], zonePins[2]
+	assert(type(multiPin.click) == "function" and type(singlePin.click) == "function",
+		"turn-in pins are clickable when questWaypoint is enabled")
+
+	-- Tooltip includes click hint when clickable
+	local lines = {}
+	local tip = { AddLine = function(_, text) lines[#lines + 1] = text end }
+	GameTooltip_AddInstructionLine = function(_, text) lines[#lines + 1] = text end
+	singlePin.tooltip(tip, singlePin)
+	assert(lines[#lines] == ns.L.WAYPOINT_QUEST_CLICK, "turn-in tooltip shows waypoint click hint")
+
+	-- Right-click and Shift+Left-click are ignored
+	singlePin.click(singlePin, "RightButton")
+	assert(way.Target() == nil, "right-click on turn-in pin ignored")
+	shiftDown = true
+	singlePin.click(singlePin, "LeftButton")
+	assert(way.Target() == nil, "shift-click on turn-in pin ignored")
+	shiftDown = false
+
+	-- Left-click sets waypoint + shows arrow when Guiding Wind is off
+	singlePin.click(singlePin, "LeftButton")
+	local goal = way.Target()
+	assert(goal and goal.mapID == 1436 and math.abs(goal.x - 0.56) < 1e-6 and math.abs(goal.y - 0.31) < 1e-6
+		and goal.name == "Westfall Stew" and goal.questID == 103, "left-click on turn-in pin sets named waypoint")
+	assert(userWp and userWp.uiMapID == 1436 and superTrackedUser == true, "sets and super-tracks game waypoint")
+	assert(_G.ForeverPlusWaypointArrow and _G.ForeverPlusWaypointArrow:IsShown(), "shows waypoint arrow when Guiding Wind is off")
+
+	-- Second left-click on the same pin clears the waypoint
+	singlePin.click(singlePin, "LeftButton")
+	assert(way.Target() == nil and userWp == nil and not _G.ForeverPlusWaypointArrow:IsShown(),
+		"second left-click on same turn-in pin clears waypoint and hides arrow")
+
+	-- With Guiding Wind enabled, left-click keeps arrow hidden, schedules auto-gust, and directs Guiding Wind to the turn-in
+	wind.db.enabled = true
+	wind:Apply()
+	singlePin.click(singlePin, "LeftButton")
+	assert(way.Target() ~= nil and not _G.ForeverPlusWaypointArrow:IsShown(),
+		"Guiding Wind suppresses waypoint arrow after turn-in click")
+	assert(wind.GetState().timerActive == true, "turn-in click schedules Guiding Wind auto-gust")
+	local okWind, windKind = wind.Summon(true)
+	assert(okWind and windKind == "waypoint" and wind.GetState().active, "Guiding Wind summons toward clicked turn-in")
+	singlePin.click(singlePin, "LeftButton")
+	assert(way.Target() == nil and wind.GetState().timerActive == false,
+		"toggling off turn-in waypoint cancels Guiding Wind auto-gust")
+	wind.db.enabled = false
+	wind:Apply()
+
+	-- Continent pin resolves to its zone map and zone coordinates (even if CanSetUserWaypointOnMap is false)
+	local contPins = turnInPins(1415)
+	assert(#contPins == 1, "bundled turn-in appears on continent map")
+	canSetMap = false
+	contPins[1].click(contPins[1], "LeftButton")
+	goal = way.Target()
+	assert(goal and goal.mapID == 1436 and math.abs(goal.x - 0.56) < 1e-6 and math.abs(goal.y - 0.31) < 1e-6,
+		"continent turn-in click targets zone map and works as arrow/wind-only when map disallows user waypoints")
+	canSetMap = true
+	way.Clear()
+
+	-- Shared turn-in pin (2 quests): stays active until every linked quest is turned in / removed
+	multiPin.click(multiPin, "LeftButton")
+	goal = way.Target()
+	assert(goal and goal.mapID == 1436 and math.abs(goal.x - 0.30) < 1e-6 and math.abs(goal.y - 0.86) < 1e-6
+		and goal.name == "Keeper of the Flame", "shared turn-in pin sets waypoint")
+	listeners.QUEST_TURNED_IN[way](way, "QUEST_TURNED_IN", 999)
+	assert(way.Target() ~= nil, "unrelated quest turn-in keeps shared turn-in waypoint")
+	listeners.QUEST_TURNED_IN[way](way, "QUEST_TURNED_IN", 101)
+	assert(way.Target() ~= nil, "turning in first of two quests keeps shared turn-in waypoint")
+	listeners.QUEST_REMOVED[way](way, "QUEST_REMOVED", 102)
+	assert(way.Target() == nil, "turning in/removing last linked quest clears shared turn-in waypoint")
+
+	-- Disabling questWaypoint removes click handler, tooltip hint, and refreshes map symbols
+	symbolRefreshes = 0
+	way.db.questWaypoint = false
+	way:OnOptionChanged("questWaypoint")
+	assert(symbolRefreshes == 1, "toggling questWaypoint refreshes map symbols")
+	local disabledPins = turnInPins(1436)
+	lines = {}
+	disabledPins[2].tooltip(tip, disabledPins[2])
+	assert(disabledPins[2].click == nil and lines[#lines] ~= ns.L.WAYPOINT_QUEST_CLICK,
+		"disabling questWaypoint removes turn-in click handler and tooltip hint")
+
+	-- Restore
+	way.Clear()
+	C_QuestLog = saved.C_QuestLog
+	GetCVarBool = saved.GetCVarBool
+	GetNumQuestLeaderBoards = saved.GetNumQuestLeaderBoards
+	ns.QuestieDB.Bundled = saved.Bundled
+	C_Map.CanSetUserWaypointOnMap = saved.CanSet
+	C_Map.SetUserWaypoint = saved.SetUserWp
+	C_Map.ClearUserWaypoint = saved.ClearUserWp
+	C_Map.HasUserWaypoint = saved.HasUserWp
+	C_Map.GetUserWaypoint = saved.GetUserWp
+	C_SuperTrack.SetSuperTrackedUserWaypoint = saved.SuperTrackUser
+	_G.UiMapPoint = saved.UiMapPoint
+	C_Map.GetMapInfo = saved.GetMapInfo
+	C_Map.GetMapRectOnMap = saved.GetMapRect
+	C_Map.GetBestMapForUnit = saved.GetBestMap
+	C_Map.GetPlayerMapPosition = saved.GetPlayerPos
+	C_Map.GetMapWorldSize = saved.GetMapSize
+	GetPlayerFacing = saved.GetFacing
+	IsShiftKeyDown = saved.IsShift
+	ns.Print = saved.Print
+	symbols.Refresh = saved.RefreshSymbols
+	GameTooltip_AddInstructionLine = saved.AddInst
+	ns.NewTimer = saved.NewTimer
+	InCombatLockdown = saved.InCombat
+	IsInInstance = saved.IsInInstance
+	wm.db.questTurnIns = saved.questTurnIns
+	way.db.enabled, way.db.questWaypoint, way.db.arrow = saved.wayEnabled, saved.wayQuest, saved.wayArrow
+	wind.db.enabled, wind.db.autoGusts, wind.db.sound = saved.windEnabled, saved.windAuto, saved.windSound
+	wind:Apply()
+	print("quest turn-in waypoint and guiding wind OK")
+end)()

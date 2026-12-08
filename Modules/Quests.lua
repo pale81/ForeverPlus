@@ -220,13 +220,49 @@ local markers = {} -- nameplate -> marker frame
 
 local Secret = ns.Secret
 
+-- Whether a QuestPlayer line of the tooltip names the player. In a group the game lists every member's objectives
+-- under their name; Forever names are "first surname" (UnitName returns both).
+local function IsOwnName(text)
+	if type(text) ~= "string" or Secret(text) then
+		return true
+	end
+	text = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):match("^%s*(.-)%s*$")
+	local name, surname = UnitName("player")
+	if type(name) ~= "string" or Secret(name) then
+		return true
+	end
+	return text == name or (type(surname) == "string" and not Secret(surname) and text == name .. " " .. surname)
+end
+
+-- A quest of the tooltip still asks something of the player: it is in the own log and not complete there.
+local function IsOwnOpenQuest(questID)
+	if not questID or not C_QuestLog.GetLogIndexForQuestID then
+		return true
+	end
+	return C_QuestLog.GetLogIndexForQuestID(questID) ~= nil and not C_QuestLog.IsComplete(questID)
+end
+
 -- The quest lines in the tooltip of the unit: "open" when one objective is not done (or has no count), "done" when
--- all of them are done (8/8), nil without quest lines; and the first open count, e.g. "3/8".
+-- all of them are done (8/8), nil without quest lines; and the first open count, e.g. "3/8". Only the player's own
+-- objectives count: those of group members and quests complete or missing in the own log are "done".
 local function QuestScan(unit, data)
 	data = data or C_TooltipInfo.GetUnit(unit)
 	local status, progress
+	local skipQuest, otherPlayer = false, false
 	for _, line in ipairs(data and data.lines or {}) do
-		if line.type == Enum.TooltipDataLineType.QuestObjective then
+		if line.type == Enum.TooltipDataLineType.QuestTitle then
+			skipQuest = not IsOwnOpenQuest(ns.Number(line.id))
+			otherPlayer = false
+			if skipQuest and status ~= "open" then
+				status = "done"
+			end
+		elseif line.type == Enum.TooltipDataLineType.QuestPlayer then
+			otherPlayer = not IsOwnName(line.leftText)
+		elseif line.type == Enum.TooltipDataLineType.QuestObjective and (skipQuest or otherPlayer) then
+			if status ~= "open" then
+				status = "done"
+			end
+		elseif line.type == Enum.TooltipDataLineType.QuestObjective then
 			local open = true
 			local text = line.leftText
 			if text and not Secret(text) then

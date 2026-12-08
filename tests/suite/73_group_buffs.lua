@@ -237,7 +237,21 @@
 	assert(bar and bar:IsShown(), "movable bar shown in 5-player party")
 	local editEntry = ns.editFrames and ns.editFrames.GroupBuffs
 	assert(editEntry and editEntry.frame == bar and bar.fpEditFrame, "bar is moved in Edit Mode")
-	assert(bar.docked == false, "bar mode is not docked")
+	do
+		-- In front of Blizzard's group frames (the raid container is HIGH).
+		local createBar = uv(uv(mod.OnLogin, "EnsureMovableBar"), "CreateBarFrame")
+		local savedCreate, savedEntry = CreateFrame, ns.editFrames.GroupBuffs
+		CreateFrame = function(kind, name, ...)
+			local f = savedCreate(kind, name, ...)
+			f.SetFrameStrata = function(self, v) self.strataSet = v end
+			f.SetFrameLevel = function(self, v) self.levelSet = v end
+			return f
+		end
+		local probe = createBar("ForeverPlusGroupBuffsProbe")
+		CreateFrame, ns.editFrames.GroupBuffs = savedCreate, savedEntry
+		_G.ForeverPlusGroupBuffsProbe = nil
+		assert(probe.strataSet == "HIGH" and (probe.levelSet or 0) >= 50, "bar sits in front of the group frames")
+	end
 
 	-- 2b. Only Edit Mode places the bar: refreshes leave it alone (they used to
 	-- yank a dragged bar back); Edit Mode previews all buffs outside a group.
@@ -445,23 +459,9 @@
 	mod.db.displayMode = "frame"
 	combat = true
 	oocQueue = {}
-	local savedCreate = CreateFrame
-	CreateFrame = function(kind, name, ...)
-		local f = savedCreate(kind, name, ...)
-		if name == "ForeverPlusGroupBuffsDockedBar" then
-			f.SetFrameStrata = function(self, v) self.strataSet = v end
-			f.SetFrameLevel = function(self, v) self.levelSet = v end
-		end
-		return f
-	end
 	mod:OnOptionChanged("displayMode")
-	CreateFrame = savedCreate
-	local dockedBar = mod.GetBar()
-	assert(dockedBar.strataSet == "HIGH" and (dockedBar.levelSet or 0) >= 50,
-		"bar sits in front of Blizzard's group frames (raid container is HIGH)")
-	assert(dockedBar and dockedBar.docked == true and dockedBar ~= bar,
-		"frame mode uses a dedicated docked bar separate from Mover")
-	assert(not bar:IsShown() and dockedBar:IsShown(), "docked bar shown while movable bar stays hidden")
+	assert(mod.GetBar() == bar and not bar:IsShown(),
+		"frame mode shows no second bar beside the member icons")
 	assert(mod.GetMemberOverlay(fakeRaidMember) == nil and #oocQueue == 1,
 		"member overlay creation deferred out of combat")
 

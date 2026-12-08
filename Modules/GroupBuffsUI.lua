@@ -1,5 +1,5 @@
 -- GroupBuffs: compact bar (moved in Edit Mode), optional group-frame
--- docking + per-member missing-buff indicators, Shift-gated tooltips with live
+-- per-member missing-buff icons, Shift-gated tooltips with live
 -- MODIFIER_STATE_CHANGED updates, direct context menu, lifecycle and options.
 local _, ns = ...
 local L = ns.L
@@ -11,9 +11,12 @@ local EvaluateGroup, ForgetRemovedUnitAuras = P.EvaluateGroup, P.ForgetRemovedUn
 local IsTrackedGroupUnit, PlainString = P.IsTrackedGroupUnit, P.PlainString
 local RebuildSpellNames, SafeBool = P.RebuildSpellNames, P.SafeBool
 
-local ICON_SIZE = 24
-local ICON_SPACING = 4
-local BAR_PADDING = 5
+-- Icons framed like the player's buffs (Visuals: "standalone" action art),
+-- the count of buffed players below each one like a buff's duration.
+local ICON_SIZE = 30
+local ICON_SPACING = 8
+local COUNT_GAP = 2
+local COUNT_HEIGHT = 12
 local MEMBER_ICON_PARTY = 13
 local MEMBER_ICON_COMPACT = 11
 local MEMBER_ICON_SPACING = 2
@@ -30,7 +33,6 @@ local COLOR_UNAVAIL = { 0.45, 0.45, 0.45 }
 local COLOR_CACHED = { 0.65, 0.82, 1.0 }
 
 local bar
-local dockBar
 local activeBar
 local eventFrame
 local hoveredOwner
@@ -332,22 +334,6 @@ local function MigrateDisplayPosition(frame)
 	end
 end
 
-local function FindGroupFrameAnchor(isRaid)
-	if isRaid then
-		if CompactRaidFrameContainer and not CompactRaidFrameContainer:IsForbidden() and CompactRaidFrameContainer:IsShown() then
-			return CompactRaidFrameContainer
-		end
-		return nil
-	end
-	if CompactPartyFrame and not CompactPartyFrame:IsForbidden() and CompactPartyFrame:IsShown() then
-		return CompactPartyFrame
-	end
-	if PartyFrame and not PartyFrame:IsForbidden() and PartyFrame:IsShown() then
-		return PartyFrame
-	end
-	return nil
-end
-
 local function OnClickDisplay(owner, mouseButton)
 	if mouseButton == "LeftButton" then
 		if GameTooltip and IsTooltipOwnedBy(owner) then
@@ -361,9 +347,6 @@ local function HideBars()
 	if bar then
 		bar:Hide()
 	end
-	if dockBar then
-		dockBar:Hide()
-	end
 	activeBar = nil
 end
 
@@ -373,15 +356,13 @@ local function CreateSlot(parent, index)
 	slot:EnableMouse(true)
 
 	local icon = slot:CreateTexture(nil, "ARTWORK")
-	icon:SetAllPoints()
-	icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+	icon:SetSize(ICON_SIZE, ICON_SIZE)
+	icon:SetPoint("CENTER")
 	slot.Icon = icon
+	ns.ApplyActionFrame(slot, icon, "standalone")
 
-	slot.Border = ns.CreatePixelBorder(slot, slot, 1, "OVERLAY", 5)
-
-	local count = slot:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmallOutline")
-	count:SetPoint("BOTTOMRIGHT", slot, "BOTTOMRIGHT", -1, 1)
-	count:SetJustifyH("RIGHT")
+	local count = slot:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	count:SetPoint("TOP", slot, "BOTTOM", 0, -COUNT_GAP)
 	slot.Count = count
 
 	slot:SetScript("OnEnter", ns.Measured("GroupBuffs: slot enter", function(self)
@@ -401,23 +382,14 @@ local function CreateSlot(parent, index)
 	return slot
 end
 
-local function CreateBarFrame(name, docked)
-	local frame = CreateFrame("Frame", name, UIParent, "TooltipBackdropTemplate")
+local function CreateBarFrame(name)
+	local frame = CreateFrame("Frame", name, UIParent)
 	frame:SetFrameStrata(BAR_STRATA)
 	frame:SetFrameLevel(BAR_LEVEL)
 	frame:SetClampedToScreen(true)
 	frame:EnableMouse(true)
-	if frame.NineSlice then
-		if frame.NineSlice.SetBorderColor and ns.PANEL_BORDER then
-			frame.NineSlice:SetBorderColor(ns.PANEL_BORDER[1], ns.PANEL_BORDER[2], ns.PANEL_BORDER[3], 1)
-		end
-		if frame.NineSlice.SetCenterColor then
-			frame.NineSlice:SetCenterColor(0.15, 0.17, 0.23, 0.92)
-		end
-	end
-	frame:SetSize(ICON_SIZE + BAR_PADDING * 2, ICON_SIZE + BAR_PADDING * 2)
+	frame:SetSize(ICON_SIZE, ICON_SIZE + COUNT_GAP + COUNT_HEIGHT)
 	frame.buffKey = false
-	frame.docked = docked
 	frame.Slots = {}
 	for i = 1, #BUFFS do
 		CreateSlot(frame, i)
@@ -443,13 +415,11 @@ local function CreateBarFrame(name, docked)
 		OnClickDisplay(self, mouseButton)
 	end))
 
-	if not docked then
-		MigrateDisplayPosition(frame)
-		-- Edit Mode shows a preview of all buffs, also outside a group.
-		ns:RegisterEditFrame(frame, EDIT_KEY, L.GROUPBUFFS_TITLE, DEFAULT_POINT, function()
-			RefreshNow()
-		end)
-	end
+	MigrateDisplayPosition(frame)
+	-- Edit Mode shows a preview of all buffs, also outside a group.
+	ns:RegisterEditFrame(frame, EDIT_KEY, L.GROUPBUFFS_TITLE, DEFAULT_POINT, function()
+		RefreshNow()
+	end)
 
 	frame:Hide()
 	return frame
@@ -457,16 +427,9 @@ end
 
 local function EnsureMovableBar()
 	if not bar then
-		bar = CreateBarFrame("ForeverPlusGroupBuffsBar", false)
+		bar = CreateBarFrame("ForeverPlusGroupBuffsBar")
 	end
 	return bar
-end
-
-local function EnsureDockedBar()
-	if not dockBar then
-		dockBar = CreateBarFrame("ForeverPlusGroupBuffsDockedBar", true)
-	end
-	return dockBar
 end
 
 local function VisibleStates(snapshot)
@@ -493,14 +456,13 @@ local function PreviewStates()
 end
 
 local function UpdateBar(snapshot)
-	if not GroupBuffs.db.enabled then
+	-- "frame" shows the missing buffs only on the members' own frames.
+	if not GroupBuffs.db.enabled or GroupBuffs.db.displayMode == "frame" then
 		HideBars()
 		return
 	end
-	local wantDock = GroupBuffs.db.displayMode == "frame"
-	local anchor = snapshot and wantDock and FindGroupFrameAnchor(snapshot.isRaid) or nil
 	local visible = VisibleStates(snapshot)
-	if not anchor and ns:IsEditModeActive() then
+	if ns:IsEditModeActive() then
 		visible = PreviewStates()
 	end
 	if #visible == 0 then
@@ -508,22 +470,8 @@ local function UpdateBar(snapshot)
 		return
 	end
 
-	local frame
-	if anchor then
-		frame = EnsureDockedBar()
-		if bar then
-			bar:Hide()
-		end
-		frame:ClearAllPoints()
-		frame:SetPoint("BOTTOMLEFT", anchor, "TOPLEFT", 0, 4)
-	else
-		frame = EnsureMovableBar()
-		if dockBar then
-			dockBar:Hide()
-		end
-		-- Its place belongs to Edit Mode alone (set on registration and drop).
-	end
-
+	-- Its place belongs to Edit Mode alone (set on registration and drop).
+	local frame = EnsureMovableBar()
 	for i = 1, #frame.Slots do
 		local slot = frame.Slots[i]
 		local state = visible[i]
@@ -531,29 +479,17 @@ local function UpdateBar(snapshot)
 			slot.buffKey = state.key
 			slot.Icon:SetTexture(state.icon)
 			slot:ClearAllPoints()
-			slot:SetPoint("LEFT", frame, "LEFT", BAR_PADDING + (i - 1) * (ICON_SIZE + ICON_SPACING), 0)
+			slot:SetPoint("TOPLEFT", frame, "TOPLEFT", (i - 1) * (ICON_SIZE + ICON_SPACING), 0)
+			local dim = not state.preview and not state.available
+			slot.Icon:SetDesaturated(dim)
+			slot.Icon:SetAlpha(dim and 0.45 or 1)
 			if state.preview then
-				slot.Icon:SetDesaturated(false)
-				slot.Icon:SetAlpha(1)
-				slot.Border:ShowColor(COLOR_UNAVAIL[1], COLOR_UNAVAIL[2], COLOR_UNAVAIL[3], 0.65)
 				slot.Count:SetText("")
-			elseif not state.available then
-				slot.Icon:SetDesaturated(true)
-				slot.Icon:SetAlpha(0.45)
-				slot.Border:ShowColor(COLOR_UNAVAIL[1], COLOR_UNAVAIL[2], COLOR_UNAVAIL[3], 0.65)
+			elseif dim then
 				slot.Count:SetText("-")
-				slot.Count:SetTextColor(0.65, 0.65, 0.65)
-			elseif #state.missing == 0 then
-				slot.Icon:SetDesaturated(false)
-				slot.Icon:SetAlpha(1)
-				slot.Border:ShowColor(COLOR_OK[1], COLOR_OK[2], COLOR_OK[3], 0.85)
-				slot.Count:SetText(("%d/%d"):format(#state.covered, #state.eligible))
-				slot.Count:SetTextColor(COLOR_OK[1], COLOR_OK[2], COLOR_OK[3])
+				slot.Count:SetTextColor(COLOR_UNAVAIL[1], COLOR_UNAVAIL[2], COLOR_UNAVAIL[3])
 			else
-				slot.Icon:SetDesaturated(false)
-				slot.Icon:SetAlpha(1)
-				local c = #state.covered > 0 and COLOR_PARTIAL or COLOR_MISSING
-				slot.Border:ShowColor(c[1], c[2], c[3], 0.95)
+				local c = #state.missing == 0 and COLOR_OK or #state.covered > 0 and COLOR_PARTIAL or COLOR_MISSING
 				slot.Count:SetText(("%d/%d"):format(#state.covered, #state.eligible))
 				slot.Count:SetTextColor(c[1], c[2], c[3])
 			end
@@ -564,8 +500,8 @@ local function UpdateBar(snapshot)
 		end
 	end
 
-	local width = BAR_PADDING * 2 + #visible * ICON_SIZE + math.max(0, #visible - 1) * ICON_SPACING
-	frame:SetSize(width, ICON_SIZE + BAR_PADDING * 2)
+	local width = #visible * ICON_SIZE + math.max(0, #visible - 1) * ICON_SPACING
+	frame:SetSize(width, ICON_SIZE + COUNT_GAP + COUNT_HEIGHT)
 	activeBar = frame
 	frame:Show()
 end

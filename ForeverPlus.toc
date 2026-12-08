@@ -227,6 +227,7 @@ Modules\TalentBuilds.lua
 Modules\Talents.lua
 Modules\TalentsPlanner.lua
 Modules\TalentsLinks.lua
+Modules\TalentsClassPreview.lua
 Modules\TalentsTrainerSpells.lua
 Modules\ProfessionPlan.lua
 Modules\ProfessionPlanPreview.lua

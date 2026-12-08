@@ -424,6 +424,8 @@ read_globals = {
 	"GetMinimapZoneText",
 	"NamePlateDriverFrame",
 	"GetActionBarToggles", "SetActionBarToggles", "MultiActionBar_Update", "ACTIONBARS_LABEL", "OPTION_SHOW_ACTION_BAR", "C_GameRules",
+	"CLASS_ICON_TCOORDS",
+	"C_CreatureInfo",
 	"NUM_MULTI_CAST_PAGES",
 	"MultiCastSummonSpellButton_Update",
 	"UnitPosition", "CheckInteractDistance",

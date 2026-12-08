@@ -11,6 +11,7 @@ local Talents = ns:NewModule("Talents", {
 	defaults = {
 		enabled = true,
 		planner = true,
+		classSwitch = true,
 		unspentBadge = true,
 		planNext = true,
 		-- "classFile:specID" -> { { id =, name =, ranks = { [nodeID] = planned rank }, order = { nodeID, … } }, … }:
@@ -284,10 +285,11 @@ local function ParseBuild(frame, text)
 	if version ~= C_Traits.GetLoadoutSerializationVersion() then
 		return nil, L.TALENTS_ERROR_VERSION
 	end
-	if specID ~= PlayerUtil.GetCurrentSpecID() then
+	local _, _, expectedSpecID = P.ViewingClass()
+	if specID ~= expectedSpecID then
 		return nil, L.TALENTS_ERROR_SPEC
 	end
-	local configID, treeID = frame:GetConfigID(), frame:GetTreeInfo().ID
+	local configID, treeID = P.ActiveConfigID(frame), P.ActiveTreeID(frame)
 	local content = frame:ReadLoadoutContent(stream, treeID)
 	return frame:ConvertToImportLoadoutEntryInfo(configID, treeID, content), nil, configID, treeID
 end
@@ -306,7 +308,8 @@ local function ShowBuildMenu(owner)
 					P.ActivatePlan(build.id)
 				end)
 			end
-			local presets = ns.TalentPresets and ns.TalentPresets[playerClass]
+			local viewClass = P.ViewingClass()
+			local presets = ns.TalentPresets and ns.TalentPresets[viewClass]
 			if presets and #presets > 0 then
 				root:CreateTitle(L.TALENTS_TEMPLATE_STANDARD)
 				for _, preset in ipairs(presets) do
@@ -340,3 +343,16 @@ P.SortTrainerSpells = SortTrainerSpells
 P.TalentsFrame = TalentsFrame
 P.playerClass = playerClass
 P.playerClassName = playerClassName
+P.ViewingClass = function()
+	return playerClass, playerClassName, PlayerUtil.GetCurrentSpecID()
+end
+P.IsPreviewing = function()
+	return false
+end
+P.ActiveConfigID = function(frame)
+	return frame and frame.GetConfigID and frame:GetConfigID()
+end
+P.ActiveTreeID = function(frame)
+	local info = frame and frame.GetTreeInfo and frame:GetTreeInfo()
+	return info and info.ID
+end

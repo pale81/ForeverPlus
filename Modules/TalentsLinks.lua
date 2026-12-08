@@ -162,7 +162,13 @@ local function OrderedNodes(nodes, rowOf)
 end
 
 local function ImportLink(frame, configID, text)
-	local trees, reason, orderCode = Talents.ParseLink(text, playerClass)
+	local viewClass, viewClassName
+	if P.IsPreviewing() then
+		viewClass, viewClassName = P.ViewingClass()
+	else
+		viewClass, viewClassName = playerClass, playerClassName
+	end
+	local trees, reason, orderCode = Talents.ParseLink(text, viewClass)
 	if not trees then
 		ns.Print(reason == "class" and L.TALENTS_LINK_CLASS or L.TALENTS_LINK_FORMAT)
 		return
@@ -175,7 +181,7 @@ local function ImportLink(frame, configID, text)
 		return
 	end
 	local order = orderCode and WowheadOrder(orderCode, trees, ordered)
-	local name = L.TALENTS_LINK_NAME:format(playerClassName or playerClass, unpack(points))
+	local name = L.TALENTS_LINK_NAME:format(viewClassName or viewClass, unpack(points))
 	if P.ApplyTemplate({ ranks = ranks, order = order }, name) and orderCode and not order then
 		ns.Print(L.TALENTS_LINK_ORDER_BAD)
 	end
@@ -185,7 +191,7 @@ end
 -- points allow, from the top row down and in a row from left to right; the rest stays in the plan.
 function P.ImportPlan()
 	local frame = TalentsFrame()
-	local configID = frame and frame.GetConfigID and frame:GetConfigID()
+	local configID = frame and P.ActiveConfigID(frame)
 	if not configID then
 		ns.Print(L.TALENTS_ERROR_CLOSED)
 		return
@@ -361,11 +367,18 @@ end
 
 function P.RecommendPlan()
 	local frame = TalentsFrame()
-	local configID = frame and frame:IsVisible() and frame:GetConfigID()
+	local configID = frame and frame:IsVisible() and P.ActiveConfigID(frame)
 	if not (Talents.db.enabled and Talents.db.planner and configID) then
 		return
 	end
-	local weights, treeName, tree, presetIndex = ns.StatWeights()
+	local viewClass = P.ViewingClass()
+	local previewing = P.IsPreviewing()
+	local weights, treeName, tree, presetIndex
+	if previewing then
+		weights, treeName, tree, presetIndex = {}, nil, 1, 1
+	else
+		weights, treeName, tree, presetIndex = ns.StatWeights()
+	end
 	local nodes, rowOf, names = TreeState(frame, configID)
 	local ordered = {}
 	for _, node in pairs(nodes) do
@@ -379,11 +392,11 @@ function P.RecommendPlan()
 		return a.ID < b.ID
 	end)
 
-	local presets = ns.TalentPresets and ns.TalentPresets[playerClass]
+	local presets = ns.TalentPresets and ns.TalentPresets[viewClass]
 	local preset = presets and presets[presetIndex or tree]
 	local targets = ns.TalentBuilds.ParseRanks(preset and preset.ranks)
 	-- Simulated worth of every talent point for this template; the stat comparison only knows plain stat bonuses.
-	local values = ns.TalentValues and ns.TalentValues[playerClass]
+	local values = ns.TalentValues and ns.TalentValues[viewClass]
 	local gains = values and values[presetIndex or tree] or RecommendationGains(configID, ordered, weights)
 	-- Use the audited allocation where it fits the character's learned points.
 	-- A local stat comparison cannot measure the effect on the entire build.
@@ -488,6 +501,10 @@ end
 -- Buys the planned ranks the points allow, in the order of the plan; Blizzard's talent window shows
 -- them as pending until they are confirmed with its button.
 function P.ApplyPlan()
+	if P.IsPreviewing() then
+		ns.Print(L.TALENTS_CLASS_PREVIEW_NO_APPLY)
+		return
+	end
 	local configID = C_ClassTalents.GetActiveConfigID()
 	local frame = TalentsFrame()
 	if InCombatLockdown() or not configID or not C_SpecializationInfo.HasPlayerEarnedATalentPoint()
@@ -569,7 +586,7 @@ end
 -- Mouse-over on the plan bar: the effects of everything planned and learned, added up per kind.
 local function ShowPlanSummary(owner)
 	local frame = TalentsFrame()
-	local configID = frame and frame.GetConfigID and frame:GetConfigID()
+	local configID = frame and P.ActiveConfigID(frame)
 	if not configID then
 		return
 	end
@@ -617,9 +634,24 @@ local function CreatePlanBar(frame)
 	bar.Apply = CreatePlanButton(bar, "common-icon-checkmark", L.TALENTS_PLAN_BUTTON_APPLY, L.TALENTS_PLAN_BUTTON_APPLY_DESC, function()
 		P.ApplyPlan()
 	end)
+	bar.Apply:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+		GameTooltip_AddColoredLine(GameTooltip, L.TALENTS_PLAN_BUTTON_APPLY, PLAN_COLOR)
+		GameTooltip_AddNormalLine(GameTooltip, P.IsPreviewing() and L.TALENTS_CLASS_PREVIEW_NO_APPLY or L.TALENTS_PLAN_BUTTON_APPLY_DESC)
+		GameTooltip:Show()
+	end)
+	bar.Class = CreateFrame("Button", nil, bar, "UIPanelButtonTemplate")
+	bar.Class:SetSize(96, 22)
+	bar.Class:SetPoint("LEFT", bar, "LEFT", 0, 0)
+	bar.Class:SetScript("OnClick", function(self)
+		if P.ShowClassMenu then
+			P.ShowClassMenu(self)
+		end
+	end)
+	AddButtonTip(bar.Class, L.TALENTS_CLASS_SWITCH, L.TALENTS_CLASS_SWITCH_TIP)
 	bar.Menu = CreateFrame("Button", nil, bar, "UIPanelButtonTemplate")
 	bar.Menu:SetSize(84, 22)
-	bar.Menu:SetPoint("LEFT", bar, "LEFT", 0, 0)
+	bar.Menu:SetPoint("LEFT", bar.Class, "RIGHT", 4, 0)
 	bar.Menu:SetScript("OnClick", ShowBuildMenu)
 	AddButtonTip(bar.Menu, L.TALENTS_BUILDS, L.TALENTS_PLAN_MENU_DESC)
 	bar.Apply:SetPoint("LEFT", bar.Menu, "RIGHT", 4, 0)
@@ -647,6 +679,9 @@ local function SetupPlanner(frame)
 	ns:RegisterEditFrame(P.planBar, "TalentPlan", L.TALENTS_PLAN, { PLAN_BAR_POINT[1], parent, PLAN_BAR_POINT[3], PLAN_BAR_POINT[4], PLAN_BAR_POINT[5] })
 	frame:HookScript("OnHide", function()
 		P.planBar:Hide()
+		if P.ResetPreviewClass then
+			P.ResetPreviewClass()
+		end
 	end)
 	EventRegistry:RegisterCallback("TalentButton.OnClick", OnTalentClick, Talents)
 	frame:HookScript("OnShow", QueuePlanUpdate)
@@ -659,4 +694,5 @@ local function SetupPlanner(frame)
 end
 
 -- For the Talents*.lua files loaded after this one.
+P.AddPlanRank = AddPlanRank
 P.SetupPlanner = SetupPlanner

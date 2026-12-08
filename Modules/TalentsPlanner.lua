@@ -14,20 +14,23 @@ local FIRST_TALENT_LEVEL, PLAN_MAX_LEVEL = 10, 60
 local PLAN_POINTS = PLAN_MAX_LEVEL - FIRST_TALENT_LEVEL + 1
 
 local function PlanKey()
-	return ("%s:%s"):format(playerClass, PlayerUtil.GetCurrentSpecID() or 0)
+	local viewClass, _, viewSpecID = P.ViewingClass()
+	return ("%s:%s"):format(viewClass, viewSpecID or 0)
 end
 
 -- The plans of this class and specialisation. What was stored before plans had names (the one plan with its
 -- order, the own templates of the class) is taken over once.
 function P.BuildList()
 	local key, db = PlanKey(), Talents.db
+	local viewClass = P.ViewingClass()
 	local list = db.builds[key]
 	if not list then
 		list = {}
 		db.builds[key] = list
 	end
 	-- The templates belong to the class: they wait until the game names the specialisation.
-	local plan, templates = db.plans and db.plans[key], PlayerUtil.GetCurrentSpecID() and db.templates and db.templates[playerClass]
+	local plan = db.plans and db.plans[key]
+	local templates = viewClass == playerClass and PlayerUtil.GetCurrentSpecID() and db.templates and db.templates[playerClass]
 	if plan or templates then
 		ns.TalentBuilds.Migrate(list, db, plan, db.planOrder and db.planOrder[key], templates, L.TALENTS_PLAN)
 		if db.plans then
@@ -184,11 +187,20 @@ local treeCache
 
 local function TreeState(frame, configID)
 	local cache = treeCache
-	if cache and cache.stamp == planStamp and cache.configID == configID and cache.frame == frame then
+	local previewing = P.IsPreviewing()
+	local viewClass = P.ViewingClass()
+	if cache and cache.stamp == planStamp and cache.configID == configID and cache.frame == frame
+		and cache.previewing == previewing and cache.viewClass == viewClass then
 		return cache.nodes, cache.rowOf, cache.names
 	end
-	local nodes, rowOf, names = BuildTreeState(frame, configID)
-	treeCache = { stamp = planStamp, configID = configID, frame = frame, nodes = nodes, rowOf = rowOf, names = names }
+	local nodes, rowOf, names
+	if previewing and P.PreviewTreeState then
+		nodes, rowOf, names = P.PreviewTreeState(configID)
+	else
+		nodes, rowOf, names = BuildTreeState(frame, configID)
+	end
+	treeCache = { stamp = planStamp, configID = configID, frame = frame, previewing = previewing,
+		viewClass = viewClass, nodes = nodes, rowOf = rowOf, names = names }
 	return nodes, rowOf, names
 end
 
@@ -510,11 +522,19 @@ local function UpdatePlan()
 		if P.planBar then
 			P.planBar:Hide()
 		end
+		if P.HidePreview then
+			P.HidePreview()
+		end
 		return
 	end
-	local configID = frame:GetConfigID()
-	local plan = CurrentPlan()
 	local enabled = Talents.db.enabled and Talents.db.planner
+	if not (enabled and Talents.db.classSwitch) and P.IsPreviewing() and P.ResetPreviewClass then
+		P.ResetPreviewClass()
+		return
+	end
+	local previewing = P.IsPreviewing()
+	local configID = P.ActiveConfigID(frame)
+	local plan = CurrentPlan()
 	local nodes, levels, nextID
 	if enabled and configID then
 		local rowOf, names
@@ -522,32 +542,39 @@ local function UpdatePlan()
 		local order, firstLevel = PlanOrder(nodes, rowOf, names, plan)
 		if Talents.db.planNext then
 			levels = ns.TalentOrder.LevelTexts(order, firstLevel)
-			nextID = order[1] and Talents.UnspentPoints() > 0 and order[1] or nil
+			nextID = (not previewing) and order[1] and Talents.UnspentPoints() > 0 and order[1] or nil
 		end
 	end
 	local pending = nodes and HasPending(nodes, plan) or false
-	for button in frame:EnumerateAllTalentButtons() do
-		HookPlanTooltip(button)
-		local nodeID = button.GetNodeID and button:GetNodeID()
-		local planned = enabled and nodeID and plan[nodeID]
-		if planned or button.fpPlan then
-			local overlay = PlanOverlay(button)
-			local node = planned and configID and C_Traits.GetNodeInfo(configID, nodeID)
-			if node and planned then
-				overlay.Text:SetFormattedText("%d/%d", planned, node.maxRanks)
-				overlay.Text:Show()
-				overlay.Tint:SetShown(planned > node.ranksPurchased)
-			else
-				overlay.Text:Hide()
-				overlay.Tint:Hide()
-			end
-			overlay.Level:SetText(levels and levels[nodeID] or "")
-			local isNext = nextID ~= nil and nodeID == nextID
-			overlay.Next:SetShown(isNext)
-			if isNext then
-				overlay.Pulse:Play()
-			else
-				overlay.Pulse:Stop()
+	if previewing and enabled and P.UpdatePreview then
+		P.UpdatePreview(frame, nodes or {}, levels, plan)
+	else
+		if P.HidePreview then
+			P.HidePreview()
+		end
+		for button in frame:EnumerateAllTalentButtons() do
+			HookPlanTooltip(button)
+			local nodeID = button.GetNodeID and button:GetNodeID()
+			local planned = enabled and nodeID and plan[nodeID]
+			if planned or button.fpPlan then
+				local overlay = PlanOverlay(button)
+				local node = planned and configID and C_Traits.GetNodeInfo(configID, nodeID)
+				if node and planned then
+					overlay.Text:SetFormattedText("%d/%d", planned, node.maxRanks)
+					overlay.Text:Show()
+					overlay.Tint:SetShown(planned > node.ranksPurchased)
+				else
+					overlay.Text:Hide()
+					overlay.Tint:Hide()
+				end
+				overlay.Level:SetText(levels and levels[nodeID] or "")
+				local isNext = nextID ~= nil and nodeID == nextID
+				overlay.Next:SetShown(isNext)
+				if isNext then
+					overlay.Pulse:Play()
+				else
+					overlay.Pulse:Stop()
+				end
 			end
 		end
 	end
@@ -556,14 +583,15 @@ local function UpdatePlan()
 		local planner = enabled and true or false
 		-- Without the planner the bar is only the menu, which then still exports.
 		P.planBar:SetShown(Talents.db.enabled and true or false)
+		local classWidth = P.UpdateClassButton and P.UpdateClassButton(planner) or 0
 		P.planBar.Menu:SetText(planner and P.ActiveBuild().name or L.TALENTS_EXPORT)
 		local menuWidth = ns.Number(P.planBar.Menu:GetTextWidth(), 60) + 24
 		P.planBar.Menu:SetWidth(menuWidth)
 		P.planBar.Apply:SetShown(planner)
 		P.planBar.Clear:SetShown(planner)
 		P.planBar.Counter:SetText(planner and Talents.CounterText(points, next(plan) ~= nil) or "")
-		P.planBar:SetWidth(menuWidth + 4 + PLAN_BUTTON_SIZE * 2 + 14 + ns.Number(P.planBar.Counter:GetStringWidth(), 0))
-		P.planBar.Apply:SetEnabled(pending)
+		P.planBar:SetWidth(classWidth + menuWidth + 4 + PLAN_BUTTON_SIZE * 2 + 14 + ns.Number(P.planBar.Counter:GetStringWidth(), 0))
+		P.planBar.Apply:SetEnabled(pending and not previewing)
 		P.planBar.Clear:SetEnabled(next(plan) ~= nil)
 	end
 end
@@ -579,7 +607,7 @@ end
 
 function P.SavePlanTemplate()
 	local frame = TalentsFrame()
-	local configID = frame and frame:IsVisible() and frame.GetConfigID and frame:GetConfigID()
+	local configID = frame and frame:IsVisible() and P.ActiveConfigID(frame)
 	if not configID then
 		ns.Print(L.TALENTS_TEMPLATE_BAD:format(L.TALENTS_TEMPLATE_CLOSED))
 		return
@@ -614,10 +642,11 @@ end
 -- Blizzard_ClassTalentImportExport.lua). Granted nodes stay granted, choice nodes keep their
 -- active entry.
 local function LoadoutString(frame, plan)
-	local configID, treeID = frame:GetConfigID(), frame:GetTreeInfo().ID
+	local configID, treeID = P.ActiveConfigID(frame), P.ActiveTreeID(frame)
+	local _, _, viewSpecID = P.ViewingClass()
 	local stream = ExportUtil.MakeExportDataStream()
 	stream:AddValue(8, C_Traits.GetLoadoutSerializationVersion())
-	stream:AddValue(16, PlayerUtil.GetCurrentSpecID() or frame:GetSpecID())
+	stream:AddValue(16, viewSpecID or (frame.GetSpecID and frame:GetSpecID()) or 0)
 	for _, value in ipairs(C_Traits.GetTreeHash(treeID)) do
 		stream:AddValue(8, value)
 	end
@@ -655,7 +684,7 @@ end
 -- The plan (and what is learned) as Blizzard's loadout text.
 function P.ExportPlan()
 	local frame = TalentsFrame()
-	if not frame or not frame.GetConfigID or not frame:GetConfigID() then
+	if not frame or not P.ActiveConfigID(frame) then
 		ns.Print(L.TALENTS_ERROR_CLOSED)
 		return
 	end
@@ -730,7 +759,7 @@ end
 -- only when all its talents exist in this tree and the rules allow it.
 function P.ApplyTemplate(preset, name)
 	local frame = TalentsFrame()
-	local configID = frame and frame:IsVisible() and frame.GetConfigID and frame:GetConfigID()
+	local configID = frame and frame:IsVisible() and P.ActiveConfigID(frame)
 	if not configID then
 		ns.Print(L.TALENTS_TEMPLATE_BAD:format(L.TALENTS_TEMPLATE_CLOSED))
 		return

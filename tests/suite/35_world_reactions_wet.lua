@@ -284,3 +284,55 @@
 
 	print("world reactions wet character OK")
 end)()
+
+;(function()
+	-- WorldReactions surfacing splash audio: attenuated local MP3s with native FileDataID fallback.
+	local wr = ns:GetModule("WorldReactions")
+	local p = ns.WorldReactionsPrivate
+	assert(p and p.WATER_SPLASH_SOUNDS and p.WATER_SPLASH_FALLBACK,
+		"WorldReactions exposes local water splash pool and native fallback pool")
+	assert(#p.WATER_SPLASH_SOUNDS == #p.WATER_SPLASH_FALLBACK and #p.WATER_SPLASH_SOUNDS == 10,
+		"local water splash pool matches all 10 native FileDataIDs")
+	for i, path in ipairs(p.WATER_SPLASH_SOUNDS) do
+		local id = p.WATER_SPLASH_FALLBACK[i]
+		assert(type(id) == "number" and type(path) == "string"
+			and path:find("LocalWaterSplash\\" .. id .. "%.mp3$"),
+			"water splash entry maps to matching local attenuated MP3: " .. tostring(path))
+	end
+
+	local savedPlayFile, savedAfter = PlaySoundFile, ns.After
+	local calls = {}
+	ns.After = function() end
+
+	-- Primary path plays local attenuated splash MP3 on SFX channel.
+	PlaySoundFile = function(file, channel)
+		calls[#calls + 1] = { file = file, channel = channel }
+		return true, #calls
+	end
+	wr.TriggerWater(true)
+	assert(#calls == 1 and type(calls[1].file) == "string"
+		and calls[1].file:find("LocalWaterSplash\\%d+%.mp3$") and calls[1].channel == "SFX",
+		"TriggerWater plays attenuated local splash MP3 on SFX channel")
+
+	-- Missing local MP3 falls back cleanly to native FileDataID on SFX channel.
+	calls = {}
+	PlaySoundFile = function(file, channel)
+		calls[#calls + 1] = { file = file, channel = channel }
+		if type(file) == "string" then return false end
+		return true, #calls
+	end
+	wr.TriggerWater(true)
+	assert(#calls == 2 and type(calls[1].file) == "string"
+		and type(calls[2].file) == "number" and calls[2].channel == "SFX",
+		"TriggerWater falls back to native splash FileDataID when local MP3 is absent")
+
+	local ov = _G.ForeverPlusWorldReactions
+	if ov then
+		for _ = 1, 35 do
+			local fn = ov:GetScript("OnUpdate")
+			if fn then fn(ov, 0.1) end
+		end
+	end
+	PlaySoundFile, ns.After = savedPlayFile, savedAfter
+	print("world reactions local water splash OK")
+end)()

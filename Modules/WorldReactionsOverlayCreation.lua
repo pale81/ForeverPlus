@@ -587,7 +587,7 @@ function WorldReactions.TriggerWater(isPreview)
 
 	P.audioGen = P.audioGen + 1
 	local gen = P.audioGen
-	PlayFromPool("waterSplash", WATER_SPLASH_SOUNDS)
+	PlayFromPool("waterSplash", WATER_SPLASH_SOUNDS, nil, P.WATER_SPLASH_FALLBACK)
 	ns.After("WorldReactions: water drip", WATER_DRIP_DELAY, function()
 		if gen ~= P.audioGen then
 			return

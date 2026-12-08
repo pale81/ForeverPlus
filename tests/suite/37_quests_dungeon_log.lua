@@ -359,6 +359,66 @@ do
 	end
 	assert(foundOption and foundOption.new == true, "dungeonLogQuests option marked with new = true")
 
+	-- 9. Quests that start inside an instance show an inside-instance pickup note and fall back to the entrance waypoint.
+	local journal = ns:GetModule("DungeonJournal")
+	local origBundled = ns.QuestieDB.Bundled
+	local origMapSymbols = ns.MapSymbols
+
+	ns.QuestieDB.Bundled = function()
+		return {
+			Quest = {
+				Get = function(id, field)
+					if id == 9004 and field == "startInside" then return true end
+					return nil
+				end,
+				GetAll = function() return nil end,
+			},
+		}
+	end
+	ns.MapSymbols = {
+		GetEntrance = function(instanceID)
+			if instanceID == 36 then return 1436, 0.425, 0.718 end
+		end,
+	}
+	local pt, ptCanSet, ptInside = journal.PickupPoint(9004, 36)
+	assert(ptInside == true and pt and pt[1] == 1436 and math.abs(pt[2] - 42.5) < 0.01 and math.abs(pt[3] - 71.8) < 0.01 and ptCanSet == true,
+		"PickupPoint resolves an inside-instance quest to the instance entrance")
+
+	local fakeInsideRow = {
+		quest = { id = 9004, name = "Inside Quest", level = 20, instanceID = 36, instanceName = "Deadmines" },
+		Text = { SetTextColor = function() end },
+		HighlightTexture = { Show = function() end, Hide = function() end },
+	}
+	local savedNormalLine, savedInstrLine = GameTooltip_AddNormalLine, GameTooltip_AddInstructionLine
+	GameTooltip_AddNormalLine = function(tip, text) tip:AddLine(text) end
+	GameTooltip_AddInstructionLine = function(tip, text) tip:AddLine(text) end
+	local enterHandler = shown[1]:GetScript("OnEnter")
+	enterHandler(fakeInsideRow)
+	GameTooltip_AddNormalLine, GameTooltip_AddInstructionLine = savedNormalLine, savedInstrLine
+	local sawInside, sawEntrance, sawEntranceClick, sawUnknown = false, false, false, false
+	for _, line in ipairs(tooltip.lines) do
+		if line == ns.L.JOURNAL_PICKUP_INSIDE then sawInside = true end
+		if line:find("Westfall", 1, true) and line:find("42.5", 1, true) then sawEntrance = true end
+		if line == ns.L.QUESTS_DUNGEON_LOG_ENTRANCE_CLICK then sawEntranceClick = true end
+		if line == ns.L.JOURNAL_PICKUP_UNKNOWN then sawUnknown = true end
+	end
+	assert(sawInside and sawEntrance and sawEntranceClick and not sawUnknown,
+		"inside-instance quest tooltip shows instance start and entrance waypoint hint instead of unknown")
+	userWp, mapShownID = nil, nil
+	clickHandler(fakeInsideRow, "LeftButton")
+	assert(userWp and userWp.uiMapID == 1436 and mapShownID == 1436,
+		"left-clicking an inside-instance quest sets waypoint to the instance entrance")
+
+	ns.MapSymbols = { GetEntrance = function() return nil end }
+	local ptNone, _, ptStillInside = journal.PickupPoint(9004, 36)
+	assert(ptNone == nil and ptStillInside == true, "inside-instance quest without entrance still reports inside=true")
+	printed = {}
+	clickHandler(fakeInsideRow, "LeftButton")
+	assert(printed[1] == ns.L.JOURNAL_PICKUP_INSIDE_MSG, "clicking inside-instance quest without entrance prints inside message")
+
+	ns.QuestieDB.Bundled = origBundled
+	ns.MapSymbols = origMapSymbols
+
 	-- Restore state cleanly.
 	way.Clear()
 	ns.DungeonJournalData.instances = saved.instances

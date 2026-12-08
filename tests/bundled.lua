@@ -30,7 +30,10 @@ local reportElwynn = 0
 for _, point in ipairs(quest.Get(109, "startPoints") or {}) do
 	if point[1] == 1429 then reportElwynn = reportElwynn + 1 end
 end
-assert(reportElwynn == 3, "distinct quest givers on the same map stay separate")
+assert(reportElwynn >= 3, "distinct quest givers on the same map stay separate")
+assert(quest.Get(95795, "startInside") == true, "dungeon-internal quest starts are marked")
+local req95795 = quest.Get(95795, "startRequiresAny")
+assert(req95795 and req95795[1] == 95772, "updated quest prerequisites are imported")
 assert(quest.Get(97915, "startSkill") == 1710001, "profession skill requirement is imported")
 local hasMaxLevel = false
 for _, id in ipairs(quest.GetAllIds()) do

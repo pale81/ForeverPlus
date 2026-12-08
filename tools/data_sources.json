@@ -28,11 +28,12 @@
     {
       "id": "everything-quests-mit-waypoints",
       "repository": "https://github.com/wheelbarrel00/EverythingQuests",
-      "commit": "fe5fe092b3fe53bf31d43b82d185a396ab5cb21c",
+      "commit": "21d6df51cacf4daeaa45a9805b649759464bfb01",
       "files": [
         "Data/QuestCoords_Forever.lua",
         "Data/QuestTurnIn_Forever.lua",
-        "Data/QuestAvailable_Forever.lua"
+        "Data/QuestAvailable_Forever.lua",
+        "Data/Dungeons_Forever.lua"
       ],
       "license": "MIT; attribution and license notices retained",
       "license_status": "upstream repository is MIT-licensed; includes a separate MIT notice for Forever quest data from AllTheThings. This does not independently grant rights to Blizzard-owned underlying game content.",

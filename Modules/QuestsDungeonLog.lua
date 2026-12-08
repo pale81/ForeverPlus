@@ -48,30 +48,6 @@ local function QuestTitle(id, bundled, fallback)
 		or L.JOURNAL_QUEST_ID:format(id)
 end
 
-local function PickupPoint(id)
-	local lib = ns.QuestieDB and ns.QuestieDB.Bundled and ns.QuestieDB.Bundled()
-	local starts = lib and lib.Quest and lib.Quest.Get(id, "startPoints")
-	local current = ns.Number(C_Map.GetBestMapForUnit("player"))
-	local best, bestRank, canSet
-	for _, point in ipairs(starts or {}) do
-		local mapID, x, y = point[1], point[2], point[3]
-		if type(mapID) == "number" and mapID > 0
-			and type(x) == "number" and x >= 0 and x <= 100
-			and type(y) == "number" and y >= 0 and y <= 100
-			and (x > 0 or y > 0) then
-			local supported = C_Map.CanSetUserWaypointOnMap(mapID)
-			local rank = supported and (mapID == current and 3 or 2) or 1
-			if not bestRank or rank > bestRank then
-				best, bestRank, canSet = point, rank, supported
-				if rank == 3 then
-					break
-				end
-			end
-		end
-	end
-	return best, canSet
-end
-
 local function OnRowEnter(self)
 	self.Text:SetTextColor(HOVER_R, HOVER_G, HOVER_B)
 	if self.HighlightTexture then
@@ -89,20 +65,28 @@ local function OnRowEnter(self)
 		GameTooltip:AddLine(L.QUESTS_DUNGEON_LOG_AVAILABLE:format(quest.instanceName), GRAY_FONT_COLOR:GetRGB())
 	end
 	Journal.AddQuestRequirements(quest.id, quest.name, QuestTitle)
-	local point, canSet = PickupPoint(quest.id)
-	if point then
-		local map = C_Map.GetMapInfo(point[1])
-		if map and Text(map.name) then
+	local point, canSet, inside = Journal.PickupPoint(quest.id, quest.instanceID)
+	if inside or point then
+		local map = point and C_Map.GetMapInfo(point[1])
+		local mapName = map and Text(map.name)
+		if inside or mapName then
 			GameTooltip_AddBlankLineToTooltip(GameTooltip)
-			GameTooltip_AddNormalLine(GameTooltip, L.JOURNAL_PICKUP:format(map.name, point[2], point[3]))
+		end
+		if inside then
+			GameTooltip_AddNormalLine(GameTooltip, L.JOURNAL_PICKUP_INSIDE)
+			if mapName then
+				GameTooltip_AddNormalLine(GameTooltip, L.JOURNAL_PICKUP_ENTRANCE:format(mapName, point[2], point[3]))
+			end
+		elseif mapName then
+			GameTooltip_AddNormalLine(GameTooltip, L.JOURNAL_PICKUP:format(mapName, point[2], point[3]))
 		end
 	end
 	GameTooltip_AddBlankLineToTooltip(GameTooltip)
 	if canSet then
-		GameTooltip_AddInstructionLine(GameTooltip, L.QUESTS_DUNGEON_LOG_CLICK)
+		GameTooltip_AddInstructionLine(GameTooltip, inside and L.QUESTS_DUNGEON_LOG_ENTRANCE_CLICK or L.QUESTS_DUNGEON_LOG_CLICK)
 	elseif point then
 		GameTooltip:AddLine(L.QUESTS_DUNGEON_LOG_MAP_ONLY, 0.68, 0.73, 0.81, true)
-	else
+	elseif not inside then
 		GameTooltip:AddLine(L.JOURNAL_PICKUP_UNKNOWN, 0.68, 0.73, 0.81, true)
 	end
 	if Quests.db.wowheadLink then
@@ -146,9 +130,9 @@ local function OnRowClick(self, button)
 		end
 		return
 	end
-	local point, canSet = PickupPoint(quest.id)
+	local point, canSet, inside = Journal.PickupPoint(quest.id, quest.instanceID)
 	if not point then
-		ns.PrintAlways(L.JOURNAL_PICKUP_UNKNOWN)
+		ns.PrintAlways(inside and L.JOURNAL_PICKUP_INSIDE_MSG or L.JOURNAL_PICKUP_UNKNOWN)
 		return
 	end
 	local mapID, x, y = point[1], point[2], point[3]
@@ -319,7 +303,7 @@ local function UpdateDungeonQuests()
 			for _, quest in ipairs(info.AvailableQuests(anchor.id)) do
 				local name = QuestTitle(quest.id, bundled, quest.fallbackName)
 				if MatchesFilter(filter, name, instanceName) then
-					rows[#rows + 1] = { id = quest.id, name = name, level = quest.level, instanceName = instanceName }
+					rows[#rows + 1] = { id = quest.id, name = name, level = quest.level, instanceID = anchor.id, instanceName = instanceName }
 				end
 			end
 			table.sort(rows, function(a, b)

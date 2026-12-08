@@ -27,9 +27,10 @@ CLASSES = (
     "armor", "weapon", "consumable", "container", "quest", "key",
     "miscellaneous", "projectile", "trade-goods", "recipe", "reagent", "quiver",
 )
-EVERYTHING_QUESTS_COMMIT = "fe5fe092b3fe53bf31d43b82d185a396ab5cb21c"
+EVERYTHING_QUESTS_COMMIT = "21d6df51cacf4daeaa45a9805b649759464bfb01"
 EVERYTHING_QUEST_FILES = ("QuestCoords_Forever.lua", "QuestTurnIn_Forever.lua", "QuestAvailable_Forever.lua")
 EVERYTHING_QUEST_HOLIDAYS = "QuestHolidays_Classic.lua"  # Also loaded by the upstream Camelot TOC.
+EVERYTHING_QUEST_DUNGEONS = "Dungeons_Forever.lua"
 ITEM_CLASSES = {
     "consumable": 0, "container": 1, "weapon": 2, "armor": 4,
     "reagent": 5, "projectile": 6, "trade-goods": 7, "recipe": 9,
@@ -46,7 +47,7 @@ ENTITY_FIELDS = {
               "exclusiveTo", "objectives", "triggerEnd", "finishedBy", "questLevel",
               "previewPoint", "turnInPoint", "startPoints", "startGate", "startRequiresAny",
               "startRequiresAll", "startExcluded", "startBlockedBy", "startParent",
-              "startSkill", "startMaxLevel"],
+              "startSkill", "startMaxLevel", "startInside"],
     "Npc": ["name", "subName", "spawns", "friendlyToFaction", "npcFlags", "questStarts", "questEnds"],
     "Item": ["name", "class", "subClass", "vendors", "npcDrops", "objectDrops", "itemDrops",
              "questRewards", "startQuest", "quality", "itemLevel", "requiredLevel", "icon", "equipLoc"],
@@ -145,7 +146,7 @@ def table_section(text: str, name: str) -> str:
     if start < 0:
         raise RuntimeError(f"QuestAvailable_Forever.lua has no {name} table")
     start += len(marker)
-    next_section = re.search(r"\n(?:gates|names|pre|preAll|excl|chain|parent|skill|minRep|maxRep|maxLevel) = \{", text[start:])
+    next_section = re.search(r"\n[A-Za-z_]+ = \{", text[start:])
     end = start + next_section.start() if next_section else text.find("\n}", start)
     if end < start:
         raise RuntimeError(f"could not delimit {name} table")
@@ -207,6 +208,20 @@ def parse_quest_values(payload: bytes, section: str, *, lists: bool = False, str
         elif re.fullmatch(r"\d+", value):
             result[quest_id] = int(value)
     return result
+
+
+def parse_dungeon_inside(payload: bytes) -> dict[int, bool]:
+    text = payload.decode("utf-8-sig")
+    inside: dict[int, bool] = {}
+    for line in text.splitlines():
+        match = re.match(r"\s*inside\s*=\s*\{(.*)\},?\s*$", line)
+        if not match:
+            continue
+        for quest_id in re.findall(r"\d+", match.group(1)):
+            inside[int(quest_id)] = True
+    if not inside:
+        raise RuntimeError("could not parse dungeon-internal quest starts")
+    return inside
 
 
 def parse_quest_holidays(payload: bytes) -> dict[int, list[int]]:
@@ -316,6 +331,10 @@ def main() -> int:
     for field, values in availability.items():
         for quest_id, value in values.items():
             quest_points.setdefault(quest_id, {})[field] = value
+    dungeons_payload = fetch_everything_quests(EVERYTHING_QUEST_DUNGEONS)
+    quest_hashes[EVERYTHING_QUEST_DUNGEONS] = hashlib.sha256(dungeons_payload).hexdigest()
+    for quest_id in parse_dungeon_inside(dungeons_payload):
+        quest_points.setdefault(quest_id, {})["startInside"] = True
     holidays_payload = fetch_everything_quests(EVERYTHING_QUEST_HOLIDAYS)
     quest_hashes[EVERYTHING_QUEST_HOLIDAYS] = hashlib.sha256(holidays_payload).hexdigest()
     holidays = {quest: rule for quest, rule in parse_quest_holidays(holidays_payload).items() if quest in quest_points}

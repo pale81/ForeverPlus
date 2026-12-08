@@ -61,7 +61,7 @@ local ICON_SIZE = 16
 local ICON_GAP = 5
 local EDGE = 2
 local UPDATE_DELAY = 0.05
-local FILL_ATLAS = "ui-castingbar-filling-standard"
+local FILL_ATLAS = "ui-castingbar-filling-applyingcrafting" -- blau wie die Atemleiste
 
 local bar
 local displayEntry

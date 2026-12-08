@@ -13,9 +13,10 @@ local campfires, forced = P.campfires, P.forced
 local emitterWindow, emitterButton
 local previewID, previewHandle
 local allEmittersProvider, emitterFilterTicker
-local emitterBulkInProgress
+local emitterBulkInProgress, emitterRestartTimer
 local emitterFilterToken, emitterDebounceToken = 0, 0
 local EMITTER_SEARCH_DELAY = 0.12
+local EMITTER_RESTART_DELAY = 0.25
 local EMITTER_SLICE_BUDGET = 0.5
 local EMITTER_DISTANCE_MARGIN = 100
 local EMITTER_KINDS = {
@@ -62,9 +63,38 @@ local function StopEmitterPreview()
 	if emitterWindow then emitterWindow.StopPreview:Disable() end
 end
 
+-- MuteSoundFile/UnmuteSoundFile do not stop already-playing SE3 ambient/weather
+-- loops, and toggling Sound_EnableAmbience only mutes the bus without restarting
+-- them. Restarting the sound system reloads active loops against the mute list.
+local function RestartEmitterSoundSystem()
+	if emitterRestartTimer then
+		emitterRestartTimer:Cancel()
+		emitterRestartTimer = nil
+	end
+	if type(Sound_GameSystem_RestartSoundSystem) ~= "function" then
+		return
+	end
+	StopEmitterPreview()
+	Sound_GameSystem_RestartSoundSystem()
+end
+
+local function QueueEmitterSoundRestart()
+	if type(Sound_GameSystem_RestartSoundSystem) ~= "function" then
+		return
+	end
+	if emitterRestartTimer then
+		emitterRestartTimer:Cancel()
+	end
+	emitterRestartTimer = ns.NewTimer("Minimap: restart emitter sound system", EMITTER_RESTART_DELAY, function()
+		emitterRestartTimer = nil
+		StopEmitterPreview()
+		Sound_GameSystem_RestartSoundSystem()
+	end)
+end
+
 local function SetEmitterMuted(id, mute)
 	local muted = MinimapCoords.db.mutedEmitters
-	if (muted[id] == true) == mute then return end
+	if (muted[id] == true) == mute then return false end
 	if mute then
 		if previewID == id then StopEmitterPreview() end
 		MuteSoundFile(id)
@@ -72,6 +102,7 @@ local function SetEmitterMuted(id, mute)
 		UnmuteSoundFile(id)
 	end
 	muted[id] = mute and true or nil
+	return true
 end
 
 local function UpdateEmitterBulkButton()
@@ -435,12 +466,18 @@ local function ToggleEmitterMatches(button)
 	local matches = emitterWindow.Matches
 	if emitterBulkInProgress or not matches or #matches == 0 then return end
 	local mute = button.mute
+	local changed = false
 	emitterBulkInProgress = true
 	button:Disable()
 	ns.RunSliced("Minimap: set mute for emitter results", #matches, function(index)
-		SetEmitterMuted(matches[index][1], mute)
+		if SetEmitterMuted(matches[index][1], mute) then
+			changed = true
+		end
 	end, function()
 		emitterBulkInProgress = false
+		if changed then
+			RestartEmitterSoundSystem()
+		end
 		if not emitterWindow:IsShown() then return end
 		if emitterWindow.MutedOnly:GetChecked() then
 			RefreshEmitters(true)
@@ -507,7 +544,9 @@ local function InitEmitterRow(row, file)
 				return
 			end
 			local checked = self:GetChecked() == true
-			SetEmitterMuted(id, checked)
+			if SetEmitterMuted(id, checked) then
+				QueueEmitterSoundRestart()
+			end
 			preview:SetEnabled(not checked)
 			if emitterWindow.MutedOnly:GetChecked() then
 				RefreshEmitters(true)

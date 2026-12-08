@@ -106,6 +106,7 @@ for _, part in ipairs({
 	"47_movie_mode.lua",
 	"48_quest_mob_arrow.lua",
 	"49_talent_class_switch.lua",
+	"50_emitter_ambience_reload.lua",
 	"56_mover_actionbars.lua",
 	"70_tooltip_spell_efficiency.lua",
 	"69_totem_bar_colors.lua",

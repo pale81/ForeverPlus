@@ -13,6 +13,7 @@ local Mover = ns:NewModule("Mover", {
 		enabled = true,
 		multiWindow = true,
 		centerButton = true,
+		actionBarToggles = true,
 	},
 })
 

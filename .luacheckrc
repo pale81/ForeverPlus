@@ -423,6 +423,7 @@ read_globals = {
 	"SendMail", "SendMailFrame_Update", "ClickSendMailItemButton", "HasSendMailItem", "ATTACHMENTS_MAX_SEND",
 	"GetMinimapZoneText",
 	"NamePlateDriverFrame",
+	"GetActionBarToggles", "SetActionBarToggles", "MultiActionBar_Update", "ACTIONBARS_LABEL", "OPTION_SHOW_ACTION_BAR", "C_GameRules",
 	"NUM_MULTI_CAST_PAGES",
 	"MultiCastSummonSpellButton_Update",
 	"UnitPosition", "CheckInteractDistance",

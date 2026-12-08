@@ -96,6 +96,7 @@ end
 
 function Mover:OnLogin()
 	ns.OnAddOnLoaded("Blizzard_EditMode", P.SetupEditModeDialog)
+	ns.OnAddOnLoaded("Blizzard_EditMode", P.SetupEditModeActionBars)
 	-- The panel manager's delegate frame is local and forbidden; its public entry
 	-- points position the panels synchronously, so re-apply right after them.
 	local applyAll = ns.Measured("Mover: ApplyAllShown", ApplyAllShown)
@@ -143,6 +144,8 @@ function Mover:OnOptionChanged(key, value)
 		if P.editModeCenter then
 			P.editModeCenter:SetShown(value)
 		end
+	elseif key == "actionBarToggles" and P.RefreshActionBarPanel then
+		P.RefreshActionBarPanel()
 	end
 	self:Refresh()
 	if key == "multiWindow" then
@@ -255,6 +258,7 @@ Mover.options = {
 	{ key = "enabled", type = "toggle", name = L.MOVER_ENABLE, desc = L.MOVER_ENABLE_DESC },
 	{ key = "multiWindow", type = "toggle", name = L.MOVER_MULTI, desc = L.MOVER_MULTI_DESC },
 	{ key = "centerButton", type = "toggle", name = L.MOVER_CENTER_OPTION, desc = L.MOVER_CENTER_OPTION_DESC },
+	{ key = "actionBarToggles", type = "toggle", name = L.MOVER_ACTIONBARS_OPTION, desc = L.MOVER_ACTIONBARS_OPTION_DESC, new = true },
 }
 
 ---------------------------------------------------------------------------

@@ -26,6 +26,7 @@ Core\WidgetsBubble.lua
 Core\QuestieDB.lua
 Core\Mover.lua
 Core\MoverWindows.lua
+Core\MoverActionBars.lua
 
 Modules\Chat.lua
 Modules\ChatMessageFilters.lua

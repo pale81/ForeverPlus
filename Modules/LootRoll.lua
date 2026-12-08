@@ -2,7 +2,7 @@
 -- with slim, stacked quality-coloured bars showing a live countdown bar, spark,
 -- item tooltip/comparison, upgrade arrow, Need/Greed/Transmog/Disenchant/Pass
 -- buttons with voter counts and class-coloured player lists, BoP/BoE tag,
--- Shift-click confirmation bypass and optional automatic Greed on worse BoP gear.
+-- Shift-click confirmation bypass and optional automatic Greed on worse gear.
 -- Positioned in Edit Mode.
 local _, ns = ...
 local P = {} -- shared with the LootRoll*.lua files after this one in ForeverPlus.toc
@@ -440,16 +440,16 @@ local function OnRollButtonClick(button)
 end
 
 ---------------------------------------------------------------------------
--- Automatic Greed on BoP gear that is worse than what is worn
+-- Automatic Greed on gear (BoP and BoE) that is worse than what is worn
 ---------------------------------------------------------------------------
 local GREED = 2
 local AUTO_GREED_TRIES = 3
 local autoGreeded = {}
 
--- "greed" for a BoP item with a Greed option and a rating below the worn item it would replace, "wait" while the
+-- "greed" for an item with a Greed option and a rating below the worn item it would replace, "wait" while the
 -- rating loads (nil), otherwise nil. `rating` is ns.ItemLinkRating: a number, false (never compared) or nil.
-local function AutoGreedDecision(bop, canGreed, rating)
-	if not (bop and canGreed) then
+local function AutoGreedDecision(canGreed, rating)
+	if not canGreed then
 		return nil
 	end
 	if rating == nil then
@@ -462,16 +462,20 @@ end
 
 local function TryAutoGreed(rollID, tries)
 	if not LootRoll.db.autoGreedWorseBoP or not activeByRollID[rollID] or cancelledRolls[rollID]
-		or autoGreeded[rollID] or not (ConfirmLootRoll and ns.ItemLinkRating) then
+		or autoGreeded[rollID] or not ns.ItemLinkRating then
 		return
 	end
 	local _, _, _, _, bop, _, canGreed = GetLootRollItemInfo(rollID)
+	local rollFunc = bop and ConfirmLootRoll or RollOnLoot
+	if not rollFunc then
+		return
+	end
 	local link = GetLootRollItemLink(rollID)
-	local decision = AutoGreedDecision(bop, canGreed, ns.ItemLinkRating(link))
+	local decision = AutoGreedDecision(canGreed, ns.ItemLinkRating(link))
 	if decision == "greed" then
 		autoGreeded[rollID] = true
-		-- BoP: confirm directly, as Shift-click does, so no bind dialog appears.
-		ConfirmLootRoll(rollID, GREED)
+		-- BoP: confirm directly, as Shift-click does, so no bind dialog appears; BoE: regular RollOnLoot.
+		rollFunc(rollID, GREED)
 		ns.Print(L.LOOTROLL_AUTO_GREED_DONE, link)
 	elseif decision == "wait" and (tries or 0) < AUTO_GREED_TRIES then
 		ns.After("LootRoll: auto greed", 1, function()

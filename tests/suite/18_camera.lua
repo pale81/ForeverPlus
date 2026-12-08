@@ -682,17 +682,16 @@ end)()
 	print("compact loot roll frames OK")
 end)()
 ;(function()
-	-- Automatic Greed on BoP gear that is worse than the worn gear (Modules/LootRoll.lua)
+	-- Automatic Greed on gear (BoP and BoE) that is worse than the worn gear (Modules/LootRoll.lua)
 	local lr = ns:GetModule("LootRoll")
 	local decide = lr._AutoGreedDecision
-	assert(lr.db.autoGreedWorseBoP == true, "auto greed on worse BoP is on by default")
-	assert(decide(true, true, -3) == "greed", "worse BoP with Greed option: greed")
-	assert(decide(true, true, -0.005) == nil, "equal rating within tolerance: no roll")
-	assert(decide(true, true, 2) == nil, "upgrade: no roll")
-	assert(decide(true, true, false) == nil, "never compared (other armor type): no roll")
-	assert(decide(true, true, nil) == "wait", "rating still loading: wait")
-	assert(decide(false, true, -3) == nil, "BoE: no roll")
-	assert(decide(true, false, -3) == nil, "no Greed option: no roll")
+	assert(lr.db.autoGreedWorseBoP == true, "auto greed on worse gear is on by default")
+	assert(decide(true, -3) == "greed", "worse gear with Greed option: greed")
+	assert(decide(true, -0.005) == nil, "equal rating within tolerance: no roll")
+	assert(decide(true, 2) == nil, "upgrade: no roll")
+	assert(decide(true, false) == nil, "never compared (other armor type): no roll")
+	assert(decide(true, nil) == "wait", "rating still loading: wait")
+	assert(decide(false, -3) == nil, "no Greed option: no roll")
 	lr._ResetStateForTests()
 
 	local saved = { GetLootRollItemInfo, GetLootRollItemLink, GetLootRollTimeLeft, RollOnLoot, ConfirmLootRoll, ns.ItemLinkRating,
@@ -704,6 +703,7 @@ end)()
 		[203] = { bop = true, canGreed = true, link = "|Hitem:30003|h[Better BoP]|h", rating = 5 },
 		[204] = { bop = true, canGreed = true, link = "|Hitem:30004|h[Loading BoP]|h", rating = nil },
 		[205] = { bop = true, canGreed = true, link = "|Hitem:30005|h[Late BoP]|h", rating = nil, later = -1 },
+		[206] = { bop = false, canGreed = true, link = "|Hitem:30006|h[Uncompared BoE]|h", rating = false },
 	}
 	GetLootRollItemInfo = function(id)
 		local r = rolls[id]
@@ -726,27 +726,29 @@ end)()
 		end
 	end
 
-	for id = 201, 205 do
+	for id = 201, 206 do
 		lr:START_LOOT_ROLL("START_LOOT_ROLL", id, 60000)
 	end
 	assert(#confirmed == 2 and confirmed[1][1] == 201 and confirmed[1][2] == 2 and confirmed[2][1] == 205,
-		"Greed confirmed only for worse BoP items, also once the rating has loaded")
-	assert(#rolled == 0, "no unconfirmed rolls (no bind dialog)")
+		"Greed confirmed directly for worse BoP items, also once the rating has loaded")
+	assert(#rolled == 1 and rolled[1][1] == 202 and rolled[1][2] == 2,
+		"Greed rolled via RollOnLoot for worse BoE items")
 	assert(ratingCalls[204] == 4, "a rating that never loads is retried three times, then left alone")
-	assert(#lr._activeBars == 5, "bars stay visible for all rolls")
+	assert(#lr._activeBars == 6, "bars stay visible for all rolls")
 
-	-- Option off rolls nothing.
+	-- Option off rolls nothing (neither BoP nor BoE).
 	lr._ResetStateForTests()
-	confirmed = {}
+	confirmed, rolled = {}, {}
 	ns.SetOption("LootRoll", "autoGreedWorseBoP", false)
 	lr:START_LOOT_ROLL("START_LOOT_ROLL", 201, 60000)
-	assert(#confirmed == 0, "option off: no automatic Greed")
+	lr:START_LOOT_ROLL("START_LOOT_ROLL", 202, 60000)
+	assert(#confirmed == 0 and #rolled == 0, "option off: no automatic Greed")
 	ns.SetOption("LootRoll", "autoGreedWorseBoP", true)
 
 	lr._ResetStateForTests()
 	GetLootRollItemInfo, GetLootRollItemLink, GetLootRollTimeLeft, RollOnLoot, ConfirmLootRoll, ns.ItemLinkRating = unpack(saved, 1, 6)
 	ns.RewardComparisonState = saved[7]
-	print("auto greed on worse BoP OK")
+	print("auto greed on worse gear OK")
 end)()
 ;(function()
 	-- MapSymbols slicing, RecipeRadar targeted invalidation + scan budget, Camera state reuse,

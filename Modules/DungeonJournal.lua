@@ -264,14 +264,9 @@ local function Tooltip(button, title, note)
 	if note then GameTooltip:AddLine(note, GRAY_FONT_COLOR:GetRGB()) end
 end
 
--- Keep the known pickup location in the tooltip even if the game cannot put a pin there.
--- When a quest starts inside an instance, fall back to the instance entrance if known.
-function Journal.PickupPoint(id, instanceID)
-	local lib = ns.QuestieDB and ns.QuestieDB.Bundled and ns.QuestieDB.Bundled()
-	local starts = lib and lib.Quest and lib.Quest.Get(id, "startPoints")
-	local current = ns.Number(C_Map.GetBestMapForUnit("player"))
+local function BestPoint(points, current)
 	local best, bestRank, canSet
-	for _, point in ipairs(starts or {}) do
+	for _, point in ipairs(points or {}) do
 		local mapID, x, y = point[1], point[2], point[3]
 		if type(mapID) == "number" and mapID > 0
 			and type(x) == "number" and x >= 0 and x <= 100
@@ -285,6 +280,42 @@ function Journal.PickupPoint(id, instanceID)
 			end
 		end
 	end
+	return best, canSet
+end
+
+local egStartIndex, egStartSource
+local function EGStartPoints(id)
+	local npcs = ns.QuestData and ns.QuestData.npcs
+	if not npcs then return nil end
+	if npcs ~= egStartSource then
+		egStartSource, egStartIndex = npcs, {}
+		for _, rec in pairs(npcs) do
+			local mapID, x, y, offers = rec[2], rec[3], rec[4], rec[5]
+			if type(mapID) == "number" and mapID > 0 and type(x) == "number" and type(y) == "number" and type(offers) == "table" then
+				for _, qid in ipairs(offers) do
+					local list = egStartIndex[qid]
+					if not list then
+						list = {}
+						egStartIndex[qid] = list
+					end
+					list[#list + 1] = { mapID, x, y }
+				end
+			end
+		end
+	end
+	return egStartIndex[id]
+end
+
+-- Keep the known pickup location in the tooltip even if the game cannot put a pin there.
+-- Checks outdoor givers, item-drop points, player-recorded EG givers, and instance entrances.
+function Journal.PickupPoint(id, instanceID)
+	local lib = ns.QuestieDB and ns.QuestieDB.Bundled and ns.QuestieDB.Bundled()
+	local current = ns.Number(C_Map.GetBestMapForUnit("player"))
+	local best, canSet = BestPoint(lib and lib.Quest and lib.Quest.Get(id, "startPoints"), current)
+	if best then return best, canSet, false end
+	best, canSet = BestPoint(lib and lib.Quest and lib.Quest.Get(id, "startDropPoint"), current)
+	if best then return best, canSet, "drop" end
+	best, canSet = BestPoint(EGStartPoints(id), current)
 	if best then return best, canSet, false end
 	if not (lib and lib.Quest and lib.Quest.Get(id, "startInside")) then
 		return nil, nil, false
@@ -368,7 +399,8 @@ local function QuestTooltip(row)
 		if text then GameTooltip:AddLine(text, 0.85, 0.85, 0.85, true) end
 	end
 	Journal.AddQuestRequirements(quest.id, quest.name)
-	local point, canSet, inside = Journal.PickupPoint(quest.id, P.selection)
+	local point, canSet, kind = Journal.PickupPoint(quest.id, P.selection)
+	local inside = kind == true
 	if inside or point then
 		local map = point and C_Map.GetMapInfo(point[1])
 		local mapName = map and Text(map.name)
@@ -381,7 +413,8 @@ local function QuestTooltip(row)
 				GameTooltip_AddNormalLine(GameTooltip, L.JOURNAL_PICKUP_ENTRANCE:format(mapName, point[2], point[3]))
 			end
 		elseif mapName then
-			GameTooltip_AddNormalLine(GameTooltip, L.JOURNAL_PICKUP:format(mapName, point[2], point[3]))
+			local label = kind == "drop" and L.JOURNAL_PICKUP_DROP or L.JOURNAL_PICKUP
+			GameTooltip_AddNormalLine(GameTooltip, label:format(mapName, point[2], point[3]))
 		end
 	end
 	GameTooltip_AddBlankLineToTooltip(GameTooltip)
@@ -424,9 +457,9 @@ local function OpenQuest(row, button)
 	if not quest then return end
 	GameTooltip:Hide()
 	if Journal.db.questWaypoint and button ~= "RightButton" then
-		local point, canSet, inside = Journal.PickupPoint(quest.id, P.selection)
+		local point, canSet, kind = Journal.PickupPoint(quest.id, P.selection)
 		if not point then
-			ns.PrintAlways(inside and L.JOURNAL_PICKUP_INSIDE_MSG or L.JOURNAL_PICKUP_UNKNOWN)
+			ns.PrintAlways(kind == true and L.JOURNAL_PICKUP_INSIDE_MSG or L.JOURNAL_PICKUP_UNKNOWN)
 		elseif not canSet or not ns:GetModule("Waypoint").SetOnMap(point[1], point[2], point[3], quest.name) then
 			ns.PrintAlways(L.JOURNAL_PICKUP_UNAVAILABLE)
 		end

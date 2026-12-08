@@ -202,7 +202,7 @@ local function QuestMapID(questID, shippedMap)
 	local db = ns.BundledDatabaseAPI
 	local quest = db and db.Quest
 	if quest and quest.Get then
-		for _, field in ipairs({ "startPoints", "turnInPoint" }) do
+		for _, field in ipairs({ "startPoints", "startDropPoint", "turnInPoint" }) do
 			local points = quest.Get(questID, field)
 			local first = type(points) == "table" and points[1]
 			local mapID = type(first) == "table" and ns.Number(first[1])

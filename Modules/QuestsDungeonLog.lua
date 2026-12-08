@@ -65,7 +65,8 @@ local function OnRowEnter(self)
 		GameTooltip:AddLine(L.QUESTS_DUNGEON_LOG_AVAILABLE:format(quest.instanceName), GRAY_FONT_COLOR:GetRGB())
 	end
 	Journal.AddQuestRequirements(quest.id, quest.name, QuestTitle)
-	local point, canSet, inside = Journal.PickupPoint(quest.id, quest.instanceID)
+	local point, canSet, kind = Journal.PickupPoint(quest.id, quest.instanceID)
+	local inside = kind == true
 	if inside or point then
 		local map = point and C_Map.GetMapInfo(point[1])
 		local mapName = map and Text(map.name)
@@ -78,7 +79,8 @@ local function OnRowEnter(self)
 				GameTooltip_AddNormalLine(GameTooltip, L.JOURNAL_PICKUP_ENTRANCE:format(mapName, point[2], point[3]))
 			end
 		elseif mapName then
-			GameTooltip_AddNormalLine(GameTooltip, L.JOURNAL_PICKUP:format(mapName, point[2], point[3]))
+			local label = kind == "drop" and L.JOURNAL_PICKUP_DROP or L.JOURNAL_PICKUP
+			GameTooltip_AddNormalLine(GameTooltip, label:format(mapName, point[2], point[3]))
 		end
 	end
 	GameTooltip_AddBlankLineToTooltip(GameTooltip)
@@ -130,9 +132,9 @@ local function OnRowClick(self, button)
 		end
 		return
 	end
-	local point, canSet, inside = Journal.PickupPoint(quest.id, quest.instanceID)
+	local point, canSet, kind = Journal.PickupPoint(quest.id, quest.instanceID)
 	if not point then
-		ns.PrintAlways(inside and L.JOURNAL_PICKUP_INSIDE_MSG or L.JOURNAL_PICKUP_UNKNOWN)
+		ns.PrintAlways(kind == true and L.JOURNAL_PICKUP_INSIDE_MSG or L.JOURNAL_PICKUP_UNKNOWN)
 		return
 	end
 	local mapID, x, y = point[1], point[2], point[3]

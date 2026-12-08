@@ -47,7 +47,7 @@ ENTITY_FIELDS = {
               "exclusiveTo", "objectives", "triggerEnd", "finishedBy", "questLevel",
               "previewPoint", "turnInPoint", "startPoints", "startGate", "startRequiresAny",
               "startRequiresAll", "startExcluded", "startBlockedBy", "startParent",
-              "startSkill", "startMaxLevel", "startInside"],
+              "startSkill", "startMaxLevel", "startInside", "startDropPoint"],
     "Npc": ["name", "subName", "spawns", "friendlyToFaction", "npcFlags", "questStarts", "questEnds"],
     "Item": ["name", "class", "subClass", "vendors", "npcDrops", "objectDrops", "itemDrops",
              "questRewards", "startQuest", "quality", "itemLevel", "requiredLevel", "icon", "equipLoc"],
@@ -153,16 +153,18 @@ def table_section(text: str, name: str) -> str:
     return text[start:end]
 
 
-def parse_quest_starts(payload: bytes) -> dict[int, list]:
+def parse_quest_starts(payload: bytes) -> tuple[dict[int, list], dict[int, list]]:
     text = payload.decode("utf-8-sig")
     body = table_section(text, "start")
     starts: dict[int, list] = {}
+    drops: dict[int, list] = {}
     for line in body.splitlines():
         quest_match = re.match(r"\s*\[(\d+)\]\s*=\s*\{(.*)", line)
         if not quest_match:
             continue
         quest_id = int(quest_match.group(1))
         points = []
+        drop_point = None
         seen_sources: set[tuple[int, int, int]] = set()
         for map_match in re.finditer(r"\[(\d+)\]\s*=\s*\{([^{}]*)\}", quest_match.group(2)):
             map_id = int(map_match.group(1))
@@ -170,6 +172,11 @@ def parse_quest_starts(payload: bytes) -> dict[int, list]:
                 packed = int(packed_text)
                 kind = (packed // 100_000_000) % 10
                 # kind 1 = NPC, 2 = object, 3 = item drop from mobs (up to ~1900 spawns per quest).
+                if kind == 3:
+                    # Keep only one primary drop point (densest first) separate from map quest-giver pins.
+                    if drop_point is None:
+                        drop_point = decode_packed_point(map_id, packed)
+                    continue
                 if kind not in (1, 2):
                     continue
                 source_key = (map_id, packed // 1_000_000_000, kind)
@@ -182,9 +189,11 @@ def parse_quest_starts(payload: bytes) -> dict[int, list]:
                     points.append(point)
         if points:
             starts[quest_id] = points
+        elif drop_point is not None:
+            drops[quest_id] = [drop_point]
     if not starts:
         raise RuntimeError("could not parse quest start points")
-    return starts
+    return starts, drops
 
 
 def parse_quest_values(payload: bytes, section: str, *, lists: bool = False, strings: bool = False) -> dict[int, object]:
@@ -316,8 +325,14 @@ def main() -> int:
     available_filename = EVERYTHING_QUEST_FILES[2]
     available_payload = fetch_everything_quests(available_filename)
     quest_hashes[available_filename] = hashlib.sha256(available_payload).hexdigest()
+    start_points, drop_points = parse_quest_starts(available_payload)
+    # Same-giver dungeon quests missing from upstream's start table, copied from the same NPC's verified row.
+    for quest_id, donor_id in ((908, 6565), (7668, 8258), (8259, 8258)):
+        if quest_id not in start_points and donor_id in start_points:
+            start_points[quest_id] = [list(point) for point in start_points[donor_id]]
     availability = {
-        "startPoints": parse_quest_starts(available_payload),
+        "startPoints": start_points,
+        "startDropPoint": drop_points,
         "startGate": parse_quest_values(available_payload, "gates"),
         "name": parse_quest_values(available_payload, "names", strings=True),
         "startRequiresAny": parse_quest_values(available_payload, "pre", lists=True),
@@ -333,7 +348,12 @@ def main() -> int:
             quest_points.setdefault(quest_id, {})[field] = value
     dungeons_payload = fetch_everything_quests(EVERYTHING_QUEST_DUNGEONS)
     quest_hashes[EVERYTHING_QUEST_DUNGEONS] = hashlib.sha256(dungeons_payload).hexdigest()
-    for quest_id in parse_dungeon_inside(dungeons_payload):
+    inside_quests = parse_dungeon_inside(dungeons_payload)
+    # Dungeon-internal quests not yet listed in Dungeons_Forever.lua (7761 Blackrock Mountain, 94969 Krol'dok escort).
+    for quest_id in (7761, 94969):
+        if quest_id not in start_points:
+            inside_quests[quest_id] = True
+    for quest_id in inside_quests:
         quest_points.setdefault(quest_id, {})["startInside"] = True
     holidays_payload = fetch_everything_quests(EVERYTHING_QUEST_HOLIDAYS)
     quest_hashes[EVERYTHING_QUEST_HOLIDAYS] = hashlib.sha256(holidays_payload).hexdigest()

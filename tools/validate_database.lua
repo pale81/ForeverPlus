@@ -42,7 +42,7 @@ local questIndexes = {}
 for index, field in ipairs(entities.Quest.fields) do questIndexes[field] = index end
 for _, id in ipairs(entities.Quest.ids) do
 	local row = entities.Quest.rows[id]
-	for _, field in ipairs({ "previewPoint", "turnInPoint", "startPoints" }) do
+	for _, field in ipairs({ "previewPoint", "turnInPoint", "startPoints", "startDropPoint" }) do
 		local points = row[questIndexes[field]]
 		if points ~= nil then
 			assert(type(points) == "table" and #points > 0, "invalid " .. field .. " for quest " .. id)

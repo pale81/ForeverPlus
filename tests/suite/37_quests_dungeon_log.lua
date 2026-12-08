@@ -363,18 +363,31 @@ do
 	local journal = ns:GetModule("DungeonJournal")
 	local origBundled = ns.QuestieDB.Bundled
 	local origMapSymbols = ns.MapSymbols
+	local origQuestData = ns.QuestData
 
 	ns.QuestieDB.Bundled = function()
 		return {
 			Quest = {
 				Get = function(id, field)
 					if id == 9004 and field == "startInside" then return true end
+					if id == 9005 and field == "startDropPoint" then return { { 1436, 33.2, 44.8 } } end
 					return nil
 				end,
 				GetAll = function() return nil end,
 			},
 		}
 	end
+	ns.QuestData = {
+		npcs = {
+			[99001] = { "Test Giver", 1453, 55.1, 66.2, { 9006 }, {} },
+		},
+	}
+	local dropPt, dropCanSet, dropKind = journal.PickupPoint(9005, 36)
+	assert(dropKind == "drop" and dropPt and dropPt[1] == 1436 and dropCanSet == true,
+		"PickupPoint resolves item-drop quests via startDropPoint")
+	local egPt, egCanSet, egKind = journal.PickupPoint(9006, 36)
+	assert(egKind == false and egPt and egPt[1] == 1453 and egCanSet == true,
+		"PickupPoint falls back to player-recorded EG quest givers")
 	ns.MapSymbols = {
 		GetEntrance = function(instanceID)
 			if instanceID == 36 then return 1436, 0.425, 0.718 end
@@ -418,6 +431,7 @@ do
 
 	ns.QuestieDB.Bundled = origBundled
 	ns.MapSymbols = origMapSymbols
+	ns.QuestData = origQuestData
 
 	-- Restore state cleanly.
 	way.Clear()

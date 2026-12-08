@@ -32,6 +32,13 @@ for _, point in ipairs(quest.Get(109, "startPoints") or {}) do
 end
 assert(reportElwynn >= 3, "distinct quest givers on the same map stay separate")
 assert(quest.Get(95795, "startInside") == true, "dungeon-internal quest starts are marked")
+assert(quest.Get(7761, "startInside") == true and quest.Get(94969, "startInside") == true,
+	"supplemental dungeon-internal starts are marked")
+assert(quest.Get(908, "startPoints") and quest.Get(7668, "startPoints") and quest.Get(8259, "startPoints"),
+	"same-NPC dungeon quests inherit their giver's coordinates")
+local drop6564 = quest.Get(6564, "startDropPoint")
+assert(quest.Get(6564, "startPoints") == nil and drop6564 and drop6564[1][1] == 1440,
+	"item-drop quests store a single primary startDropPoint without polluting map startPoints")
 local req95795 = quest.Get(95795, "startRequiresAny")
 assert(req95795 and req95795[1] == 95772, "updated quest prerequisites are imported")
 assert(quest.Get(97915, "startSkill") == 1710001, "profession skill requirement is imported")

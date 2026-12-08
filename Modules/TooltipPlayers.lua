@@ -893,6 +893,7 @@ local function OnItemTooltip(tooltip, data)
 		return
 	end
 	ColorBorder(tooltip, data)
+	P.ApplyReagentSkillUpIcon(tooltip, data)
 	AddUnitPrice(tooltip, data)
 	local chatItem = IsChatItemTooltip(tooltip)
 	local link = chatItem and data.hyperlink

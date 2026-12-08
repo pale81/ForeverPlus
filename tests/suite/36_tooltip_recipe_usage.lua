@@ -113,4 +113,145 @@
 	module.db.shiftInfo, module.db.recipeUsage = savedShiftInfo, savedRecipeUsage
 	Enum.TooltipDataType = savedTooltipTypes
 	print("Shift recipe usage tooltips OK")
+end)();
+
+(function()
+	local module = ns:GetModule("Tooltip")
+	local P = ns.TooltipPrivate
+	local onItem = uv(module.OnInitialize, "OnItemTooltip")
+	local savedTradeSkill = C_TradeSkillUI
+	local savedGetProfessions, savedGetProfessionInfo = GetProfessions, GetProfessionInfo
+	local savedCreateAtlasMarkup = CreateAtlasMarkup
+	local savedDiff = Enum.TradeskillRelativeDifficulty
+	local savedTooltipTypes = Enum.TooltipDataType
+	local savedSkillUp, savedMin = module.db.reagentSkillUp, module.db.reagentSkillUpMin
+	local savedCdb = module.cdb.skillUpReagents
+
+	Enum.TooltipDataType = { Item = 0, Unit = 2 }
+	Enum.TradeskillRelativeDifficulty = { Optimal = 0, Medium = 1, Easy = 2, Trivial = 3 }
+	CreateAtlasMarkup = function(atlas, w, h)
+		return ("|A:%s:%d:%d|a"):format(atlas, w or 0, h or 0)
+	end
+
+	local profRanks = { [164] = { 100, 150 }, [197] = { 150, 150 } }
+	GetProfessions = function() return 1, 2 end
+	GetProfessionInfo = function(idx)
+		local skillLine = idx == 1 and 164 or 197
+		local r = profRanks[skillLine]
+		if not r then return nil end
+		return "Prof", 0, r[1], r[2], 0, 0, skillLine
+	end
+
+	local recipes = {
+		[1] = { learned = true, canSkillUp = true, relativeDifficulty = 2 }, -- green: copper (2770)
+		[2] = { learned = true, canSkillUp = true, relativeDifficulty = 1 }, -- yellow: tin (2771) + copper (2770)
+		[3] = { learned = true, canSkillUp = true, relativeDifficulty = 0 }, -- orange: iron (2772)
+		[4] = { learned = false, canSkillUp = true, relativeDifficulty = 0 }, -- unlearned: mithril (3858)
+		[5] = { learned = true, canSkillUp = false, relativeDifficulty = 0 }, -- cannot skill up: thorium (10620)
+		[6] = { learned = true, canSkillUp = true, relativeDifficulty = 3 }, -- trivial: silver (2775)
+	}
+	local schematics = {
+		[1] = { reagentSlotSchematics = {
+			{ required = true, quantityRequired = 2, reagents = { { itemID = 2770 } } },
+			{ required = false, quantityRequired = 1, reagents = { { itemID = 9999 } } },
+		} },
+		[2] = { reagentSlotSchematics = {
+			{ required = true, quantityRequired = 1, reagents = { { itemID = 2771 }, { itemID = 2770 } } },
+		} },
+		[3] = { reagentSlotSchematics = { { required = true, quantityRequired = 1, reagents = { { itemID = 2772 } } } } },
+		[4] = { reagentSlotSchematics = { { required = true, quantityRequired = 1, reagents = { { itemID = 3858 } } } } },
+		[5] = { reagentSlotSchematics = { { required = true, quantityRequired = 1, reagents = { { itemID = 10620 } } } } },
+		[6] = { reagentSlotSchematics = { { required = true, quantityRequired = 1, reagents = { { itemID = 2775 } } } } },
+	}
+	local linked = false
+	C_TradeSkillUI = {
+		IsTradeSkillReady = function() return true end,
+		IsTradeSkillLinked = function() return linked end,
+		IsTradeSkillGuild = function() return false end,
+		IsNPCCrafting = function() return false end,
+		IsRuneforging = function() return false end,
+		GetBaseProfessionInfo = function() return { professionID = 164 } end,
+		GetAllRecipeIDs = function() return { 1, 2, 3, 4, 5, 6 } end,
+		GetRecipeInfo = function(id) return recipes[id] end,
+		GetRecipeSchematic = function(id) return schematics[id] end,
+	}
+
+	module.cdb.skillUpReagents = {}
+	linked = true
+	P.ScanSkillUpReagents()
+	assert(module.cdb.skillUpReagents[164] == nil, "linked profession window is ignored")
+
+	linked = false
+	P.ScanSkillUpReagents()
+	local bs = module.cdb.skillUpReagents[164]
+	assert(bs and bs[2770] == 1 and bs[2771] == 1 and bs[2772] == 0, "best difficulty per reagent is stored")
+	assert(bs[9999] == nil and bs[3858] == nil and bs[10620] == nil and bs[2775] == nil,
+		"optional, unlearned, non-skillup and trivial recipes are ignored")
+
+	-- Add a green-only reagent for blacksmithing and a maxed profession entry for tailoring.
+	bs[2589] = 2
+	module.cdb.skillUpReagents[197] = { [4306] = 0 } -- tailoring is at 150/150
+	module.cdb.skillUpReagents[333] = { [10940] = 0 } -- unlearned profession
+
+	local function makeTip(name)
+		local line1 = { text = name, GetText = function(self) return self.text end, SetText = function(self, value) self.text = value end }
+		local frame = NewFrame("GameTooltip")
+		frame.GetLeftLine = function(_, index) return index == 1 and line1 or nil end
+		frame.AddLine = function() end
+		frame.AddDoubleLine = function() end
+		frame.GetPrimaryTooltipData = function() return nil end
+		return frame, line1
+	end
+
+	module.db.reagentSkillUp = true
+	module.db.reagentSkillUpMin = "easy"
+	local tip, line = makeTip("Copper Ore")
+	onItem(tip, { id = 2770, type = 0, lines = {} })
+	assert(line.text == "Copper Ore |A:Professions-Icon-Skill-Medium:0:0|a", "yellow icon shown for copper")
+	onItem(tip, { id = 2770, type = 0, lines = {} })
+	assert(line.text == "Copper Ore |A:Professions-Icon-Skill-Medium:0:0|a", "repeated tooltip call does not duplicate icon")
+
+	tip, line = makeTip("Iron Ore")
+	onItem(tip, { id = 2772, type = 0, lines = {} })
+	assert(line.text == "Iron Ore |A:Professions-Icon-Skill-High:0:0|a", "orange icon shown for iron")
+
+	tip, line = makeTip("Linen Cloth")
+	onItem(tip, { id = 2589, type = 0, lines = {} })
+	assert(line.text == "Linen Cloth |A:Professions-Icon-Skill-Low:0:0|a", "green icon shown when threshold is green")
+
+	module.db.reagentSkillUpMin = "medium"
+	tip, line = makeTip("Linen Cloth")
+	onItem(tip, { id = 2589, type = 0, lines = {} })
+	assert(line.text == "Linen Cloth", "green reagent hidden when threshold is yellow")
+
+	module.db.reagentSkillUpMin = "optimal"
+	tip, line = makeTip("Copper Ore")
+	onItem(tip, { id = 2770, type = 0, lines = {} })
+	assert(line.text == "Copper Ore", "yellow reagent hidden when threshold is orange")
+	tip, line = makeTip("Iron Ore")
+	onItem(tip, { id = 2772, type = 0, lines = {} })
+	assert(line.text == "Iron Ore |A:Professions-Icon-Skill-High:0:0|a", "orange reagent shown when threshold is orange")
+
+	module.db.reagentSkillUpMin = "easy"
+	tip, line = makeTip("Silk Cloth")
+	onItem(tip, { id = 4306, type = 0, lines = {} })
+	assert(line.text == "Silk Cloth", "maxed profession does not show skill-up icon")
+
+	P.PruneSkillUpProfessions()
+	assert(module.cdb.skillUpReagents[333] == nil and module.cdb.skillUpReagents[164] ~= nil,
+		"unlearned professions are pruned while learned ones remain")
+
+	module.db.reagentSkillUp = false
+	tip, line = makeTip("Iron Ore")
+	onItem(tip, { id = 2772, type = 0, lines = {} })
+	assert(line.text == "Iron Ore", "disabled option omits skill-up icon")
+
+	C_TradeSkillUI = savedTradeSkill
+	GetProfessions, GetProfessionInfo = savedGetProfessions, savedGetProfessionInfo
+	CreateAtlasMarkup = savedCreateAtlasMarkup
+	Enum.TradeskillRelativeDifficulty = savedDiff
+	Enum.TooltipDataType = savedTooltipTypes
+	module.db.reagentSkillUp, module.db.reagentSkillUpMin = savedSkillUp, savedMin
+	module.cdb.skillUpReagents = savedCdb
+	print("Reagent skill-up tooltip icon OK")
 end)()

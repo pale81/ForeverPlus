@@ -259,6 +259,14 @@ function Tooltip:OnLogin()
 	EventRegistry:RegisterCallback("ChatFrame.OnHyperlinkEnter", ns.Measured("Tooltip: chat item enter", OnChatItemLinkEnter), self)
 	EventRegistry:RegisterCallback("ChatFrame.OnHyperlinkLeave", ns.Measured("Tooltip: chat item leave", OnChatItemLinkLeave), self)
 	self:ToggleEvent("INSPECT_READY", self.db.talentTree or self.db.hoverTalentIcon, OnInspectReady)
+	local skillUp = self.db.reagentSkillUp
+	self:ToggleEvent("TRADE_SKILL_SHOW", skillUp, P.ScheduleSkillUpScan)
+	self:ToggleEvent("TRADE_SKILL_LIST_UPDATE", skillUp, P.ScheduleSkillUpScan)
+	self:ToggleEvent("TRADE_SKILL_DATA_SOURCE_CHANGED", skillUp, P.ScheduleSkillUpScan)
+	self:ToggleEvent("SKILL_LINES_CHANGED", skillUp, P.PruneSkillUpProfessions)
+	if skillUp then
+		P.PruneSkillUpProfessions()
+	end
 end
 
 function Tooltip:OnOptionChanged(key)
@@ -296,6 +304,22 @@ function Tooltip:OnOptionChanged(key)
 				RefreshTooltip(tooltip)
 			end
 		end
+	end
+	if key == "reagentSkillUp" then
+		local on = self.db.reagentSkillUp
+		self:ToggleEvent("TRADE_SKILL_SHOW", on, P.ScheduleSkillUpScan)
+		self:ToggleEvent("TRADE_SKILL_LIST_UPDATE", on, P.ScheduleSkillUpScan)
+		self:ToggleEvent("TRADE_SKILL_DATA_SOURCE_CHANGED", on, P.ScheduleSkillUpScan)
+		self:ToggleEvent("SKILL_LINES_CHANGED", on, P.PruneSkillUpProfessions)
+		if on then
+			P.PruneSkillUpProfessions()
+			P.ScheduleSkillUpScan()
+		end
+		ns.RefreshGameTooltip()
+		RefreshTooltip(ItemRefTooltip)
+	elseif key == "reagentSkillUpMin" then
+		ns.RefreshGameTooltip()
+		RefreshTooltip(ItemRefTooltip)
 	end
 	if key == "buffAdvisorInfo" and IsShiftKeyDown() and P.IsBuffAdvisorTooltip then
 		for _, tooltip in ipairs({ GameTooltip, ItemRefTooltip }) do
@@ -418,6 +442,12 @@ Tooltip.options = {
 	{ key = "vendorSource", type = "toggle", name = L.TOOLTIP_VENDOR_SOURCE, desc = L.TOOLTIP_VENDOR_SOURCE_DESC, new = true },
 	{ key = "questRewardSource", type = "toggle", name = L.TOOLTIP_QUEST_REWARD_SOURCE, desc = L.TOOLTIP_QUEST_REWARD_SOURCE_DESC, new = true },
 	{ key = "recipeUsage", type = "toggle", name = L.TOOLTIP_RECIPE_USAGE, desc = L.TOOLTIP_RECIPE_USAGE_DESC },
+	{ key = "reagentSkillUp", type = "toggle", name = L.TOOLTIP_REAGENT_SKILLUP, desc = L.TOOLTIP_REAGENT_SKILLUP_DESC, new = true },
+	{ key = "reagentSkillUpMin", type = "dropdown", name = L.TOOLTIP_REAGENT_SKILLUP_MIN, desc = L.TOOLTIP_REAGENT_SKILLUP_MIN_DESC, parent = "reagentSkillUp", new = true, values = {
+		{ "easy", L.TOOLTIP_REAGENT_SKILLUP_GREEN },
+		{ "medium", L.TOOLTIP_REAGENT_SKILLUP_YELLOW },
+		{ "optimal", L.TOOLTIP_REAGENT_SKILLUP_ORANGE },
+	} },
 	{ key = "buffAdvisorInfo", type = "toggle", name = L.TOOLTIP_BUFFADV_INFO, desc = L.TOOLTIP_BUFFADV_INFO_DESC, new = true },
 	{ key = "foodBuffs", type = "toggle", name = L.TOOLTIP_FOOD_BUFF_OPT, desc = L.TOOLTIP_FOOD_BUFF_DESC },
 	{ key = "weaponBuffDPS", type = "toggle", name = L.TOOLTIP_WEAPON_BUFF_DPS, desc = L.TOOLTIP_WEAPON_BUFF_DPS_DESC },

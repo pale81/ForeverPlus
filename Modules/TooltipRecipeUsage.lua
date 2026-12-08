@@ -97,3 +97,222 @@ function P.IsRecipeUsageTooltip(tooltip)
 	end
 	return false
 end
+
+---------------------------------------------------------------------------
+-- Reagent skill-up icon: marks crafting materials usable in a learned
+-- recipe that can still raise one of this character's professions.
+---------------------------------------------------------------------------
+local THRESHOLD_MAX = {
+	optimal = 0,
+	medium = 1,
+	easy = 2,
+}
+
+local SKILLUP_ATLAS = {
+	[0] = "Professions-Icon-Skill-High",
+	[1] = "Professions-Icon-Skill-Medium",
+	[2] = "Professions-Icon-Skill-Low",
+}
+
+local SKILLUP_TAG_PATTERN = "%s*|A:Professions%-Icon%-Skill%-[^|]+|a$"
+local scanTimer
+
+local function NormalizeDifficulty(relativeDifficulty)
+	local difficulty = Enum and Enum.TradeskillRelativeDifficulty
+	if difficulty then
+		if relativeDifficulty == difficulty.Optimal then
+			return 0
+		elseif relativeDifficulty == difficulty.Medium then
+			return 1
+		elseif relativeDifficulty == difficulty.Easy then
+			return 2
+		end
+		return nil
+	end
+	if relativeDifficulty == 0 or relativeDifficulty == 1 or relativeDifficulty == 2 then
+		return relativeDifficulty
+	end
+	return nil
+end
+
+local function SkillUpIconMarkup(difficulty)
+	local atlas = SKILLUP_ATLAS[difficulty]
+	if not atlas then
+		return nil
+	end
+	if type(CreateAtlasMarkup) == "function" then
+		return CreateAtlasMarkup(atlas, 0, 0)
+	end
+	return "|A:" .. atlas .. ":0:0|a"
+end
+
+local function ActiveProfessions()
+	if type(GetProfessions) ~= "function" or type(GetProfessionInfo) ~= "function" then
+		return nil
+	end
+	local active = {}
+	for _, index in pairs({ GetProfessions() }) do
+		if index then
+			local _, _, rank, maxRank, _, _, skillLine = GetProfessionInfo(index)
+			skillLine = ns.Number(skillLine)
+			if skillLine then
+				rank = ns.Number(rank) or 0
+				maxRank = ns.Number(maxRank) or 0
+				active[skillLine] = maxRank == 0 or rank < maxRank
+			end
+		end
+	end
+	return active
+end
+
+local function PruneSkillUpProfessions()
+	local saved = Tooltip.cdb and Tooltip.cdb.skillUpReagents
+	if type(saved) ~= "table" then
+		return
+	end
+	local active = ActiveProfessions()
+	if not active then
+		return
+	end
+	for skillLineID in pairs(saved) do
+		if active[skillLineID] == nil then
+			saved[skillLineID] = nil
+		end
+	end
+end
+
+local function IsOwnProfessionWindow()
+	if not (C_TradeSkillUI and C_TradeSkillUI.GetAllRecipeIDs and C_TradeSkillUI.GetRecipeInfo and C_TradeSkillUI.GetRecipeSchematic) then
+		return false
+	end
+	if C_TradeSkillUI.IsTradeSkillReady and not C_TradeSkillUI.IsTradeSkillReady() then
+		return false
+	end
+	if C_TradeSkillUI.IsTradeSkillLinked and C_TradeSkillUI.IsTradeSkillLinked() then
+		return false
+	end
+	if C_TradeSkillUI.IsTradeSkillGuild and C_TradeSkillUI.IsTradeSkillGuild() then
+		return false
+	end
+	if C_TradeSkillUI.IsNPCCrafting and C_TradeSkillUI.IsNPCCrafting() then
+		return false
+	end
+	if C_TradeSkillUI.IsRuneforging and C_TradeSkillUI.IsRuneforging() then
+		return false
+	end
+	return true
+end
+
+local function ScanSkillUpReagents()
+	if not Tooltip.cdb or not IsOwnProfessionWindow() then
+		return
+	end
+	local profInfo = C_TradeSkillUI.GetBaseProfessionInfo and C_TradeSkillUI.GetBaseProfessionInfo()
+	local skillLineID = type(profInfo) == "table" and not P.IsSecretData(profInfo) and ns.Number(profInfo.professionID)
+	if not skillLineID then
+		return
+	end
+	local saved = Tooltip.cdb.skillUpReagents
+	if type(saved) ~= "table" then
+		saved = {}
+		Tooltip.cdb.skillUpReagents = saved
+	end
+	local reagents = {}
+	local ids = C_TradeSkillUI.GetAllRecipeIDs() or {}
+	for _, recipeID in ipairs(ids) do
+		local info = C_TradeSkillUI.GetRecipeInfo(recipeID)
+		local diff = type(info) == "table" and not P.IsSecretData(info)
+			and info.learned and info.canSkillUp and info.craftable ~= false
+			and not info.disabled and not info.isRecraft and not info.isGatheringRecipe
+			and NormalizeDifficulty(info.relativeDifficulty)
+		if diff then
+			local schematic = C_TradeSkillUI.GetRecipeSchematic(recipeID, false)
+			local slots = type(schematic) == "table" and not P.IsSecretData(schematic) and schematic.reagentSlotSchematics
+			if type(slots) == "table" then
+				for _, slot in ipairs(slots) do
+					local qty = ns.Number(slot.quantityRequired)
+					if slot.required and qty and qty > 0 and type(slot.reagents) == "table" then
+						for _, reagent in ipairs(slot.reagents) do
+							local itemID = ns.Number(reagent.itemID)
+							if itemID and (reagents[itemID] == nil or diff < reagents[itemID]) then
+								reagents[itemID] = diff
+							end
+						end
+					end
+				end
+			end
+		end
+	end
+	saved[skillLineID] = reagents
+end
+
+local function ScheduleSkillUpScan()
+	if scanTimer then
+		scanTimer:Cancel()
+	end
+	scanTimer = ns.NewTimer(0.15, ns.Measured("Tooltip: skill-up reagents", function()
+		scanTimer = nil
+		ScanSkillUpReagents()
+	end))
+end
+
+local function BestReagentSkillUp(itemID)
+	local saved = Tooltip.cdb and Tooltip.cdb.skillUpReagents
+	if type(saved) ~= "table" then
+		return nil
+	end
+	local maxDiff = THRESHOLD_MAX[Tooltip.db.reagentSkillUpMin]
+	if maxDiff == nil then
+		maxDiff = 2
+	end
+	local active = ActiveProfessions()
+	local best
+	for skillLineID, reagents in pairs(saved) do
+		if type(reagents) == "table" and (active == nil or active[skillLineID] == true) then
+			local diff = reagents[itemID]
+			if type(diff) == "number" and diff <= maxDiff and (best == nil or diff < best) then
+				best = diff
+				if best == 0 then
+					break
+				end
+			end
+		end
+	end
+	return best
+end
+
+function P.ApplyReagentSkillUpIcon(tooltip, data)
+	if not Tooltip.db.reagentSkillUp or ns.IsShoppingTooltip(tooltip) then
+		return
+	end
+	if type(data) ~= "table" or P.IsSecretData(data) then
+		return
+	end
+	local itemID = ns.Number(data.id)
+	if not itemID then
+		return
+	end
+	local diff = BestReagentSkillUp(itemID)
+	if not diff then
+		return
+	end
+	local icon = SkillUpIconMarkup(diff)
+	if not icon then
+		return
+	end
+	local titleLine = tooltip.GetLeftLine and tooltip:GetLeftLine(1)
+	if not titleLine or (titleLine.IsForbidden and titleLine:IsForbidden()) then
+		return
+	end
+	local text = titleLine:GetText()
+	if type(text) ~= "string" or ns.Secret(text) or text == "" then
+		return
+	end
+	local base = text:gsub(SKILLUP_TAG_PATTERN, "")
+	titleLine:SetText(base .. " " .. icon)
+end
+
+P.ScanSkillUpReagents = ScanSkillUpReagents
+P.ScheduleSkillUpScan = ScheduleSkillUpScan
+P.PruneSkillUpProfessions = PruneSkillUpProfessions
+P.BestReagentSkillUp = BestReagentSkillUp

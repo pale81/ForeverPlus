@@ -14,6 +14,8 @@ local Tooltip = ns:NewModule("Tooltip", {
 		vendorSource = true,
 		questRewardSource = true,
 		recipeUsage = true,
+		reagentSkillUp = true,
+		reagentSkillUpMin = "easy",
 		buffAdvisorInfo = true,
 		foodBuffs = true,
 		weaponBuffDPS = true,
@@ -33,6 +35,9 @@ local Tooltip = ns:NewModule("Tooltip", {
 		hoverTalentIcon = false, -- its symbol in front of the name over the cursor
 		qualityBorder = true,
 		bronzeBorder = true,
+	},
+	charDefaults = {
+		skillUpReagents = {},
 	},
 })
 

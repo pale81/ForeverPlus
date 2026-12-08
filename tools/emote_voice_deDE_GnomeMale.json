@@ -7,7 +7,7 @@
   "model_revision": "e7dd0585652209fa0d7783659aad4e8a324de11c",
   "renderer": "mlx-audio 0.6.7",
   "seed": 14639,
-  "reference_text": "Seid gegrüßt! Ich glaub, beim letzten Handel bin ich zu kurz gekommen. Hui, der war flach.",
+  "reference_text": "Danke! In diesen Spiegeln, die alles vergrößern, sehe ich größer aus.",
   "lines": {
     "AGREE": "Stimmt, das geht auf!",
     "AMAZE": "Oh, das muss ich mir genauer ansehen!",
@@ -227,14 +227,14 @@
     "MEOW": "Miau!",
     "BOOP": "Ein Stups auf die Nase!"
   },
-  "temperature": 0.65,
-  "voice_filter": "anull",
+  "temperature": 0.6,
+  "voice_filter": "atempo=0.94",
   "prosody": null,
-  "reference_sha256": "984dc5a7dafab2df6a9558d5b3f28ccd750d57f8952636639df2dd8edb91a655",
+  "reference_sha256": "83dee8ac93f6dde46243dfb6e34ad663c5ad49ace2d4f1ba448e7cbec259c27d",
   "voice": "GnomeMale",
   "reference_file_ids": [
-    540505,
-    540468
+    540507,
+    540492
   ],
   "variants": {
     "AGREE": ["Genau das hatte ich ausgerechnet.", "Da sind wir uns einig."],

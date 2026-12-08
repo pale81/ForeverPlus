@@ -7,7 +7,7 @@
   "model_revision": "e7dd0585652209fa0d7783659aad4e8a324de11c",
   "renderer": "mlx-audio 0.6.7",
   "seed": 14621,
-  "reference_text": "Hallo! Wisst ihr, in die Enge getriebene Eichhörnchen können zu tödlichen Bestien werden.",
+  "reference_text": "Seid gegrüßt! Ich hoffe, ich finde einstmals Bärlauch an einem Bären.",
   "lines": {
     "AGREE": "Stimmt, das geht auf!",
     "AMAZE": "Oh, das muss ich mir genauer ansehen!",
@@ -227,14 +227,14 @@
     "MEOW": "Miau!",
     "BOOP": "Ein Stups auf die Nase!"
   },
-  "temperature": 0.65,
+  "temperature": 0.6,
   "voice_filter": "anull",
   "prosody": null,
-  "reference_sha256": "d3d50292c600aefd48eedb1ed93fab079355ec0c1314e311e30d4afba045d195",
+  "reference_sha256": "ed7f800d685a41206c04e35edd5344c8d385c559b5d8a583b7628a89fd073c64",
   "voice": "GnomeFemale",
   "reference_file_ids": [
-    540421,
-    540426
+    540428,
+    540443
   ],
   "variants": {
     "AGREE": ["Genau das hatte ich ausgerechnet.", "Da sind wir uns einig."],

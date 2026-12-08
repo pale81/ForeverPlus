@@ -4,7 +4,7 @@ local L = ns.L
 local Auction = ns:GetModule("Auction")
 local P = ns.AuctionPrivate
 local ApplyBuyFilter, ApplyStartTab, HookBrowsePrices = P.ApplyBuyFilter, P.ApplyStartTab, P.HookBrowsePrices
-local HookBuyFilter, HookSellFrames, OnBrowseResults = P.HookBuyFilter, P.HookSellFrames, P.OnBrowseResults
+local HookBuyFilter, HookBuyFrames, HookSellFrames, OnBrowseResults = P.HookBuyFilter, P.HookBuyFrames, P.HookSellFrames, P.OnBrowseResults
 local OnBuyoutCell, OnCommodityResults = P.OnBuyoutCell, P.OnCommodityResults
 local OnItemCell, OnItemCellCleared, OnItemCellTruncated = P.OnItemCell, P.OnItemCellCleared, P.OnItemCellTruncated
 local OnItemResults, OnMinPriceCell, OnQuickBuyCell = P.OnItemResults, P.OnMinPriceCell, P.OnQuickBuyCell
@@ -529,6 +529,7 @@ function Auction:OnLogin()
 				bar:HookScript("OnShow", P.UpdateClearButton)
 			end
 			HookSellFrames()
+			HookBuyFrames()
 			hooksecurefunc(AuctionHouseFrame, "OnShow", ns.Measured("Auction: start tab", ApplyStartTab))
 		end
 	end)
@@ -567,10 +568,15 @@ function Auction:OnOptionChanged(key)
 		if browseFrame and browseFrame.ItemList and browseFrame.ItemList.RefreshScrollFrame then
 			browseFrame.ItemList:RefreshScrollFrame()
 		end
-	elseif key == "priceTrend" and IsShiftKeyDown() and Auction.IsPriceTrendTooltip and ns.RefreshTooltipFrame then
-		for _, tooltip in ipairs({ GameTooltip, ItemRefTooltip }) do
-			if Auction.IsPriceTrendTooltip(tooltip, true) then
-				ns.RefreshTooltipFrame(tooltip)
+	elseif key == "priceTrend" then
+		if Auction.RefreshTrendPanels then
+			Auction.RefreshTrendPanels()
+		end
+		if IsShiftKeyDown() and Auction.IsPriceTrendTooltip and ns.RefreshTooltipFrame then
+			for _, tooltip in ipairs({ GameTooltip, ItemRefTooltip }) do
+				if Auction.IsPriceTrendTooltip(tooltip, true) then
+					ns.RefreshTooltipFrame(tooltip)
+				end
 			end
 		end
 	elseif key == "craftProfit" then

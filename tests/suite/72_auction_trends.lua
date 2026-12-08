@@ -477,6 +477,113 @@
 		win:Hide()
 	end
 
+	-- 5. AH Sell & Buy panel corridor display
+	do
+		local savedAH = AuctionHouseFrame
+		local savedExists, savedGetID = C_Item.DoesItemExist, C_Item.GetItemID
+		local function stubHooks(target, method, fn)
+			local orig = target[method]
+			target[method] = function(...)
+				local r1, r2 = orig(...)
+				fn(...)
+				return r1, r2
+			end
+		end
+		hooksecurefunc = stubHooks
+
+		ns.db.auctionPrices = {}
+		auction.RecordPrice(ns.db.auctionPrices, 99300, 100, now - 12 * DAY)
+		auction.RecordPrice(ns.db.auctionPrices, 99300, 120, now - 3 * DAY)
+		auction.RecordPrice(ns.db.auctionPrices, 99300, 150, now)
+		auction.db.priceTrend = true
+
+		local panelText = auction.TrendPanelText(99300, now)
+		assert(panelText and panelText:find(ns.L.AUCTION_TREND_7D .. ":", 1, true)
+			and panelText:find(ns.L.AUCTION_CORRIDOR_30D .. ":", 1, true),
+			"TrendPanelText renders 7d trend and 30d corridor")
+		assert(auction.TrendPanelText(99301, now) == nil, "TrendPanelText nil without history")
+
+		local function trackStrings(frame)
+			frame._fs = {}
+			frame.CreateFontString = function()
+				local fs = NewFrame("FontString")
+				fs.SetText = function(self, t) self._text = t end
+				frame._fs[#frame._fs + 1] = fs
+				return fs
+			end
+			return frame
+		end
+		local function lastText(frame)
+			return frame._fs and frame._fs[#frame._fs]
+		end
+		local function makeSellFrame()
+			local f = trackStrings(NewFrame("Frame"))
+			f.PostButton = NewFrame("Button", f)
+			f.SetItem = function(self, loc) self._item = loc end
+			f.GetItem = function(self) return self._item end
+			f.GetUnitPrice = function() return 150 end
+			f.GetPrice = function() return nil, 150 end
+			f.UpdatePostState = function() end
+			return f
+		end
+		local cSell, iSell = makeSellFrame(), makeSellFrame()
+		local cBuy = NewFrame("Frame")
+		cBuy.BuyDisplay = trackStrings(NewFrame("Frame", cBuy))
+		cBuy.BuyDisplay.BuyButton = NewFrame("Button", cBuy.BuyDisplay)
+		cBuy.SetItemIDAndPrice = function(self, id) self._itemID = id end
+		cBuy.GetItemID = function(self) return self._itemID end
+		local iBuy = trackStrings(NewFrame("Frame"))
+		iBuy.BackButton = NewFrame("Button", iBuy)
+		iBuy.ItemDisplay = NewFrame("Button", iBuy)
+		iBuy.SetItemKey = function(self, key) self.itemKey = key end
+
+		AuctionHouseFrame = {
+			CommoditiesSellFrame = cSell,
+			ItemSellFrame = iSell,
+			CommoditiesBuyFrame = cBuy,
+			ItemBuyFrame = iBuy,
+		}
+		C_Item.DoesItemExist = function(loc) return type(loc) == "table" and loc.id ~= nil end
+		C_Item.GetItemID = function(loc) return loc and loc.id end
+
+		ns.AuctionPrivate.HookSellFrames()
+		ns.AuctionPrivate.HookBuyFrames()
+
+		cSell:SetItem({ id = 99300 })
+		iSell:SetItem({ id = 99300 })
+		cBuy:SetItemIDAndPrice(99300, 150)
+		iBuy:SetItemKey({ itemID = 99300 })
+
+		local csLabel, isLabel = lastText(cSell), lastText(iSell)
+		local cbLabel, ibLabel = lastText(cBuy.BuyDisplay), lastText(iBuy)
+		assert(csLabel and csLabel:IsShown() and csLabel._text:find(ns.L.AUCTION_TREND_7D, 1, true),
+			"CommoditiesSellFrame shows price corridor")
+		assert(isLabel and isLabel:IsShown() and isLabel._text:find(ns.L.AUCTION_CORRIDOR_30D, 1, true),
+			"ItemSellFrame shows price corridor")
+		assert(cbLabel and cbLabel:IsShown() and cbLabel._text:find(ns.L.AUCTION_TREND_7D, 1, true),
+			"CommoditiesBuyFrame shows price corridor")
+		assert(ibLabel and ibLabel:IsShown() and ibLabel._text:find(ns.L.AUCTION_CORRIDOR_30D, 1, true),
+			"ItemBuyFrame shows price corridor")
+
+		-- Option toggle hides and restores all 4 AH panels live
+		ns.SetOption("Auction", "priceTrend", false)
+		assert(not csLabel:IsShown() and not isLabel:IsShown() and not cbLabel:IsShown() and not ibLabel:IsShown(),
+			"toggling priceTrend off hides all AH corridor panels")
+		ns.SetOption("Auction", "priceTrend", true)
+		assert(csLabel:IsShown() and isLabel:IsShown() and cbLabel:IsShown() and ibLabel:IsShown(),
+			"toggling priceTrend on restores all AH corridor panels")
+
+		-- Clearing or switching to item without history hides corridor
+		cSell:SetItem(nil)
+		cBuy:SetItemIDAndPrice(99301, 50)
+		iBuy:SetItemKey({ itemID = 99301 })
+		assert(not csLabel:IsShown() and not cbLabel:IsShown() and not ibLabel:IsShown(),
+			"clearing item or missing history hides AH corridor panels")
+
+		AuctionHouseFrame = savedAH
+		C_Item.DoesItemExist, C_Item.GetItemID = savedExists, savedGetID
+	end
+
 	-- Restore environment
 	ns.db.auctionPrices = savedPrices
 	auction.cdb.vendorBuyPrices = savedVendor

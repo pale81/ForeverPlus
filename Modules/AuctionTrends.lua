@@ -315,6 +315,22 @@ function Auction.TrendTooltipLines(itemID, now)
 	return lines, stats
 end
 
+-- Compact multi-line corridor text for the AH sell and buy detail panels.
+function Auction.TrendPanelText(itemID, now)
+	if not (Auction.db and Auction.db.priceTrend) then
+		return nil
+	end
+	local lines = Auction.TrendTooltipLines(itemID, now or time())
+	if not lines then
+		return nil
+	end
+	local out = {}
+	for i = 1, #lines do
+		out[i] = ColorText("ffd200", lines[i].left .. ":") .. " " .. lines[i].right
+	end
+	return table.concat(out, "\n")
+end
+
 ---------------------------------------------------------------------------
 -- Shift-gated item tooltip trend display (mirrors TooltipRecipeUsage)
 ---------------------------------------------------------------------------

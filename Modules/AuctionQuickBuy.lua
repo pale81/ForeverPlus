@@ -171,6 +171,8 @@ local function ShowSellTooltip(hover)
 	GameTooltip:Show()
 end
 
+local UpdateSellCorridor
+
 local function UpdateSellWarning(frame, unitPrice)
 	local location = frame:GetItem()
 	local itemID = location and C_Item.DoesItemExist(location) and C_Item.GetItemID(location)
@@ -221,6 +223,7 @@ local function UpdateSellWarning(frame, unitPrice)
 		info:Hide()
 		info.hover:Hide()
 	end
+	UpdateSellCorridor(frame, itemID)
 end
 
 local fallbackReady = setmetatable({}, { __mode = "k" })
@@ -357,6 +360,140 @@ local function ApplyItemFallback(frame, updatedItemKey)
 	end
 end
 
+local trendLabels = setmetatable({}, { __mode = "k" })
+
+local function SellFrameItemID(frame)
+	local location = frame and frame.GetItem and frame:GetItem()
+	if location and C_Item.DoesItemExist(location) then
+		return ns.Number(C_Item.GetItemID(location))
+	end
+end
+
+local function SetTrendLabel(key, text, createLabel, anchorLabel)
+	local label = trendLabels[key]
+	if not text then
+		if label then
+			label:Hide()
+		end
+		return
+	end
+	if not label then
+		label = createLabel()
+		trendLabels[key] = label
+	end
+	if anchorLabel then
+		anchorLabel(label)
+	end
+	label:SetText(text)
+	label:Show()
+end
+
+function UpdateSellCorridor(frame, itemID)
+	if not (frame and frame.PostButton) then
+		return
+	end
+	local id = ns.Number(itemID) or SellFrameItemID(frame)
+	local text = id and Auction.TrendPanelText and Auction.TrendPanelText(id) or nil
+	SetTrendLabel(frame, text, function()
+		local fs = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		fs:SetJustifyH("CENTER")
+		fs:SetSpacing(2)
+		return fs
+	end, function(fs)
+		local info = sellVendorInfo[frame]
+		local anchor = (info and info:IsShown()) and info or frame.PostButton
+		fs:ClearAllPoints()
+		fs:SetPoint("TOP", anchor, "BOTTOM", 0, -6)
+		fs:SetPoint("LEFT", frame, "LEFT", 14, 0)
+		fs:SetPoint("RIGHT", frame, "RIGHT", -14, 0)
+	end)
+end
+
+local function UpdateCommodityBuyCorridor(frame, itemID)
+	local display = frame and frame.BuyDisplay
+	if not (display and display.BuyButton) then
+		return
+	end
+	local id = ns.Number(itemID) or (frame.GetItemID and ns.Number(frame:GetItemID()))
+	local text = id and Auction.TrendPanelText and Auction.TrendPanelText(id) or nil
+	SetTrendLabel(frame, text, function()
+		local fs = display:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		fs:SetJustifyH("CENTER")
+		fs:SetSpacing(2)
+		fs:SetPoint("TOP", display.BuyButton, "BOTTOM", 0, -10)
+		fs:SetPoint("LEFT", display, "LEFT", 16, 0)
+		fs:SetPoint("RIGHT", display, "RIGHT", -16, 0)
+		return fs
+	end)
+end
+
+local function UpdateItemBuyCorridor(frame, itemKey)
+	if not (frame and frame.BackButton and frame.ItemDisplay) then
+		return
+	end
+	local key = itemKey or frame.itemKey
+	local id = (type(key) == "table" and not ns.Secret(key)) and ns.Number(key.itemID) or nil
+	local text = id and Auction.TrendPanelText and Auction.TrendPanelText(id) or nil
+	SetTrendLabel(frame, text, function()
+		local fs = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		fs:SetJustifyH("RIGHT")
+		fs:SetSpacing(1)
+		fs:SetPoint("TOP", frame.BackButton, "TOP", 0, 2)
+		fs:SetPoint("LEFT", frame.BackButton, "RIGHT", 12, 0)
+		fs:SetPoint("RIGHT", frame.ItemDisplay, "RIGHT", -6, 0)
+		return fs
+	end)
+end
+
+function Auction.RefreshTrendPanels()
+	local frame = AuctionHouseFrame
+	if not frame then
+		return
+	end
+	if frame.CommoditiesSellFrame then
+		UpdateSellCorridor(frame.CommoditiesSellFrame)
+	end
+	if frame.ItemSellFrame then
+		UpdateSellCorridor(frame.ItemSellFrame)
+	end
+	if frame.CommoditiesBuyFrame then
+		UpdateCommodityBuyCorridor(frame.CommoditiesBuyFrame)
+	end
+	if frame.ItemBuyFrame then
+		UpdateItemBuyCorridor(frame.ItemBuyFrame)
+	end
+end
+
+local function HookBuyFrames()
+	local frame = AuctionHouseFrame
+	local cb = frame and frame.CommoditiesBuyFrame
+	if cb and cb.BuyDisplay and cb.BuyDisplay.BuyButton then
+		if cb.SetItemIDAndPrice then
+			hooksecurefunc(cb, "SetItemIDAndPrice", ns.Measured("Auction: buy trend", function(self, itemID)
+				UpdateCommodityBuyCorridor(self, itemID)
+			end))
+		end
+		if cb.HookScript then
+			cb:HookScript("OnShow", ns.Measured("Auction: buy trend", function(self)
+				UpdateCommodityBuyCorridor(self)
+			end))
+		end
+	end
+	local ib = frame and frame.ItemBuyFrame
+	if ib and ib.BackButton and ib.ItemDisplay then
+		if ib.SetItemKey then
+			hooksecurefunc(ib, "SetItemKey", ns.Measured("Auction: buy trend", function(self, itemKey)
+				UpdateItemBuyCorridor(self, itemKey)
+			end))
+		end
+		if ib.HookScript then
+			ib:HookScript("OnShow", ns.Measured("Auction: buy trend", function(self)
+				UpdateItemBuyCorridor(self)
+			end))
+		end
+	end
+end
+
 local function HookSellFrames()
 	local frame = AuctionHouseFrame
 	if frame.CommoditiesSellFrame and frame.CommoditiesSellFrame.PostButton then
@@ -366,12 +503,17 @@ local function HookSellFrames()
 		if frame.CommoditiesSellFrame.SetItem then
 			hooksecurefunc(frame.CommoditiesSellFrame, "SetItem", ns.Measured("Auction: fallback sell price", function(self, itemLocation)
 				fallbackReady[self] = itemLocation ~= nil and self.GetItem ~= nil and self:GetItem() == itemLocation
+				UpdateSellCorridor(self)
 			end))
 		end
 		if frame.CommoditiesSellFrame.HookScript then
+			frame.CommoditiesSellFrame:HookScript("OnShow", ns.Measured("Auction: sell trend", function(self)
+				UpdateSellCorridor(self)
+			end))
 			frame.CommoditiesSellFrame:HookScript("OnEvent", ns.Measured("Auction: fallback sell price", function(self, event, arg1)
 				if event == "COMMODITY_SEARCH_RESULTS_UPDATED" then
 					ApplyCommodityFallback(self, arg1)
+					UpdateSellCorridor(self)
 				end
 			end))
 		end
@@ -384,12 +526,17 @@ local function HookSellFrames()
 		if frame.ItemSellFrame.SetItem then
 			hooksecurefunc(frame.ItemSellFrame, "SetItem", ns.Measured("Auction: fallback sell price", function(self, itemLocation)
 				fallbackReady[self] = itemLocation ~= nil and self.GetItem ~= nil and self:GetItem() == itemLocation
+				UpdateSellCorridor(self)
 			end))
 		end
 		if frame.ItemSellFrame.HookScript then
+			frame.ItemSellFrame:HookScript("OnShow", ns.Measured("Auction: sell trend", function(self)
+				UpdateSellCorridor(self)
+			end))
 			frame.ItemSellFrame:HookScript("OnEvent", ns.Measured("Auction: fallback sell price", function(self, event, arg1)
 				if event == "ITEM_SEARCH_RESULTS_UPDATED" then
 					ApplyItemFallback(self, arg1)
+					UpdateSellCorridor(self)
 				end
 			end))
 		end
@@ -739,6 +886,7 @@ end)
 -- For the Auction*.lua files loaded after this one.
 P.ApplyStartTab = ApplyStartTab
 P.HookBrowsePrices = HookBrowsePrices
+P.HookBuyFrames = HookBuyFrames
 P.HookSellFrames = HookSellFrames
 P.OnBrowseResults = OnBrowseResults
 P.OnCommodityResults = OnCommodityResults

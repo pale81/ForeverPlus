@@ -152,13 +152,14 @@ function ns.AddDataSection(text, clear)
 end
 
 -- Modules register item tooltip sections in display order. A section is
--- fn(data) returning lines { left =, right =, lc = {r, g, b}, rc = {r, g, b},
--- wrap = true, indent = pixels } or nil.
+-- fn(data, tooltip) returning lines { left =, right =, lc = {r, g, b},
+-- rc = {r, g, b}, wrap = true, indent = pixels } or nil. Consecutive sections
+-- with the same group share a block without a blank line between them.
 ns.itemSections = {}
 
-function ns.AddItemSection(order, fn)
+function ns.AddItemSection(order, fn, group)
 	local sections = ns.itemSections
-	sections[#sections + 1] = { order = order, fn = fn }
+	sections[#sections + 1] = { order = order, fn = fn, group = group }
 	table.sort(sections, function(a, b)
 		return a.order < b.order
 	end)

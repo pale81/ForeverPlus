@@ -535,7 +535,7 @@ function LootSources.InstanceLocation(id)
 	return format:format(name)
 end
 
-local function SourceLocation(key)
+local function SourceLocation(key, compact)
 	local places, seen = {}, {}
 	local function Add(location)
 		if not location or location == 0 then return end
@@ -545,7 +545,7 @@ local function SourceLocation(key)
 		else
 			local info = C_Map.GetMapInfo(location)
 			local name = not ns.Secret(info) and info and Text(info.name)
-			label = name and L.LOOTSRC_LOCATION_ZONE:format(name)
+			label = name and (compact and name or L.LOOTSRC_LOCATION_ZONE:format(name))
 		end
 		if label and not seen[label] then
 			seen[label] = true
@@ -588,13 +588,13 @@ ns.AddItemSection(20, function(data)
 	if not sources or #sources == 0 then
 		return
 	end
-	local lines = { { left = L.LOOTSRC_HEADER, lc = { 1, 0.82, 0 } } }
+	local lines = { { left = L.LOOTSRC_HEADER, right = L.LOOTSRC_HEADER_CHANCE, lc = { 1, 0.82, 0 }, rc = { 0.7, 0.7, 0.7 } } }
 	for i = 1, math.min(TOOLTIP_SOURCES, #sources) do
 		local source = sources[i]
 		local chance = LootSources.DropChance(source.drops, source.windows, source.multiple)
-		lines[#lines + 1] = { left = SourceName(source.key), right = L.LOOTSRC_CHANCE:format(chance), wrap = true, indent = 8 }
-		local sample = L.LOOTSRC_UNIT_COUNT:format(source.drops, source.windows)
-		local place = SourceLocation(source.key)
+		lines[#lines + 1] = { left = SourceName(source.key), right = chance, lc = { 1, 1, 1 }, rc = { 1, 1, 1 }, wrap = true, indent = 8 }
+		local sample = ("%d/%d"):format(source.drops, source.windows)
+		local place = SourceLocation(source.key, true)
 		lines[#lines + 1] = { left = (place and place .. " · " or "") .. sample, lc = { 0.7, 0.7, 0.7 }, wrap = true, indent = 16 }
 	end
 	if #sources > TOOLTIP_SOURCES then

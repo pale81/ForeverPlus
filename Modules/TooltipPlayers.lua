@@ -301,7 +301,7 @@ ns.AddItemSection(10, function(data)
 		return { { left = L.TOOLTIP_STACK_SIZE, right = tostring(stackSize),
 			lc = { NORMAL_FONT_COLOR.r, NORMAL_FONT_COLOR.g, NORMAL_FONT_COLOR.b }, rc = { 1, 1, 1 } } }
 	end
-end)
+end, "summary")
 
 -- The thin line the game uses to separate tooltip blocks (as in its social tooltips).
 function ns.AddTooltipSeparator(tooltip)
@@ -313,10 +313,12 @@ function ns.AddTooltipSeparator(tooltip)
 	end
 end
 
-local function AddItemLines(tooltip, lines, hasPrevious)
+local function AddItemLines(tooltip, lines, hasPrevious, sameGroup)
 	if not lines or #lines == 0 then return hasPrevious end
 	if hasPrevious then
-		GameTooltip_AddBlankLineToTooltip(tooltip)
+		if not sameGroup then
+			GameTooltip_AddBlankLineToTooltip(tooltip)
+		end
 	else
 		ns.AddTooltipSeparator(tooltip)
 	end
@@ -366,10 +368,16 @@ local function AddItemSections(tooltip, data)
 	if ns.IsShoppingTooltip(tooltip) or not ns.ExtraInfoShown() then
 		return
 	end
-	local shown = AddItemLines(tooltip, P.RecipeUsageLines(tooltip, data), false)
-	shown = AddItemLines(tooltip, P.BuffAdvisorLines(tooltip, data), shown)
+	local shown = AddItemLines(tooltip, P.RecipeUsageLines(tooltip, data), false, false)
+	shown = AddItemLines(tooltip, P.BuffAdvisorLines(tooltip, data), shown, false)
+	local lastGroup
 	for _, section in ipairs(ns.itemSections) do
-		shown = AddItemLines(tooltip, section.fn(data), shown)
+		local lines = section.fn(data, tooltip)
+		if lines and #lines > 0 then
+			local sameGroup = shown and section.group ~= nil and section.group == lastGroup
+			shown = AddItemLines(tooltip, lines, shown, sameGroup)
+			lastGroup = section.group
+		end
 	end
 	if shown then tooltip:Show() end
 end

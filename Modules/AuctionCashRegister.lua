@@ -5,7 +5,7 @@ local Auction = ns:GetModule("Auction")
 local P = ns.AuctionPrivate
 local ApplyBuyFilter, ApplyStartTab, HookBrowsePrices = P.ApplyBuyFilter, P.ApplyStartTab, P.HookBrowsePrices
 local HookBuyFilter, HookSellFrames, OnBrowseResults = P.HookBuyFilter, P.HookSellFrames, P.OnBrowseResults
-local OnBuyoutCell, OnCommodityResults, OnCraftTooltip = P.OnBuyoutCell, P.OnCommodityResults, P.OnCraftTooltip
+local OnBuyoutCell, OnCommodityResults = P.OnBuyoutCell, P.OnCommodityResults
 local OnItemCell, OnItemCellCleared, OnItemCellTruncated = P.OnItemCell, P.OnItemCellCleared, P.OnItemCellTruncated
 local OnItemResults, OnMinPriceCell, OnQuickBuyCell = P.OnItemResults, P.OnMinPriceCell, P.OnQuickBuyCell
 local OnUnitPriceCell, Plain, ReadCrafted, RecordMerchantPrices = P.OnUnitPriceCell, P.Plain, P.ReadCrafted, P.RecordMerchantPrices
@@ -460,7 +460,6 @@ function Auction:OnLogin()
 	self:RegisterEvent("MERCHANT_SHOW", recordMerchant)
 	self:RegisterEvent("MERCHANT_UPDATE", recordMerchant)
 	self:RegisterEvent("TRADE_SKILL_LIST_UPDATE", ns.Measured("Auction: crafted items", ReadCrafted))
-	TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, ns.Measured("Auction: craft prices", OnCraftTooltip))
 	if Auction.PrunePriceHistory then
 		ns.After("Auction: prune price history", 5, function()
 			Auction.PrunePriceHistory(ns.db and ns.db.auctionPrices, time())

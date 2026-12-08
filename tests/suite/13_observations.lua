@@ -168,18 +168,18 @@ end)()
 	}
 	loot.db.tooltip = true
 	local lines = section({ id = 777991 })
+	assert(lines[1].left == ns.L.LOOTSRC_HEADER and lines[1].right == ns.L.LOOTSRC_HEADER_CHANCE, "header shows drop chance column")
 	assert(lines[2].left == (german and "Steinhauereber" or "Stonetusk Boar"), "German names win over stale recorded English names")
 	assert(lines[2].wrap and lines[3].indent > lines[2].indent, "wrapped source and indented sample")
-	assert(lines[2].right == ns.L.LOOTSRC_CHANCE:format(german and "100 %" or "100%")
-		and lines[3].left:find(ns.L.LOOTSRC_LOCATION_ZONE:format(zone), 1, true)
-		and lines[3].left:find(ns.L.LOOTSRC_UNIT_COUNT:format(1, 1), 1, true), "single sample has a rate, zone and sample size")
-	assert(lines[4].right == ns.L.LOOTSRC_CHANCE:format(ns.L.LOOTSRC_CHANCE_UNKNOWN)
-		and lines[5].left:find(ns.L.LOOTSRC_LOCATION_UNKNOWN, 1, true)
-		and lines[5].left:find(ns.L.LOOTSRC_UNIT_COUNT:format(3, 4), 1, true),
+	assert(lines[2].right == (german and "100 %" or "100%")
+		and lines[3].left:find(zone, 1, true) and not lines[3].left:find(ns.L.LOOTSRC_LOCATION_ZONE:format(zone), 1, true)
+		and lines[3].left:find("1/1", 1, true), "single sample has a compact rate, zone and sample size")
+	assert(lines[4].right == ns.L.LOOTSRC_CHANCE_UNKNOWN
+		and lines[5].left:find(ns.L.LOOTSRC_LOCATION_UNKNOWN, 1, true) and lines[5].left:find("3/4", 1, true),
 		"known multiple slots keep the chance unknown even after adding local windows")
 	local oldCount = loot.count
 	loot.Record("loot-test-no-drop", "npc:113", {})
-	assert(section({ id = 777991 })[2].right == ns.L.LOOTSRC_CHANCE:format(german and "50 %" or "50%"),
+	assert(section({ id = 777991 })[2].right == (german and "50 %" or "50%"),
 		"a newly recorded window without the item counts toward the same cached source")
 	loot.count = oldCount
 	assert(loot.DropChance(1, 10001) == ns.L.LOOTSRC_UNIT_BELOW and loot.DropChance(9999, 10000) == ns.L.LOOTSRC_CHANCE_NEAR_FULL)

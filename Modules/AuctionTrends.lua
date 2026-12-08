@@ -303,14 +303,14 @@ function Auction.TrendTooltipLines(itemID, now)
 	local lines = {}
 	if stats.d7 then
 		local c7 = L.AUCTION_TREND_CORRIDOR:format(Money(stats.d7.min), Money(stats.d7.median))
-		lines[1] = { left = L.AUCTION_TREND_7D, right = arrow and (c7 .. "  " .. arrow) or c7 }
+		lines[1] = { left = L.AUCTION_TREND_7D, right = arrow and (c7 .. " · " .. arrow) or c7 }
 		if stats.d30.count > stats.d7.count then
 			local c30 = L.AUCTION_TREND_CORRIDOR:format(Money(stats.d30.min), Money(stats.d30.median))
 			lines[2] = { left = L.AUCTION_CORRIDOR_30D, right = c30 }
 		end
 	else
 		local c30 = L.AUCTION_TREND_CORRIDOR:format(Money(stats.d30.min), Money(stats.d30.median))
-		lines[1] = { left = L.AUCTION_TREND_30D, right = arrow and (c30 .. "  " .. arrow) or c30 }
+		lines[1] = { left = L.AUCTION_TREND_30D, right = arrow and (c30 .. " · " .. arrow) or c30 }
 	end
 	return lines, stats
 end
@@ -364,19 +364,30 @@ function Auction.IsPriceTrendTooltip(tooltip, ignoreOption)
 	return stats ~= nil and stats.d30 ~= nil and stats.d30.count >= 2
 end
 
-function Auction.AddTrendTooltip(tooltip, data)
-	if not (Auction.db and Auction.db.priceTrend) or not IsShiftKeyDown() or not tooltip or tooltip:IsForbidden()
-		or not SupportsTrendTooltip(tooltip) or not PlainTable(data) then
+function Auction.TrendSectionLines(tooltip, data, now)
+	if not (Auction.db and Auction.db.priceTrend) or not IsShiftKeyDown() or not PlainTable(data) then
 		return
 	end
-	if tooltip.GetPrimaryTooltipData then
-		local primary = tooltip:GetPrimaryTooltipData()
-		if primary ~= nil and (IsSecretData(primary) or primary ~= data) then
+	if tooltip then
+		if tooltip:IsForbidden() or not SupportsTrendTooltip(tooltip) then
 			return
+		end
+		if tooltip.GetPrimaryTooltipData then
+			local primary = tooltip:GetPrimaryTooltipData()
+			if primary ~= nil and (IsSecretData(primary) or primary ~= data) then
+				return
+			end
 		end
 	end
 	local itemID = PositiveInteger(data.id)
-	local lines = itemID and Auction.TrendTooltipLines(itemID, time())
+	return itemID and Auction.TrendTooltipLines(itemID, now or time()) or nil
+end
+
+function Auction.AddTrendTooltip(tooltip, data)
+	if not tooltip then
+		return
+	end
+	local lines = Auction.TrendSectionLines(tooltip, data, time())
 	if not lines then
 		return
 	end

@@ -225,7 +225,7 @@ ns.AddItemSection(12, function(data)
 			lc = color and { color.r, color.g, color.b } or { 1, 1, 1 }, rc = { 0.8, 0.8, 0.8 } }
 	end
 	return lines
-end)
+end, "summary")
 
 local bankType = Enum.BankType.Character
 local firstBankBag, lastBankBag = Enum.BagIndex.CharacterBankTab_1, Enum.BagIndex.CharacterBankTab_9

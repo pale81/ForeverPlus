@@ -118,11 +118,15 @@
 			"7d-only falling item shows one 7d line with -25%")
 		assert(downLines[1].right:find("25%%", 1, false) and downLines[1].right:find("ff4d4d", 1, true), "red falling arrow")
 
-		-- Stable within +-5% deadband
+		-- Stable within +-5% deadband (and font-safe without missing Unicode arrows)
 		auction.RecordPrice(s, 99102, 1000, 98 * DAY + 10)
 		auction.RecordPrice(s, 99102, 1030, 100 * DAY + 10)
 		local flatLines, flatStats = auction.TrendTooltipLines(99102, now)
 		assert(flatStats.trend == "flat" and flatLines[1].right:find(ns.L.AUCTION_TREND_FLAT, 1, true), "flat trend within 5%")
+		assert(not ns.L.AUCTION_TREND_UP:find("↑", 1, true)
+			and not ns.L.AUCTION_TREND_DOWN:find("↓", 1, true)
+			and not ns.L.AUCTION_TREND_FLAT:find("→", 1, true),
+			"trend labels avoid Unicode arrows missing from WoW tooltip fonts")
 
 		-- Single day -> no corridor/trend line yet
 		auction.RecordPrice(s, 99103, 500, 100 * DAY + 10)
@@ -136,9 +140,27 @@
 			and #oldLines == 1 and oldLines[1].left == ns.L.AUCTION_TREND_30D, "30d-only history uses 30d trend label")
 	end
 
-	-- 3. Shift-gated tooltip + live MODIFIER_STATE_CHANGED refresh
+	-- 3. Structured Prices section (order 15), summary grouping, and Shift-gated live refresh
 	do
-		local onCraft = uv(auction.OnLogin, "OnCraftTooltip")
+		local priceSection, summaryGroups = nil, {}
+		for _, sec in ipairs(ns.itemSections) do
+			if sec.order == 15 then priceSection = sec end
+			if sec.group == "summary" then summaryGroups[#summaryGroups + 1] = sec.order end
+		end
+		assert(priceSection and priceSection.group == nil, "Auction prices registered as standalone item section 15")
+		assert(#summaryGroups == 2 and summaryGroups[1] == 10 and summaryGroups[2] == 12,
+			"stack size (10) and owned count (12) share the summary group")
+
+		local function renderPrices(tip, data)
+			local lines = priceSection.fn(data, tip)
+			for _, line in ipairs(lines or {}) do
+				if line.right then
+					tip:AddDoubleLine(line.left, line.right)
+				else
+					tip:AddLine(line.left)
+				end
+			end
+		end
 		local onShift = uv(tooltipMod.OnLogin, "OnShiftChanged")
 		Enum.TooltipDataType = { Item = 0, Unit = 2 }
 		tooltipMod.db.shiftInfo = false
@@ -160,7 +182,7 @@
 			tip.RefreshData = function(self)
 				self.lines = {}
 				self.refreshed = self.refreshed + 1
-				onCraft(self, self:GetPrimaryTooltipData())
+				renderPrices(self, self:GetPrimaryTooltipData())
 			end
 			tip.infoList = { { tooltipData = data } }
 			tip:Show()
@@ -173,7 +195,8 @@
 		local risingData = makeData(99100) -- not in RecipeUsage!
 		GameTooltip, ItemRefTooltip, ShoppingTooltip1 = makeTip(risingData), makeTip(risingData), makeTip(risingData)
 
-		onCraft(GameTooltip, risingData)
+		renderPrices(GameTooltip, risingData)
+		assert(joined(GameTooltip):find(ns.L.AUCTION_TOOLTIP_PRICES_HEADER, 1, true), "price section shows header")
 		assert(not joined(GameTooltip):find(ns.L.AUCTION_TREND_7D, 1, true), "trend hidden without Shift")
 
 		shift = true
@@ -186,7 +209,7 @@
 		assert(ItemRefTooltip.refreshed == 1 and joined(ItemRefTooltip):find(ns.L.AUCTION_TREND_7D, 1, true),
 			"pressing Shift live-refreshes ItemRefTooltip as well")
 
-		onCraft(ShoppingTooltip1, risingData)
+		renderPrices(ShoppingTooltip1, risingData)
 		assert(not joined(ShoppingTooltip1):find(ns.L.AUCTION_TREND_7D, 1, true), "comparison tooltip omits trend")
 
 		-- Option toggle while Shift held immediately hides/restores

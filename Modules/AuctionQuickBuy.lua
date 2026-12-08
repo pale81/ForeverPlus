@@ -682,24 +682,59 @@ function Auction.ShowsPriceLine(crafted, known, extraShown)
 	return extraShown and (crafted or known) and true or false
 end
 
-local function OnCraftTooltip(tooltip, data)
-	if tooltip:IsForbidden() then
+-- Structured price block for item tooltips (vendor, last auction price, optional 7d/30d trend).
+function Auction.PriceSectionLines(data, tooltip, now)
+	if not (Auction.db and Auction.cdb) then
+		return
+	end
+	if tooltip and tooltip.IsForbidden and tooltip:IsForbidden() then
 		return
 	end
 	local itemID = data and Plain(data.id)
 	if not itemID then
 		return
 	end
+	now = now or time()
+	local gold = { NORMAL_FONT_COLOR.r, NORMAL_FONT_COLOR.g, NORMAL_FONT_COLOR.b }
+	local label, white, gray = { 0.85, 0.85, 0.85 }, { 1, 1, 1 }, { 0.7, 0.7, 0.7 }
+	local lines = { { left = L.AUCTION_TOOLTIP_PRICES_HEADER, lc = gold } }
 	if Auction.db.craftPrices then
 		local entry = PriceStore()[itemID]
-		if Auction.ShowsPriceLine(Auction.cdb.crafted[itemID], entry ~= nil, ns.ExtraInfoShown()) then
-			tooltip:AddLine(Auction.CraftPriceText(VendorPrice(itemID), entry, time()), 1, 0.82, 0)
+		if Auction.ShowsPriceLine(Auction.cdb.crafted[itemID], entry ~= nil, true) then
+			local vendor = VendorPrice(itemID)
+			if vendor and vendor > 0 then
+				lines[#lines + 1] = { left = L.AUCTION_TOOLTIP_VENDOR, right = GetMoneyString(vendor, true),
+					lc = label, rc = white, indent = 8 }
+			end
+			if entry then
+				lines[#lines + 1] = {
+					left = L.AUCTION_TOOLTIP_AUCTION_AGE:format(Auction.PriceAge(now - entry[2])),
+					right = GetMoneyString(entry[1], true),
+					lc = label, rc = white, indent = 8,
+				}
+			else
+				lines[#lines + 1] = { left = L.AUCTION_TOOLTIP_AUCTION, right = L.AUCTION_TOOLTIP_NO_PRICE,
+					lc = label, rc = gray, indent = 8 }
+			end
 		end
 	end
-	if Auction.AddTrendTooltip then
-		Auction.AddTrendTooltip(tooltip, data)
+	if Auction.TrendSectionLines then
+		local trendLines = Auction.TrendSectionLines(tooltip, data, now)
+		for i = 1, trendLines and #trendLines or 0 do
+			lines[#lines + 1] = {
+				left = trendLines[i].left, right = trendLines[i].right,
+				lc = label, rc = white, indent = 8,
+			}
+		end
+	end
+	if #lines > 1 then
+		return lines
 	end
 end
+
+ns.AddItemSection(15, function(data, tooltip)
+	return Auction.PriceSectionLines(data, tooltip, time())
+end)
 
 -- For the Auction*.lua files loaded after this one.
 P.ApplyStartTab = ApplyStartTab
@@ -707,7 +742,6 @@ P.HookBrowsePrices = HookBrowsePrices
 P.HookSellFrames = HookSellFrames
 P.OnBrowseResults = OnBrowseResults
 P.OnCommodityResults = OnCommodityResults
-P.OnCraftTooltip = OnCraftTooltip
 P.OnItemResults = OnItemResults
 P.OnQuickBuyCell = OnQuickBuyCell
 P.Plain = Plain

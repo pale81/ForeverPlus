@@ -104,6 +104,7 @@ for _, part in ipairs({
 	"45_dialog_film.lua",
 	"46_reward_preselect.lua",
 	"47_movie_mode.lua",
+	"70_tooltip_spell_efficiency.lua",
 	"48_camera_writes.lua",
 	"49_radar_combat.lua",
 	"50_combat_buff_stats.lua",

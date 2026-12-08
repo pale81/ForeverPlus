@@ -366,10 +366,61 @@ end
 ---------------------------------------------------------------------------
 -- Buttons
 ---------------------------------------------------------------------------
+-- Highest learned spellbook slot for a spell cast by name, so the reminder tooltip matches the cast rank.
+local function HighestKnownSpellSlot(name)
+	if not Plain(name) or not (C_SpellBook and C_SpellBook.GetNumSpellBookSkillLines
+		and C_SpellBook.GetSpellBookSkillLineInfo and C_SpellBook.GetSpellBookItemInfo) then
+		return nil
+	end
+	local bank = Enum and Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Player
+	local spellItemType = Enum and Enum.SpellBookItemType and Enum.SpellBookItemType.Spell
+	if bank == nil or spellItemType == nil then
+		return nil
+	end
+	local bestSlot, bestRank
+	local numLines = ns.Number(C_SpellBook.GetNumSpellBookSkillLines(), 0)
+	for line = 1, numLines do
+		local info = C_SpellBook.GetSpellBookSkillLineInfo(line)
+		if info and not ns.Secret(info) and not info.offSpecID and not info.isGuild and not info.shouldHide then
+			local offset = ns.Number(info.itemIndexOffset, 0)
+			local count = ns.Number(info.numSpellBookItems, 0)
+			for slot = offset + 1, offset + count do
+				local item = C_SpellBook.GetSpellBookItemInfo(slot, bank)
+				if item and not ns.Secret(item) and item.itemType == spellItemType
+					and not item.isPassive and not item.isOffSpec then
+					local itemName = Plain(item.name) or (item.spellID and Plain(SpellName(item.spellID)))
+					if itemName == name then
+						local sub = Plain(item.subName)
+							or (item.spellID and C_Spell.GetSpellSubtext and Plain(C_Spell.GetSpellSubtext(item.spellID)))
+						local rank = sub and tonumber(sub:match("(%d+)")) or 0
+						if not bestSlot or rank >= bestRank then
+							bestSlot, bestRank = slot, rank
+						end
+					end
+				end
+			end
+		end
+	end
+	if bestSlot then
+		return bestSlot, bank
+	end
+end
+
 local function ButtonOnEnter(self)
 	GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 	if self.spellID then
-		GameTooltip:SetSpellByID(self.spellID)
+		local cast = self.GetAttribute and self:GetAttribute("spell")
+		local slot, bank
+		if type(cast) == "string" then
+			slot, bank = HighestKnownSpellSlot(cast)
+		end
+		if slot and GameTooltip.SetSpellBookItem then
+			GameTooltip:SetSpellBookItem(slot, bank)
+		else
+			local resolved = type(cast) == "string" and C_Spell.GetSpellIDForSpellIdentifier
+				and ns.Number(C_Spell.GetSpellIDForSpellIdentifier(cast))
+			GameTooltip:SetSpellByID(resolved or self.spellID, false, true)
+		end
 	elseif self.itemID then
 		GameTooltip:SetItemByID(self.itemID)
 	end

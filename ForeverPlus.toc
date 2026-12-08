@@ -35,6 +35,7 @@ Data\WeaponBuffs.lua
 Modules\Tooltip.lua
 Modules\TooltipRecipeUsage.lua
 Modules\TooltipPlayers.lua
+Modules\TooltipSpellEfficiency.lua
 Modules\TooltipWeaponBuffs.lua
 Modules\TooltipTrainer.lua
 Modules\TooltipSources.lua

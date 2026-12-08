@@ -17,6 +17,7 @@ local Tooltip = ns:NewModule("Tooltip", {
 		buffAdvisorInfo = true,
 		foodBuffs = true,
 		weaponBuffDPS = true,
+		spellEfficiency = true,
 		trainerCompare = true,
 		chatItemLinks = true,
 		chatQuestLinks = true,

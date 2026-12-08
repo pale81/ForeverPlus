@@ -8,7 +8,7 @@ local HideChatItemTooltip, HideCompareArrows, HookBronzeBorders = P.HideChatItem
 local ClearCompareArrows = P.ClearCompareArrows
 local IsSecretData, Layout, LayoutCompareArrow, OnChatItemLinkEnter = P.IsSecretData, P.Layout, P.LayoutCompareArrow, P.OnChatItemLinkEnter
 local OnChatItemLinkLeave, OnInspectReady, OnItemTooltip = P.OnChatItemLinkLeave, P.OnInspectReady, P.OnItemTooltip
-local OnObjectTooltip, OnTooltipAddMoney, OnUnitTooltip = P.OnObjectTooltip, P.OnTooltipAddMoney, P.OnUnitTooltip
+local OnObjectTooltip, OnSpellTooltip, OnTooltipAddMoney, OnUnitTooltip = P.OnObjectTooltip, P.OnSpellTooltip, P.OnTooltipAddMoney, P.OnUnitTooltip
 local OnWeaponBuffAura, OnWeaponBuffItem, OnWeaponBuffSpell = P.OnWeaponBuffAura, P.OnWeaponBuffItem, P.OnWeaponBuffSpell
 local RefreshWanderlustHover, ReserveHealthBarSpace = P.RefreshWanderlustHover, P.ReserveHealthBarSpace
 local ResetBronzeBorders, Secret, SetupHealthBar, ShowHoverName = P.ResetBronzeBorders, P.Secret, P.SetupHealthBar, P.ShowHoverName
@@ -171,7 +171,7 @@ local function CanRefreshTooltip(tooltip, unitLootOnly, includeSpells)
 				end
 				hasExtras = true
 			end
-		elseif kind == types.Item or kind == types.Unit then
+		elseif kind == types.Item or kind == types.Unit or kind == types.Spell then
 			hasExtras = true
 		elseif includeSpells and (kind == types.Spell or kind == types.Macro) then
 			hasExtras = true
@@ -286,6 +286,8 @@ function Tooltip:OnOptionChanged(key)
 	end
 	if key == "foodBuffs" then
 		ns.RefreshGameTooltip()
+	elseif key == "spellEfficiency" then
+		ns.RefreshGameTooltip()
 	end
 	if key == "recipeUsage" and IsShiftKeyDown() then
 		for _, tooltip in ipairs({ GameTooltip, ItemRefTooltip }) do
@@ -371,6 +373,15 @@ function Tooltip:OnInitialize()
 	end
 	TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Unit, ns.Measured("Tooltip: unit", OnUnitTooltip))
 	TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Object, ns.Measured("Tooltip: object", OnObjectTooltip))
+	if Enum.TooltipDataType.Spell and OnSpellTooltip then
+		TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Spell, ns.Measured("Tooltip: spell efficiency", OnSpellTooltip))
+	end
+	if Enum.TooltipDataType.Macro and OnSpellTooltip then
+		TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Macro, ns.Measured("Tooltip: macro efficiency", OnSpellTooltip))
+	end
+	if Enum.TooltipDataType.PetAction and OnSpellTooltip then
+		TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.PetAction, ns.Measured("Tooltip: pet spell efficiency", OnSpellTooltip))
+	end
 	if Enum.TooltipDataType.Quest then
 		TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Quest, ns.Measured("Tooltip: chat quest", AddChatQuestLevel))
 	end
@@ -396,6 +407,7 @@ Tooltip.options = {
 	{ key = "buffAdvisorInfo", type = "toggle", name = L.TOOLTIP_BUFFADV_INFO, desc = L.TOOLTIP_BUFFADV_INFO_DESC, new = true },
 	{ key = "foodBuffs", type = "toggle", name = L.TOOLTIP_FOOD_BUFF_OPT, desc = L.TOOLTIP_FOOD_BUFF_DESC },
 	{ key = "weaponBuffDPS", type = "toggle", name = L.TOOLTIP_WEAPON_BUFF_DPS, desc = L.TOOLTIP_WEAPON_BUFF_DPS_DESC },
+	{ key = "spellEfficiency", type = "toggle", name = L.TOOLTIP_SPELL_EFFICIENCY, desc = L.TOOLTIP_SPELL_EFFICIENCY_DESC, new = true },
 	{ key = "trainerCompare", type = "toggle", name = L.TOOLTIP_TRAINER_COMPARE, desc = L.TOOLTIP_TRAINER_COMPARE_DESC },
 	{ key = "chatItemLinks", type = "toggle", name = L.TOOLTIP_CHAT_ITEM_LINKS, desc = L.TOOLTIP_CHAT_ITEM_LINKS_DESC },
 	{ key = "chatQuestLinks", type = "toggle", name = L.TOOLTIP_CHAT_QUEST_LINKS, desc = L.TOOLTIP_CHAT_QUEST_LINKS_DESC, new = true },

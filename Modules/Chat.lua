@@ -32,6 +32,7 @@ local Chat = ns:NewModule("Chat", {
 		skillLine = true,
 		repLine = true,
 		learnLine = true,
+		questLinks = true,
 	},
 	charDefaults = {
 		transparencyApplied = false,

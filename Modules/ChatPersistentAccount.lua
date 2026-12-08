@@ -431,6 +431,7 @@ function Chat:OnLogin()
 	RegisterKeywordAlertMenuItem()
 	self:UpdateButtons()
 	self:UpdateRepeatSummary()
+	self:UpdateQuestLinks()
 	hooksecurefunc("FCF_FadeInChatFrame", ns.Measured("Chat: fade in", function(chatFrame)
 		SetTabsShown(chatFrame, true)
 		SetCopyShown(chatFrame, true)
@@ -487,6 +488,8 @@ function Chat:OnOptionChanged(key, value)
 		self:UpdateKeywordAlert()
 	elseif key == "channelShort" then
 		self:UpdateChannelNames()
+	elseif key == "questLinks" then
+		self:UpdateQuestLinks()
 	elseif key == "copyButton" then
 		for chatFrame in pairs(copyButtons) do
 			SetCopyShown(chatFrame, chatFrame.hasBeenFaded)
@@ -541,6 +544,7 @@ Chat.options = {
 	{ key = "copyButton", type = "toggle", name = L.CHAT_COPY_BUTTON, desc = L.CHAT_COPY_BUTTON_DESC },
 	{ type = "header", name = L.CHAT_MESSAGES_HEADER },
 	{ key = "channelShort", type = "toggle", name = L.CHAT_CHANNEL_SHORT, desc = L.CHAT_CHANNEL_SHORT_DESC },
+	{ key = "questLinks", type = "toggle", name = L.CHAT_QUEST_LINKS, desc = L.CHAT_QUEST_LINKS_DESC },
 	{ key = "timestampColor", type = "toggle", name = L.CHAT_TIMESTAMP_COLOR, desc = L.CHAT_TIMESTAMP_COLOR_DESC },
 	{ key = "timestampColorValue", type = "dropdown", name = L.CHAT_COLOR, parent = "timestampColor", values = ColorValues },
 	{ key = "repeatSummary", type = "toggle", name = L.CHAT_REPEAT, desc = L.CHAT_REPEAT_DESC },

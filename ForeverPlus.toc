@@ -31,6 +31,7 @@ Core\MoverActionBars.lua
 Modules\Chat.lua
 Modules\ChatMessageFilters.lua
 Modules\ChatPersistentAccount.lua
+Modules\ChatQuestLinks.lua
 Modules\Loot.lua
 Data\WeaponBuffs.lua
 Modules\Tooltip.lua

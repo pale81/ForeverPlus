@@ -58,17 +58,40 @@
 	P.hasCozyFireAura = false
 	P.StopClimate()
 
-	-- 2. Live detection & animation fade-in in Dun Morogh
+	-- 2. Live detection & slow Eisblumen growth in Dun Morogh
 	P.RefreshClimate(now, true)
 	local state = wr.GetState()
 	assert(state.coldDesired == true and state.heatDesired == false, "Dun Morogh activates cold")
 	local running = P.AnimateClimate(0.5, 1280, 720, 1, 0.75)
-	assert(running == true and P.coldAlpha > 0, "cold animates and fades in")
+	assert(running == true and P.coldAlpha > 0 and P.coldAlpha < 0.05, "cold grows very slowly at first")
 
-	-- Going indoors cancels cold
+	-- After 15s only early corner Eisblumen are visible; late-stage tendrils stay hidden
+	P.AnimateClimate(15.0, 1280, 720, 1, 0.75)
+	local regions = P.coldFrostRegions
+	assert(regions and #regions == 8, "8 staggered frost/Eisblumen regions created")
+	assert(regions[1].shown == true, "primary corner Eisblumen visible early")
+	assert(regions[8].shown == false, "late-stage Eisblumen tendrils stay hidden early")
+
+	-- Prolonged exposure (~2 min) grows all Eisblumen layers
+	P.AnimateClimate(110.0, 1280, 720, 1, 0.75)
+	assert(P.coldAlpha >= 0.99, "cold reaches full frost after prolonged snow exposure")
+	assert(regions[8].shown == true, "late-stage Eisblumen tendrils appear after long exposure")
+
+	-- Going indoors cancels cold and thaws smoothly; campfire thaws faster than indoors
 	indoors = true
 	P.RefreshClimate(now + 1, true)
 	assert(wr.GetState().coldDesired == false, "going indoors deactivates cold")
+	local beforeNormalThaw = P.coldAlpha
+	P.AnimateClimate(1.0, 1280, 720, 1, 0.75)
+	local normalDrop = beforeNormalThaw - P.coldAlpha
+	assert(normalDrop > 0.05 and P.coldAlpha > 0, "cold thaws gradually indoors")
+
+	P.hasCozyFireAura = true
+	local beforeFireThaw = P.coldAlpha
+	P.AnimateClimate(1.0, 1280, 720, 1, 0.75)
+	local fireDrop = beforeFireThaw - P.coldAlpha
+	assert(fireDrop > normalDrop * 2, "campfire thaws frost much faster than normal")
+	P.hasCozyFireAura = false
 
 	-- Entering Tanaris outdoors activates heat
 	indoors = false
@@ -84,18 +107,20 @@
 	wr:Apply()
 	assert(wr.GetState().heatDesired == false, "disabling desertHeat clears desired state")
 
-	-- 3. Preview works even in neutral zone (Elwynn)
+	-- 3. Preview works even in neutral zone (Elwynn) and runs in accelerated time-lapse
 	mapID = 1429
 	wr.db.coldFrost = true
 	wr.db.desertHeat = true
 	P.StopClimate()
 	wr.PreviewCold()
-	assert(wr.GetState().coldDesired == true, "PreviewCold activates cold in neutral zone")
-	now = now + 5
+	assert(wr.GetState().coldDesired == true and P.coldPreviewActive == true, "PreviewCold activates cold timelapse in neutral zone")
+	P.AnimateClimate(2.0, 1280, 720, 1, 0.75)
+	assert(P.coldAlpha > 0.5, "PreviewCold grows rapidly in timelapse")
+	now = now + 7
 	for i = 1, #pendingAfter do
 		pendingAfter[i]()
 	end
-	assert(wr.GetState().coldDesired == false, "PreviewCold ends after timer")
+	assert(wr.GetState().coldDesired == false and P.coldPreviewActive == false, "PreviewCold ends after timer")
 
 	-- Check new = true flags on climate options
 	local foundCold, foundHeat = false, false

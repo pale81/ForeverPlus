@@ -1,11 +1,18 @@
--- WorldReactions: outdoor climate edge reactions (cold frost in snowy zones,
--- warm sandy shimmer and drifting dust in desert/volcanic zones).
+-- WorldReactions: outdoor climate edge reactions (slowly growing frosted screen
+-- edges & Eisblumen in snowy zones, warm sandy shimmer & dust in deserts).
 local _, ns = ...
 local WorldReactions = ns:GetModule("WorldReactions")
 local P = ns.WorldReactionsPrivate
 
 local Clamp, TEXTURE, TWO_PI, UV_EMBERS, UV_GLOW = P.Clamp, P.TEXTURE, P.TWO_PI, P.UV_EMBERS, P.UV_GLOW
 local mabs, mmax, mmin, mrandom, msin = P.mabs, P.mmax, P.mmin, P.mrandom, P.msin
+
+local FROST_TEXTURE = [[Interface\AddOns\ForeverPlus\Media\WorldReactionsFrost]]
+local FROST_PIXEL = 1 / 512
+local UV_FROST_CORNER_A = { FROST_PIXEL, 0.5 - FROST_PIXEL, FROST_PIXEL, 0.5 - FROST_PIXEL }
+local UV_FROST_CORNER_B = { 0.5 + FROST_PIXEL, 1 - FROST_PIXEL, FROST_PIXEL, 0.5 - FROST_PIXEL }
+local UV_FROST_EDGE     = { FROST_PIXEL, 0.5 - FROST_PIXEL, 0.5 + FROST_PIXEL, 1 - FROST_PIXEL }
+local UV_FROST_TENDRIL  = { 0.5 + FROST_PIXEL, 1 - FROST_PIXEL, 0.5 + FROST_PIXEL, 1 - FROST_PIXEL }
 
 -- Verified Forever UiMapIDs (Data/ZoneLevels.lua).
 local COLD_MAPS = {
@@ -24,14 +31,35 @@ local HEAT_MAPS = {
 }
 
 local CLIMATE_PREVIEW_DURATION = 4.2
+local COLD_PREVIEW_DURATION = 5.8
+local COLD_GROW_DURATION = 120.0
+local COLD_PREVIEW_GROW_DURATION = 3.2
+local COLD_THAW_DURATION = 7.0
+local COLD_FIRE_THAW_DURATION = 2.5
 local CLIMATE_POLL_INTERVAL = 1.0
-local COLD_PARTICLE_COUNT = 10
 local DUST_PARTICLE_COUNT = 10
+
+-- Staggered frosted-glass & Eisblumen layers: corners creep in first, then mid-edge
+-- rime, and finally delicate tendril sprays after prolonged exposure in the snow.
+local COLD_FROST_SPECS = {
+	-- 4 corners (1:1 aspect anchored to each screen corner so crystals never stretch on ultrawide)
+	{ point = "TOPLEFT",     uv = UV_FROST_CORNER_A, flipX = false, flipY = false, xOff = 0,     startAt = 0.00, fullAt = 0.58, minScale = 0.36, sizeH = 0.36, aspect = 1.00, alpha = 0.68, phase = 0.0 },
+	{ point = "TOPRIGHT",    uv = UV_FROST_CORNER_B, flipX = true,  flipY = false, xOff = 0,     startAt = 0.05, fullAt = 0.64, minScale = 0.34, sizeH = 0.35, aspect = 1.00, alpha = 0.66, phase = 1.6 },
+	{ point = "BOTTOMLEFT",  uv = UV_FROST_CORNER_B, flipX = false, flipY = true,  xOff = 0,     startAt = 0.08, fullAt = 0.68, minScale = 0.34, sizeH = 0.34, aspect = 1.00, alpha = 0.64, phase = 3.1 },
+	{ point = "BOTTOMRIGHT", uv = UV_FROST_CORNER_A, flipX = true,  flipY = true,  xOff = 0,     startAt = 0.03, fullAt = 0.62, minScale = 0.36, sizeH = 0.35, aspect = 1.00, alpha = 0.66, phase = 4.7 },
+	-- 2 mid-edge frosted rims & ice-fern sprigs
+	{ point = "TOP",         uv = UV_FROST_EDGE,     flipX = false, flipY = false, xOff = -0.14, startAt = 0.24, fullAt = 0.82, minScale = 0.38, sizeH = 0.20, aspect = 1.75, alpha = 0.52, phase = 0.9 },
+	{ point = "BOTTOM",      uv = UV_FROST_EDGE,     flipX = true,  flipY = true,  xOff = 0.14,  startAt = 0.30, fullAt = 0.88, minScale = 0.38, sizeH = 0.19, aspect = 1.75, alpha = 0.48, phase = 2.4 },
+	-- 2 late-stage delicate Eisblumen tendril sprays
+	{ point = "TOP",         uv = UV_FROST_TENDRIL,  flipX = false, flipY = false, xOff = 0.18,  startAt = 0.50, fullAt = 1.00, minScale = 0.32, sizeH = 0.24, aspect = 1.15, alpha = 0.56, phase = 3.9 },
+	{ point = "BOTTOM",      uv = UV_FROST_TENDRIL,  flipX = true,  flipY = true,  xOff = -0.18, startAt = 0.56, fullAt = 1.00, minScale = 0.32, sizeH = 0.22, aspect = 1.15, alpha = 0.52, phase = 5.3 },
+}
 
 P.coldDesired = false
 P.coldAlpha = 0
 P.coldClock = 0
 P.coldPreviewUntil = 0
+P.coldPreviewActive = false
 
 P.heatDesired = false
 P.heatAlpha = 0
@@ -41,32 +69,11 @@ P.heatPreviewUntil = 0
 local climatePollAt = 0
 local cachedMapID = nil
 
-local coldTopTex, coldBottomTex, coldParticles
-local coldTopShown, coldBottomShown = false, false
-local coldTopW, coldTopH, coldBotW, coldBotH = 0, 0, 0, 0
+local coldFrostRegions
 
 local heatGlowTex, dustParticles
 local heatGlowShown = false
 local heatGlowW, heatGlowH = 0, 0
-
-local function ResetFrostMote(mote, stagger)
-	-- Keep frost motes near the outer edges and top corners so center view stays clear.
-	local side = mrandom() < 0.5
-	mote.x = side and (0.02 + mrandom() * 0.22) or (0.76 + mrandom() * 0.22)
-	mote.y = 0.68 + mrandom() * 0.30
-	mote.fall = 0.14 + mrandom() * 0.14
-	mote.drift = (side and 1 or -1) * (0.015 + mrandom() * 0.03)
-	mote.swayAmp = 0.008 + mrandom() * 0.014
-	mote.swayFreq = 1.4 + mrandom() * 1.8
-	mote.phase = mrandom() * TWO_PI
-	mote.duration = 2.8 + mrandom() * 2.2
-	mote.age = stagger and (mrandom() * mote.duration) or 0
-	mote.size = 8 + mrandom() * 10
-	mote.alpha = 0.32 + mrandom() * 0.30
-	mote.lastSize = nil
-	local uv = UV_EMBERS[mrandom(#UV_EMBERS)]
-	mote.texture:SetTexCoord(uv[1], uv[2], uv[3], uv[4])
-end
 
 local function ResetDustMote(mote, stagger)
 	mote.x = mrandom() * 0.85
@@ -86,38 +93,35 @@ local function ResetDustMote(mote, stagger)
 end
 
 local function EnsureColdRegions()
-	if coldTopTex then
+	if coldFrostRegions then
 		return
 	end
 	local overlay = P.EnsureOverlay()
-	-- Top icy vignette (flipped vertically so bright edge hugs the top border)
-	coldTopTex = overlay:CreateTexture(nil, "ARTWORK")
-	coldTopTex:SetTexture(TEXTURE)
-	coldTopTex:SetTexCoord(UV_GLOW[1], UV_GLOW[2], UV_GLOW[4], UV_GLOW[3])
-	coldTopTex:SetBlendMode("ADD")
-	coldTopTex:SetVertexColor(0.58, 0.84, 1.0, 1.0)
-	coldTopTex:SetPoint("TOP", overlay, "TOP", 0, 0)
-	coldTopTex:Hide()
-
-	coldBottomTex = overlay:CreateTexture(nil, "ARTWORK")
-	coldBottomTex:SetTexture(TEXTURE)
-	coldBottomTex:SetTexCoord(UV_GLOW[1], UV_GLOW[2], UV_GLOW[3], UV_GLOW[4])
-	coldBottomTex:SetBlendMode("ADD")
-	coldBottomTex:SetVertexColor(0.52, 0.80, 1.0, 1.0)
-	coldBottomTex:SetPoint("BOTTOM", overlay, "BOTTOM", 0, 0)
-	coldBottomTex:Hide()
-
-	coldParticles = {}
-	for i = 1, COLD_PARTICLE_COUNT do
+	coldFrostRegions = {}
+	for i = 1, #COLD_FROST_SPECS do
+		local spec = COLD_FROST_SPECS[i]
 		local tex = overlay:CreateTexture(nil, "ARTWORK")
-		tex:SetTexture(TEXTURE)
-		tex:SetBlendMode("ADD")
-		tex:SetVertexColor(0.76, 0.92, 1.0, 1.0)
+		tex:SetTexture(FROST_TEXTURE)
+		local uv = spec.uv
+		local u1, u2 = uv[1], uv[2]
+		local v1, v2 = uv[3], uv[4]
+		if spec.flipX then u1, u2 = u2, u1 end
+		if spec.flipY then v1, v2 = v2, v1 end
+		tex:SetTexCoord(u1, u2, v1, v2)
+		tex:SetBlendMode("BLEND")
+		tex:SetVertexColor(1.0, 1.0, 1.0, 1.0)
+		tex:SetPoint(spec.point, overlay, spec.point, 0, 0)
 		tex:Hide()
-		local mote = { texture = tex, shown = false }
-		ResetFrostMote(mote, true)
-		coldParticles[i] = mote
+		coldFrostRegions[i] = {
+			texture = tex,
+			spec = spec,
+			shown = false,
+			lastW = 0,
+			lastH = 0,
+			lastOffX = nil,
+		}
 	end
+	P.coldFrostRegions = coldFrostRegions
 end
 
 local function EnsureHeatRegions()
@@ -147,21 +151,14 @@ local function EnsureHeatRegions()
 end
 
 local function HideColdTextures()
-	if coldTopTex and coldTopShown then
-		coldTopShown = false
-		coldTopTex:Hide()
+	if not coldFrostRegions then
+		return
 	end
-	if coldBottomTex and coldBottomShown then
-		coldBottomShown = false
-		coldBottomTex:Hide()
-	end
-	if coldParticles then
-		for i = 1, #coldParticles do
-			local mote = coldParticles[i]
-			if mote.shown then
-				mote.shown = false
-				mote.texture:Hide()
-			end
+	for i = 1, #coldFrostRegions do
+		local region = coldFrostRegions[i]
+		if region.shown then
+			region.shown = false
+			region.texture:Hide()
 		end
 	end
 end
@@ -269,18 +266,26 @@ function P.RefreshClimate(now, forceMap)
 		climate = WorldReactions.DetectClimate(mapID, indoors, nearFire, inWater, ClimateBlocked())
 	end
 
+	if not wantColdPreview then
+		P.coldPreviewActive = false
+	end
 	SetColdActive(wantColdPreview or (needCold and climate == "cold"))
 	SetHeatActive(wantHeatPreview or (needHeat and climate == "heat"))
 end
 
 function WorldReactions.PreviewCold()
 	local now = ns.Number(GetTime(), 0)
-	P.coldPreviewUntil = now + CLIMATE_PREVIEW_DURATION
-	SetColdActive(true)
-	ns.After("WorldReactions: cold preview end", CLIMATE_PREVIEW_DURATION + 0.05, function()
+	P.coldPreviewUntil = now + COLD_PREVIEW_DURATION
+	P.coldPreviewActive = true
+	P.coldAlpha = 0
+	EnsureColdRegions()
+	P.coldDesired = true
+	P.EnsureAnimationRunning()
+	ns.After("WorldReactions: cold preview end", COLD_PREVIEW_DURATION + 0.05, function()
 		local current = ns.Number(GetTime(), 0)
 		if P.coldPreviewUntil <= current then
 			P.coldPreviewUntil = 0
+			P.coldPreviewActive = false
 			P.RefreshClimate(current, true)
 		end
 	end)
@@ -321,67 +326,54 @@ function P.AnimateClimate(delta, w, h, uiScale, intensity)
 	local running = false
 	local combatFactor = P.inCombat and 0.35 or 1.0
 
-	-- Cold frost edge vignette & drifting ice crystals
+	-- Frosted screen edges & slowly growing Eisblumen in snowy zones
 	local coldTarget = P.coldDesired and 1 or 0
 	if coldTarget > P.coldAlpha then
-		P.coldAlpha = mmin(coldTarget, P.coldAlpha + delta / 1.40)
+		local growDuration = P.coldPreviewActive and COLD_PREVIEW_GROW_DURATION or COLD_GROW_DURATION
+		P.coldAlpha = mmin(coldTarget, P.coldAlpha + delta / growDuration)
 	elseif coldTarget < P.coldAlpha then
-		P.coldAlpha = mmax(coldTarget, P.coldAlpha - delta / 0.80)
+		local nearFire = P.campfireDesired or P.hasCozyFireAura
+		local thawDuration = nearFire and COLD_FIRE_THAW_DURATION or COLD_THAW_DURATION
+		P.coldAlpha = mmax(coldTarget, P.coldAlpha - delta / thawDuration)
 	end
 
-	if P.coldAlpha > 0.002 and coldTopTex then
+	if P.coldAlpha > 0.001 and coldFrostRegions then
 		running = true
 		P.coldClock = P.coldClock + delta
-		local breath = 0.5 + 0.5 * msin(P.coldClock * 0.28 * TWO_PI)
-		local edgeAlpha = (0.12 + 0.06 * breath) * P.coldAlpha * intensity * combatFactor
-		if w ~= coldTopW or h ~= coldTopH then
-			coldTopW, coldTopH = w, h
-			coldTopTex:SetSize(w * 1.04, h * 0.14)
-		end
-		coldTopTex:SetAlpha(edgeAlpha)
-		if not coldTopShown then
-			coldTopShown = true
-			coldTopTex:Show()
-		end
-		if w ~= coldBotW or h ~= coldBotH then
-			coldBotW, coldBotH = w, h
-			coldBottomTex:SetSize(w * 0.96, h * 0.11)
-		end
-		coldBottomTex:SetAlpha(edgeAlpha * 0.72)
-		if not coldBottomShown then
-			coldBottomShown = true
-			coldBottomTex:Show()
-		end
-
-		local particleScale = P.coldAlpha * intensity * combatFactor
-		for i = 1, #coldParticles do
-			local mote = coldParticles[i]
-			mote.age = mote.age + delta
-			if mote.age >= mote.duration then
-				if P.coldDesired then
-					ResetFrostMote(mote, false)
-				elseif mote.shown then
-					mote.shown = false
-					mote.texture:Hide()
+		local overallScale = intensity * combatFactor
+		for i = 1, #coldFrostRegions do
+			local region = coldFrostRegions[i]
+			local spec = region.spec
+			local span = spec.fullAt - spec.startAt
+			local growth = span > 0 and Clamp((P.coldAlpha - spec.startAt) / span, 0, 1) or 0
+			if growth > 0.002 then
+				-- Ease-out physical growth from corners/edges + smoothstep opacity reveal
+				local sizeEase = growth * (2 - growth)
+				local alphaEase = growth * growth * (3 - 2 * growth)
+				local scale = spec.minScale + (1 - spec.minScale) * sizeEase
+				local targetH = h * spec.sizeH * scale
+				local targetW = targetH * spec.aspect
+				if mabs(targetW - region.lastW) >= 0.5 or mabs(targetH - region.lastH) >= 0.5 then
+					region.lastW = targetW
+					region.lastH = targetH
+					region.texture:SetSize(targetW, targetH)
 				end
-			end
-			if mote.age < mote.duration then
-				local p = mote.age / mote.duration
-				local fadeIn = Clamp(p / 0.22, 0, 1)
-				local fadeOut = Clamp((1 - p) / 0.35, 0, 1)
-				local x = mote.x + mote.drift * p + msin(p * mote.swayFreq * TWO_PI + mote.phase) * mote.swayAmp
-				local y = mote.y - mote.fall * p
-				local size = mote.size * uiScale
-				if not mote.lastSize or mabs(size - mote.lastSize) >= 0.5 then
-					mote.lastSize = size
-					mote.texture:SetSize(size, size)
+				if spec.xOff ~= 0 then
+					local offX = w * spec.xOff
+					if not region.lastOffX or mabs(offX - region.lastOffX) >= 0.5 then
+						region.lastOffX = offX
+						region.texture:SetPoint(spec.point, P.overlay, spec.point, offX, 0)
+					end
 				end
-				mote.texture:SetPoint("CENTER", P.overlay, "BOTTOMLEFT", Clamp(x, 0.01, 0.99) * w, Clamp(y, 0.05, 0.99) * h)
-				mote.texture:SetAlpha(mote.alpha * fadeIn * fadeOut * particleScale)
-				if not mote.shown then
-					mote.shown = true
-					mote.texture:Show()
+				local shimmer = 0.96 + 0.04 * msin(P.coldClock * 0.14 * TWO_PI + spec.phase)
+				region.texture:SetAlpha(spec.alpha * alphaEase * shimmer * overallScale)
+				if not region.shown then
+					region.shown = true
+					region.texture:Show()
 				end
+			elseif region.shown then
+				region.shown = false
+				region.texture:Hide()
 			end
 		end
 	else
@@ -457,6 +449,7 @@ function P.StopClimate()
 	P.coldDesired = false
 	P.coldAlpha = 0
 	P.coldPreviewUntil = 0
+	P.coldPreviewActive = false
 	P.heatDesired = false
 	P.heatAlpha = 0
 	P.heatPreviewUntil = 0

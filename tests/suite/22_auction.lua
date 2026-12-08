@@ -643,6 +643,22 @@ end)()
 	assert(not items.IsNeverUsableEquip(4, 1, "MAGE", { { leftText = "Requires Level 60", leftColor = red } }), "level-gated item is NOT marked")
 	assert(not items.IsNeverUsableEquip(4, 1, "MAGE", { { leftText = "Requires Engineering (250)", leftColor = red } }), "profession-gated item is NOT marked")
 	assert(not items.IsNeverUsableEquip(4, 4, "MAGE", { { type = 36, leftText = "You may trade..." } }), "group-tradeable BoP is NOT marked")
+	-- Armor learned only at level 40 (mail: Hunter/Shaman, plate: Warrior/Paladin) counts below 40
+	-- when the item requires level 30 or less: outclassed long before it becomes wearable.
+	assert(items.IsNeverUsableEquip(4, 3, "SHAMAN", nil, 28, 25), "low mail on a level-28 Shaman is outgrown")
+	assert(items.IsNeverUsableEquip(4, 3, "SHAMAN", nil, 28, 30), "required level 30 still counts")
+	assert(not items.IsNeverUsableEquip(4, 3, "SHAMAN", nil, 28, 31), "required level 31 may still be worn at 40")
+	assert(not items.IsNeverUsableEquip(4, 3, "SHAMAN", nil, 40, 25), "from level 40 the rating decides, not this rule")
+	assert(items.IsNeverUsableEquip(4, 3, "HUNTER", nil, 20, 10), "low mail on a Hunter below 40 is outgrown")
+	assert(items.IsNeverUsableEquip(4, 4, "WARRIOR", nil, 39, 30), "low plate on a Warrior below 40 is outgrown")
+	assert(items.IsNeverUsableEquip(4, 4, "PALADIN", nil, 20, 20), "low plate on a Paladin below 40 is outgrown")
+	assert(not items.IsNeverUsableEquip(4, 3, "WARRIOR", nil, 20, 10), "Warrior wears mail from the start")
+	assert(not items.IsNeverUsableEquip(4, 2, "SHAMAN", nil, 20, 10), "Shaman wears leather from the start")
+	assert(not items.IsNeverUsableEquip(2, 1, "SHAMAN", nil, 20, 10), "weapons are not affected")
+	assert(not items.IsNeverUsableEquip(4, 3, "SHAMAN", nil, 28, nil), "unknown required level is NOT marked")
+	assert(not items.IsNeverUsableEquip(4, 3, "SHAMAN", nil, nil, 25), "unknown player level is NOT marked")
+	assert(not items.IsNeverUsableEquip(4, 3, "SHAMAN", { { type = 36, leftText = "You may trade..." } }, 28, 25),
+		"group-tradeable outgrown mail is NOT marked")
 
 	-- 2. End-to-end bag integration: JunkIcon, JunkValue, SellBatch, ToggleJunk, ShowJunkMenu, cross-char safety
 	local curClass = "MAGE"
@@ -681,7 +697,7 @@ end)()
 	C_Item.GetItemInfo = function(x)
 		local id = IDOf(x)
 		local d = id and defs[id]
-		if d then return "Item" .. id, nil, d.quality, 60, 1, nil, nil, 1, nil, nil, d.price, d.class, d.sub, 1 end
+		if d then return "Item" .. id, nil, d.quality, 60, d.minLevel or 55, nil, nil, 1, nil, nil, d.price, d.class, d.sub, 1 end
 		return saved[3](x)
 	end
 	C_Item.GetItemQualityByID = function(id) return defs[id] and defs[id].quality or saved[4](id) end
@@ -724,6 +740,15 @@ end)()
 	curClass = "WARRIOR"
 	local wCount, wValue = ns.MerchantTools.JunkValue()
 	assert(wCount == 1 and wValue == 1800, ("Warrior keeps Plate, sells Priest Cloth: got %d / %d"):format(wCount, wValue))
+	-- The same plate as a low-level piece is outgrown for a level-20 Warrior, but kept from level 40.
+	defs[92001].minLevel = 25
+	local oCount, oValue = ns.MerchantTools.JunkValue()
+	assert(oCount == 2 and oValue == 3300, ("level-20 Warrior sells outgrown low plate: got %d / %d"):format(oCount, oValue))
+	local savedUnitLevel = UnitLevel
+	UnitLevel = function() return 40 end
+	assert(select(1, ns.MerchantTools.JunkValue()) == 1, "level-40 Warrior keeps low plate")
+	UnitLevel = savedUnitLevel
+	defs[92001].minLevel = nil
 	curClass = "MAGE"
 
 	-- ShowJunkMenu lists the two currently-carried unusable items; clicking one exempts it via keep!

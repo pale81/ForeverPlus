@@ -156,10 +156,26 @@ do
 		return Items[cacheKey] or nil
 	end
 
+	-- Armor types a class only learns at level 40 from its trainer (docs/wissen/klassen.md).
+	local LATE_ARMOR = {
+		[3] = { HUNTER = true, SHAMAN = true }, -- Mail
+		[4] = { WARRIOR = true, PALADIN = true }, -- Plate
+	}
+	local LATE_ARMOR_LEVEL, OUTGROWN_MAX_REQUIRED_LEVEL = 40, 30
+
+	-- Late armor on a character below level 40 that requires level 30 or less: by the time the
+	-- class can wear it, it is long outclassed.
+	local function IsOutgrownLateArmor(subClassID, classFile, playerLevel, requiredLevel)
+		local classes = LATE_ARMOR[subClassID]
+		return classes ~= nil and classes[classFile] == true
+			and type(playerLevel) == "number" and playerLevel < LATE_ARMOR_LEVEL
+			and type(requiredLevel) == "number" and requiredLevel <= OUTGROWN_MAX_REQUIRED_LEVEL
+	end
+
 	-- Returns true if an armor/weapon item can NEVER be used by `classFile` (neither by
-	-- training weapon/armor proficiencies nor by leveling/professions), and is not currently
-	-- group-tradeable.
-	function Items.IsNeverUsableEquip(classID, subClassID, classFile, lines)
+	-- training weapon/armor proficiencies nor by leveling/professions), or is low-level armor of a
+	-- type the class only learns at 40 (see IsOutgrownLateArmor), and is not currently group-tradeable.
+	function Items.IsNeverUsableEquip(classID, subClassID, classFile, lines, playerLevel, requiredLevel)
 		local armorClass = type(Enum.ItemClass.Armor) == "number" and Enum.ItemClass.Armor or 4
 		local weaponClass = type(Enum.ItemClass.Weapon) == "number" and Enum.ItemClass.Weapon or 2
 		if classID ~= armorClass and classID ~= weaponClass then
@@ -170,7 +186,8 @@ do
 			return false
 		end
 		local allowed = (classID == armorClass and ARMOR_PROFICIENCY or WEAPON_PROFICIENCY)[subClassID]
-		local subclassBlocked = allowed ~= nil and not allowed[classFile]
+		local subclassBlocked = (allowed ~= nil and not allowed[classFile])
+			or (classID == armorClass and IsOutgrownLateArmor(subClassID, classFile, playerLevel, requiredLevel))
 		local restricted = false
 		if type(lines) == "table" then
 			local tradeType = Enum.TooltipDataLineType and Enum.TooltipDataLineType.TradeTimeRemaining
@@ -214,7 +231,7 @@ do
 		if classID ~= armorClass and classID ~= weaponClass then
 			return false
 		end
-		local sellPrice = select(11, C_Item.GetItemInfo(info.itemID))
+		local _, _, _, _, requiredLevel, _, _, _, _, _, sellPrice = C_Item.GetItemInfo(info.itemID)
 		if sellPrice ~= nil and sellPrice <= 0 then
 			return false
 		end
@@ -245,7 +262,8 @@ do
 		end
 		local data = bag ~= nil and slot ~= nil and type(C_TooltipInfo.GetBagItem) == "function"
 			and C_TooltipInfo.GetBagItem(bag, slot) or nil
-		return Items.IsNeverUsableEquip(classID, subClassID, nil, data and data.lines)
+		return Items.IsNeverUsableEquip(classID, subClassID, nil, data and data.lines,
+			ns.Number(UnitLevel("player")), ns.Number(requiredLevel))
 	end
 end
 

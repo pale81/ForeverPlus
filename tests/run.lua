@@ -98,6 +98,7 @@ for _, part in ipairs({
 	"39_auction_suffix.lua",
 	"40_player_notes_social.lua",
 	"41_map_quest_areas.lua",
+	"41_map_group_focus.lua",
 	"42_guiding_wind_silk.lua",
 	"43_items_armor_tie.lua",
 	"44_minimap_mail_money.lua",

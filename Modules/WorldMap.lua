@@ -27,6 +27,7 @@ local WorldMap = ns:NewModule("WorldMap", {
 		questStarts = true,
 		questTurnIns = true,
 		questAreas = true, -- Blizzard's blue quest areas on the world map (Modules/MapQuestAreas.lua)
+		groupFocus = true, -- the group focus button on the world map (Modules/MapGroupFocus.lua)
 		discoveries = false,
 		discoveryWaypoint = true,
 		filterMenu = true,
@@ -469,6 +470,7 @@ function WorldMap:Apply()
 	end
 	ns.MapSymbols.Refresh()
 	ns.MapQuestAreas.Apply()
+	ns.MapGroupFocus.Apply()
 end
 
 -- Blizzard's colour picker for the tint, with the opacity as its alpha slider (as for the chat
@@ -667,6 +669,7 @@ function WorldMap:OnLogin()
 		self:Apply()
 		HookAreaLabel()
 		ns.MapAtlas.Setup(WorldMapFrame)
+		ns.MapGroupFocus.Setup()
 	end)
 	if Menu and Menu.ModifyMenu then
 		Menu.ModifyMenu("MENU_WORLD_MAP_TRACKING", function(_, rootDescription)
@@ -727,6 +730,7 @@ WorldMap.options = {
 	{ key = "questStarts", type = "toggle", name = L.WORLDMAP_QUEST_STARTS, desc = L.WORLDMAP_QUEST_STARTS_DESC },
 	{ key = "questTurnIns", type = "toggle", name = L.WORLDMAP_QUEST_TURN_INS, desc = L.WORLDMAP_QUEST_TURN_INS_DESC, new = true },
 	{ key = "questAreas", type = "toggle", name = L.WORLDMAP_QUEST_AREAS, desc = L.WORLDMAP_QUEST_AREAS_DESC, new = true },
+	{ key = "groupFocus", type = "toggle", name = L.MAP_GROUP_FOCUS_OPTION, desc = L.MAP_GROUP_FOCUS_OPTION_DESC, new = true },
 	{ key = "discoveries", type = "toggle", name = L.WORLDMAP_DISCOVERIES, desc = L.WORLDMAP_DISCOVERIES_DESC, new = true },
 	{ key = "discoveryWaypoint", type = "toggle", name = L.WORLDMAP_DISCOVERY_WAYPOINT, parent = "discoveries", new = true },
 	{ type = "button", name = L.WORLDMAP_DISCOVERY_RESET, text = L.WORLDMAP_DISCOVERY_RESET, parent = "discoveries", func = function()

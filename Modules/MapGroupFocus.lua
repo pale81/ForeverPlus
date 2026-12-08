@@ -11,7 +11,7 @@ local L = ns.L
 local Focus = {}
 ns.MapGroupFocus = Focus
 
-local BUTTON_ICON = [[Interface\Icons\achievement_guildperk_havegroup]]
+local BUTTON_ICON = [[Interface\Icons\INV_Misc_GroupNeedMore]]
 local ROUND_MASK = [[Interface\CharacterFrame\TempPortraitAlphaMask]]
 local RING_TEXTURE = [[Interface\Minimap\UI-Minimap-Ping-Expand]]
 local MARKER_SIZE = 22

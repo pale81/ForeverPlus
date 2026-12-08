@@ -717,13 +717,6 @@ local function CreateMapButton()
 	mapButton:SetSize(32, 32)
 	mapButton:SetFrameStrata("HIGH")
 
-	if HasAtlas("MapCornerShadow-Right") then
-		local shadow = mapButton:CreateTexture(nil, "BACKGROUND", nil, -1)
-		shadow:SetAtlas("MapCornerShadow-Right", true)
-		shadow:SetPoint("TOPRIGHT", 4, 1)
-		shadow:SetTexCoord(0, 1, 1, 0)
-	end
-
 	mapButton.Background = mapButton:CreateTexture(nil, "BACKGROUND")
 	mapButton.Background:SetSize(25, 25)
 	mapButton.Background:SetPoint("TOPLEFT", 3, -4)

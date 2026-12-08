@@ -1,4 +1,4 @@
--- Automatic emotes: the WAVE texts of the client are recognised, waves back respect the cooldowns.
+-- Automatic emotes: the WAVE, HELLO and GREET texts of the client are recognised, replies respect the cooldowns.
 (function()
 	local auto = ns:GetModule("AutoEmotes")
 	local atYou = auto.Pattern("%s winkt Euch zu.")
@@ -9,25 +9,35 @@
 	local savedLocale = GetLocale
 	GetLocale = function() return "deDE" end
 	auto:Apply()
-	local kind, name = auto.MatchWave("Bob winkt Euch zu.")
-	assert(kind == "atYou" and name == "Bob", "someone waves at the player")
-	kind, name = auto.MatchWave("Ihr winkt Bob zu.")
+	local kind, name, reply = auto.Match("Bob winkt Euch zu.")
+	assert(kind == "atYou" and name == "Bob" and reply.reply == "WAVE", "someone waves at the player")
+	kind, name = auto.Match("Ihr winkt Bob zu.")
 	assert(kind == "youAt" and name == "Bob", "the player waves at someone")
-	assert(auto.MatchWave("Bob winkt.") == nil, "a wave without target is no reason to wave back")
-	assert(auto.MatchWave("Bob jubelt Euch zu.") == nil, "other emotes are ignored")
-	assert(auto.MatchWave(nil) == nil, "no text, no match")
+	kind, name, reply = auto.Match("Bob begrüßt Euch mit einem herzlichen Hallo!")
+	assert(kind == "atYou" and name == "Bob" and reply.reply == "HELLO", "/hallo at the player is answered with hello")
+	kind, name, reply = auto.Match("Bob begrüßt Euch herzlich.")
+	assert(kind == "atYou" and name == "Bob" and reply.reply == "HELLO", "/grüßen at the player is answered with hello")
+	kind, name = auto.Match("Ihr begrüßt Bob mit einem herzlichen Hallo!")
+	assert(kind == "youAt" and name == "Bob", "the player greets someone")
+	assert(auto.Match("Bob winkt.") == nil, "a wave without target is no reason to wave back")
+	assert(auto.Match("Bob jubelt Euch zu.") == nil, "other emotes are ignored")
+	assert(auto.Match(nil) == nil, "no text, no match")
 
 	GetLocale = function() return "frFR" end
 	auto:Apply()
-	assert(auto.MatchWave("Bob winkt Euch zu.") == nil, "unknown client language: no recognition")
+	assert(auto.Match("Bob winkt Euch zu.") == nil, "unknown client language: no recognition")
+	GetLocale = function() return "enUS" end
+	auto:Apply()
+	kind, name, reply = auto.Match("Bob greets you with a hearty hello!")
+	assert(kind == "atYou" and name == "Bob" and reply.reply == "HELLO", "English client: hello")
 	GetLocale = savedLocale
 	auto:Apply()
 
-	assert(auto.TakeWaveBack("Carla", 1000), "first wave back")
-	assert(not auto.TakeWaveBack("Dora", 1003), "5 s between any two waves back")
-	assert(auto.TakeWaveBack("Dora", 1006), "after 5 s another player")
-	assert(not auto.TakeWaveBack("Carla", 1020), "30 s per player")
-	assert(auto.TakeWaveBack("Carla", 1031), "after 30 s the same player again")
+	assert(auto.TakeReply("Carla", 1000), "first wave back")
+	assert(not auto.TakeReply("Dora", 1003), "5 s between any two replies")
+	assert(auto.TakeReply("Dora", 1006), "after 5 s another player")
+	assert(not auto.TakeReply("Carla", 1020), "30 s per player")
+	assert(auto.TakeReply("Carla", 1031), "after 30 s the same player again")
 
 	-- The event handlers: a wave at the player is answered with a targeted WAVE, the own wave blocks a reply.
 	local onText, onLevel = upvalue(auto.Apply, "OnTextEmote"), upvalue(auto.Apply, "OnLevelUp")
@@ -63,11 +73,24 @@
 	for _, fn in ipairs(ns.CorePrivate.regenQueue) do fn() end
 	wipe(ns.CorePrivate.regenQueue)
 	assert(#calls == 2 and calls[2][1] == "CHEER", "cheers after combat")
+	now = now + 100
+	Emote("Ida begrüßt Euch mit einem herzlichen Hallo!", "Ida", "Player-1-IDA")
+	assert(#calls == 3 and calls[3][1] == "HELLO" and calls[3][2] == "Ida", "greeted: says hello back to the sender")
+	now = now + 10
+	Emote("Ida winkt Euch zu.", "Ida", "Player-1-IDA")
+	assert(#calls == 3, "one reply per player within 30 s, whether wave or greeting")
 	auto.db.waveBack = false
 	now = now + 100
 	Emote("Hans winkt Euch zu.", "Hans", "Player-1-HANS")
-	assert(#calls == 2, "option off: no wave back")
+	assert(#calls == 3, "option off: no wave back")
+	Emote("Hans begrüßt Euch herzlich.", "Hans", "Player-1-HANS")
+	assert(#calls == 4 and calls[4][1] == "HELLO", "the greeting has its own option")
 	auto.db.waveBack = true
+	auto.db.greetBack = false
+	now = now + 100
+	Emote("Jana begrüßt Euch herzlich.", "Jana", "Player-1-JANA")
+	assert(#calls == 4, "option off: no hello back")
+	auto.db.greetBack = true
 	GetTime, InCombatLockdown, UnitGUID, C_ChatInfo.PerformEmote, GetLocale = unpack(saved)
 	auto:Apply()
 	print("auto emotes OK")

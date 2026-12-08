@@ -39,6 +39,7 @@ Modules\TooltipRecipeUsage.lua
 Modules\TooltipPlayers.lua
 Modules\TooltipSpellEfficiency.lua
 Modules\TooltipWeaponBuffs.lua
+Modules\TooltipAuraSource.lua
 Modules\TooltipTrainer.lua
 Modules\TooltipSources.lua
 Modules\QuestieInfo.lua

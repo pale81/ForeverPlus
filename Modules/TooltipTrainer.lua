@@ -175,7 +175,8 @@ local function CanRefreshTooltip(tooltip, unitLootOnly, includeSpells)
 			hasExtras = true
 		elseif includeSpells and (kind == types.Spell or kind == types.Macro) then
 			hasExtras = true
-		elseif includeSpells and i == 1 and kind == types.UnitAura and P.WeaponBuffAuraArgs(info) then
+		elseif includeSpells and i == 1 and kind == types.UnitAura
+			and (P.WeaponBuffAuraArgs(info) or P.IsAuraSourceInfo(info)) then
 			hasExtras = true
 		end
 	end
@@ -249,8 +250,12 @@ end
 -- Pressing or releasing Shift rebuilds the open tooltip if its data can be replayed.
 local function OnShiftChanged(_, _, key)
 	if key == "LSHIFT" or key == "RSHIFT" then
-		local itemShift = HasShiftItemExtras(GameTooltip)
-		ns.RefreshGameTooltip(not Tooltip.db.shiftInfo and not itemShift)
+		if P.HasAuraSource(GameTooltip) then
+			RefreshTooltip(GameTooltip, false, true)
+		else
+			local itemShift = HasShiftItemExtras(GameTooltip)
+			ns.RefreshGameTooltip(not Tooltip.db.shiftInfo and not itemShift)
+		end
 		if HasShiftItemExtras(ItemRefTooltip) then
 			RefreshTooltip(ItemRefTooltip)
 		end
@@ -418,6 +423,7 @@ function Tooltip:OnInitialize()
 	TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, ns.Measured("Tooltip: weapon buff item", OnWeaponBuffItem))
 	if Enum.TooltipDataType.UnitAura then
 		TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.UnitAura, ns.Measured("Tooltip: weapon buff aura", OnWeaponBuffAura))
+		TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.UnitAura, ns.Measured("Tooltip: aura source", P.OnAuraSource))
 	end
 	local weaponBuffSpell = ns.Measured("Tooltip: weapon buff spell", OnWeaponBuffSpell)
 	if Enum.TooltipDataType.Spell then
@@ -468,6 +474,7 @@ Tooltip.options = {
 	{ key = "buffAdvisorInfo", type = "toggle", name = L.TOOLTIP_BUFFADV_INFO, desc = L.TOOLTIP_BUFFADV_INFO_DESC, new = true },
 	{ key = "foodBuffs", type = "toggle", name = L.TOOLTIP_FOOD_BUFF_OPT, desc = L.TOOLTIP_FOOD_BUFF_DESC },
 	{ key = "weaponBuffDPS", type = "toggle", name = L.TOOLTIP_WEAPON_BUFF_DPS, desc = L.TOOLTIP_WEAPON_BUFF_DPS_DESC },
+	{ key = "auraSource", type = "toggle", name = L.TOOLTIP_AURA_SOURCE, desc = L.TOOLTIP_AURA_SOURCE_DESC, new = true },
 	{ key = "spellEfficiency", type = "toggle", name = L.TOOLTIP_SPELL_EFFICIENCY, desc = L.TOOLTIP_SPELL_EFFICIENCY_DESC, new = true },
 	{ key = "trainerCompare", type = "toggle", name = L.TOOLTIP_TRAINER_COMPARE, desc = L.TOOLTIP_TRAINER_COMPARE_DESC },
 	{ key = "chatItemLinks", type = "toggle", name = L.TOOLTIP_CHAT_ITEM_LINKS, desc = L.TOOLTIP_CHAT_ITEM_LINKS_DESC },

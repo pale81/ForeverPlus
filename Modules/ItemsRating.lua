@@ -393,19 +393,6 @@ local function CanUse(bag, slot)
 	return BagUseBlock(bag, slot) == "ok"
 end
 
-local function IsBestArmorType(classID, subClassID, equipLoc)
-	if classID ~= Enum.ItemClass.Armor or equipLoc == "INVTYPE_CLOAK"
-		or subClassID < ARMOR.Cloth or subClassID > ARMOR.Plate then
-		return true -- jewellery, cloaks, shields, off hands
-	end
-	local types = ARMOR_TYPE[PlayerClass()]
-	if not types then
-		return true
-	end
-	local best = UnitLevel("player") >= 40 and types[2] or types[1]
-	return subClassID == best
-end
-
 -- Returns the link of the equipped item, nil for an empty slot, false while loading.
 local function EquippedLink(invSlot)
 	local location = ItemLocation:CreateFromEquipmentSlot(invSlot)
@@ -417,6 +404,38 @@ local function EquippedLink(invSlot)
 		return false
 	end
 	return link
+end
+
+local function IsBestArmorType(classID, subClassID, equipLoc, invSlot)
+	if classID ~= Enum.ItemClass.Armor or equipLoc == "INVTYPE_CLOAK"
+		or subClassID < ARMOR.Cloth or subClassID > ARMOR.Plate then
+		return true -- jewellery, cloaks, shields, off hands
+	end
+	local types = ARMOR_TYPE[PlayerClass()]
+	if not types then
+		return true
+	end
+	local best = UnitLevel("player") >= 40 and types[2] or types[1]
+	if subClassID == best then
+		return true
+	end
+	if subClassID > best or not invSlot then
+		return false
+	end
+	-- Lower usable armor type (e.g. starter cloth on a hunter, or leather after level 40):
+	-- still compare while the slot is empty or wears no higher armor type.
+	local worn = EquippedLink(invSlot)
+	if worn == false then
+		return nil
+	end
+	if not worn then
+		return true
+	end
+	local _, _, _, _, _, wornClass, wornSub = C_Item.GetItemInfoInstant(worn)
+	if wornClass == Enum.ItemClass.Armor and wornSub >= ARMOR.Cloth and wornSub <= ARMOR.Plate then
+		return subClassID >= wornSub
+	end
+	return false
 end
 
 local function EquippedScore(invSlot)
@@ -553,9 +572,12 @@ local function CompareScores(link, showWithoutPartner)
 	partnerDependent, armorGain = false, 0
 	local _, _, _, equipLoc, _, classID, subClassID = C_Item.GetItemInfoInstant(link)
 	local slots = ns.EquipSlots(equipLoc)
-	if not slots or (classID == Enum.ItemClass.Weapon and IGNORED_WEAPONS[subClassID])
-		or not IsBestArmorType(classID, subClassID, equipLoc) then
+	if not slots or (classID == Enum.ItemClass.Weapon and IGNORED_WEAPONS[subClassID]) then
 		return false
+	end
+	local armorOK = IsBestArmorType(classID, subClassID, equipLoc, slots[1])
+	if not armorOK then
+		return armorOK
 	end
 	if not C_Item.IsItemDataCachedByID(link) then
 		return nil

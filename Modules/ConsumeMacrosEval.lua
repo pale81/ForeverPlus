@@ -204,7 +204,8 @@ local function ExtractAmount(text, words, maxPool)
 			return value * 20, true
 		end
 
-		local exact = text:match("(%d+)%s+" .. word)
+		-- Forever writes some amounts with a decimal ("151.2 Mana"); the whole part counts.
+		local exact = text:match("(%d+)[%.,]?%d*%s+" .. word)
 		if exact then
 			return tonumber(exact), false
 		end
@@ -365,13 +366,6 @@ local function ExtractZoneRestriction(lowerText)
 		or lowerText:match("only usable on ([^%.]+)")
 end
 
-local function MentionsCurrentZone(lowerText, zoneCtx)
-	for _, zname in ipairs(zoneCtx.names) do
-		if lowerText:find(zname, 1, true) then return true end
-	end
-	return false
-end
-
 ---------------------------------------------------------------------------
 -- Item classification
 ---------------------------------------------------------------------------
@@ -424,8 +418,6 @@ local function AnalyzeItem(itemID, itemInfo, tooltipLines, ctx)
 			return nil, "zone:pvp"
 		end
 		zoneOnly, zoneMatch = true, true
-	elseif MentionsCurrentZone(fullBody, zoneCtx) then
-		zoneMatch = true
 	end
 
 	local spellName, spellID
@@ -559,13 +551,15 @@ local function AnalyzeItem(itemID, itemInfo, tooltipLines, ctx)
 		if hp <= 0 and mp <= 0 then return nil, "no-food-amount" end
 		entry.food, entry.drink = hp, mp
 		entry.kind = (hp > 0 and mp > 0) and "combo" or (hp > 0 and "food" or "drink")
-		if zoneMatch and not zoneOnly then
-			local hasWellFed = useText:find("satt", 1, true) or useText:find("well fed", 1, true)
-				or useText:find("bewegungsgeschwindigkeit", 1, true) or useText:find("movement speed", 1, true)
-				or useText:find("erhaltet", 1, true) or useText:find("gain", 1, true)
-				or useText:find("erhöht", 1, true) or useText:find("increases", 1, true)
-				or useText:find("schmeckt", 1, true) or useText:find("erfahrung", 1, true)
-			if hasWellFed then entry.zoneBuff = true end
+		-- What the Well Fed buff of Forever's "nutritious" food gives decides, not loose keywords:
+		-- a profession skill (fishing, herbalism) is useless when resting and would replace a better
+		-- Well Fed buff, so such food is the last resort; movement speed counts only in its own zone.
+		local wellFed = useText:match("satt und (.*)") or useText:match("well fed and (.*)")
+		entry.skillFood = wellFed ~= nil
+			and (wellFed:find("fertigkeit", 1, true) or wellFed:find(" skill", 1, true)) ~= nil
+		local buffZone = wellFed and (wellFed:match("während ihr euch in (.-) befindet") or wellFed:match("while in (.-) for "))
+		if buffZone and not entry.skillFood and MatchesZoneRestriction(buffZone, zoneCtx) then
+			entry.zoneMatch, entry.zoneBuff = true, true
 		end
 		return entry
 	end
@@ -599,6 +593,9 @@ end
 
 local function RestScore(base, item, opts, buffs)
 	local score = base
+	if item.skillFood then
+		return score - 10000000
+	end
 	if opts.preferZone and item.zoneMatch then
 		if item.zoneBuff then
 			if not HasItemBuff(item, buffs) then score = score + 1000000 end

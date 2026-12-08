@@ -150,10 +150,10 @@
 	--    yields to stronger bread once Well Fed is active, and loses zone priority outside Westfall.
 	ResetBags()
 	AddItem({
-		id = 733, name = "Eintopf aus Westfall", reqLevel = 5, subclassID = 5,
+		id = 733, name = "Westfall-Eintopf", reqLevel = 5, subclassID = 5,
 		lines = {
-			{ leftText = "Eintopf aus Westfall" },
-			{ leftText = "Benutzen: Stellt im Verlauf von 18 Sek. 243 Gesundheit wieder her. Ihr müsst beim Essen sitzen bleiben. Wenn Ihr mindestens 10 Sekunden lang esst, werdet Ihr satt und erhaltet 15 Min. lang in Westfall 15% mehr Bewegungsgeschwindigkeit und 5% mehr Erfahrung." },
+			{ leftText = "Westfall-Eintopf" },
+			{ leftText = "Benutzen: Stellt im Verlauf von 21 Sek. 234 Punkt(e) Gesundheit wieder her. Ihr müsst beim Essen sitzen bleiben. Wenn Ihr mindestens 10 Sek. mit Essen verbringt, werdet Ihr satt und erhaltet 15 Min. lang 15% Bewegungsgeschwindigkeit, während Ihr Euch in Westfall befindet. Außerdem wird die durch Siege erhaltene Erfahrung um 5% erhöht." },
 		},
 	})
 	AddItem({
@@ -616,6 +616,42 @@
 		C_TooltipInfo.GetBagItem = realGetBagItem
 	end)()
 
+	-- Forever "nutritious" food whose Well Fed buff is fishing skill (Stoppelfühlerwels, item 4593)
+	-- is never the rest food while other food is there, even with more health; alone it is a last resort.
+	;(function()
+		ResetBags()
+		AddItem({
+			id = 4593, name = "Stoppelfühlerwels", reqLevel = 15, subclassID = 5,
+			lines = {
+				{ leftText = "Stoppelfühlerwels" },
+				{ leftText = "Benutzen: Stellt im Verlauf von 24 Sek. 531 Punkt(e) Gesundheit wieder her. Ihr müsst beim Essen sitzen bleiben. Wenn Ihr mindestens 10 Sek. mit Essen verbringt, werdet Ihr satt und erhaltet 15 Min. lang 8 Angelfertigkeit. Außerdem wird die durch Siege erhaltene Erfahrung um 5% erhöht." },
+			},
+		})
+		AddItem({
+			id = 2687, name = "Getrocknete Schweinerippchen", reqLevel = 5, subclassID = 5,
+			lines = {
+				{ leftText = "Getrocknete Schweinerippchen" },
+				{ leftText = "Benutzen: Stellt im Verlauf von 21 Sek. 243 Punkt(e) Gesundheit wieder her. Ihr müsst beim Essen sitzen bleiben." },
+			},
+		})
+		curZone = "Brachland"
+		Mod.UpdateNow(false)
+		local body = charMacros[1].body
+		assert(body:find("item:2687", 1, true) and not body:find("item:4593", 1, true),
+			"fishing-skill food is not suggested while other food is in the bags: " .. body)
+		ResetBags()
+		AddItem({
+			id = 4593, name = "Stoppelfühlerwels", reqLevel = 15, subclassID = 5,
+			lines = {
+				{ leftText = "Stoppelfühlerwels" },
+				{ leftText = "Benutzen: Stellt im Verlauf von 24 Sek. 531 Punkt(e) Gesundheit wieder her. Ihr müsst beim Essen sitzen bleiben. Wenn Ihr mindestens 10 Sek. mit Essen verbringt, werdet Ihr satt und erhaltet 15 Min. lang 8 Angelfertigkeit. Außerdem wird die durch Siege erhaltene Erfahrung um 5% erhöht." },
+			},
+		})
+		Mod.UpdateNow(false)
+		assert(charMacros[1].body:find("item:4593", 1, true), "fishing-skill food remains the last resort: " .. charMacros[1].body)
+		Mod.ClearAnalysisCache()
+	end)()
+
 	-- Drive the real event path with a frame queue and simulated tooltip costs.
 	;(function()
 		local savedTimer, savedNext, savedClock = ns.NewTimer, ns.NextFrame, debugprofilestop
@@ -731,7 +767,6 @@
 		ns.NewTimer, ns.NextFrame, debugprofilestop = savedTimer, savedNext, savedClock
 	end)()
 
-	-- Diagnose helper runs cleanly without error.
 	-- Diagnose helper runs cleanly without error.
 	assert(pcall(Mod.Diagnose), "Diagnose prints cleanly")
 

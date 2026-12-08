@@ -25,4 +25,6 @@ Blizzards Interface-Quellcode des Forever-Clients (Spieltyp `camelot`) zum Nachs
 git clone --depth 1 -b forever https://github.com/Gethe/wow-ui-source.git
 ```
 
+`consume_items.lua` enthält die echten deutschen Forever-Tooltips aller Tränke, Elixiere, Speisen, Getränke und Verbände für die Vorratsmakro-Tests (`suite/68_consume_real_items.lua`); neu erzeugen mit `python3 -I tools/build_consume_fixtures.py` (Antworten werden in `~/ForeverPlus-dev/cache/consume-fixtures` zwischengespeichert). Neue Prüfungen für Tooltip-Auswertung nehmen ihre Texte von dort statt sie zu erfinden.
+
 `bundled.lua` prüft die mitgelieferten Questdaten (`Data/Database.lua`) ohne QuestieDB und läuft am Ende von `run.lua` mit. `lua5.1 tools/validate_database.lua .` prüft den Aufbau der Datei (im Addon-Ordner aufrufen).

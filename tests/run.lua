@@ -108,6 +108,7 @@ for _, part in ipairs({
 	"49_talent_class_switch.lua",
 	"50_emitter_ambience_reload.lua",
 	"56_mover_actionbars.lua",
+	"68_consume_real_items.lua",
 	"59_dialog_marquee.lua",
 	"70_tooltip_spell_efficiency.lua",
 	"69_totem_bar_colors.lua",

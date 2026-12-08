@@ -479,6 +479,14 @@ function Quests:OnLogin()
 			if markers[nameplate] then markers[nameplate]:Hide() end
 		end
 	end)
+	if ns.OnHiddenPlatesChanged then
+		ns.OnHiddenPlatesChanged(function()
+			Quests:QueueNameplateRefresh()
+		end)
+	end
+	if ns.ShowHiddenEnemyPlates then
+		ns.ShowHiddenEnemyPlates(self.db.questMobArrow, "Quests")
+	end
 	QueueScan()
 	self:UpdateItemTicker()
 	ns.OnAddOnLoaded("Blizzard_ObjectiveTracker", CreateSortButton)
@@ -545,6 +553,11 @@ function Quests:OnOptionChanged(key, value)
 		if P.UpdateDungeonLogQuests then
 			P.UpdateDungeonLogQuests()
 		end
+	elseif key == "questMobArrow" then
+		if ns.ShowHiddenEnemyPlates then
+			ns.ShowHiddenEnemyPlates(value, "Quests")
+		end
+		self:RefreshNameplates()
 	elseif key == "nameplateIcons" or key == "dropObjectives" then
 		self:RefreshNameplates()
 	elseif key == "dungeonOfferIcons" then
@@ -633,5 +646,6 @@ Quests.options = {
 	{ type = "header", name = L.QUESTS_NAMEPLATES },
 	{ key = "nameplateIcons", type = "toggle", name = L.QUESTS_NAMEPLATE_ICONS, desc = L.QUESTS_NAMEPLATE_ICONS_DESC },
 	{ key = "dungeonOfferIcons", type = "toggle", name = L.QUESTS_DUNGEON_OFFER_ICONS, desc = L.QUESTS_DUNGEON_OFFER_ICONS_DESC },
+	{ key = "questMobArrow", type = "toggle", name = L.QUESTS_MOB_ARROW, desc = L.QUESTS_MOB_ARROW_DESC, new = true },
 	{ key = "dropObjectives", type = "toggle", name = L.QUESTS_DROP_OBJECTIVES, desc = L.QUESTS_DROP_OBJECTIVES_DESC, new = true },
 }

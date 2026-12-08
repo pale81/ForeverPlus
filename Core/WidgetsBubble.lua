@@ -90,19 +90,68 @@ function ns.NpcBubbleNameplate(guid, previousUnit, removed)
 end
 
 ---------------------------------------------------------------------------
--- Friendly NPC nameplates, switched on only while a bubble needs one to hang
--- on (the NPC the player talks to has no plate otherwise) and restored after.
--- Temporarily enabled friendly NPC plates and explicitly hidden bubble anchor
--- plates stay invisible (UnitFrame alpha 0) so only the bubble shows, never
--- the bare anchor bar.
+-- Managed hidden nameplates:
+-- 1. Friendly NPC nameplates, switched on only while a bubble needs one to
+--    hang on (the NPC the player talks to has no plate otherwise) and restored
+--    after.
+-- 2. Enemy nameplates, switched on in the background with click-through hit
+--    insets when a module (such as Quests' quest-mob arrow) wants markers on
+--    enemies while the player plays with enemy nameplates turned off.
+-- Temporarily enabled plates and explicitly hidden bubble anchor plates stay
+-- invisible (UnitFrame alpha 0) so only the attached overlay shows.
 ---------------------------------------------------------------------------
 -- Friendly NPC plates alone can still disappear when the NPC stops being the target.
-local plateCVars = { "nameplateShowFriendlyNpcs", "nameplateShowAll" }
-local platesRestore, platesOwners = {}, {}
+local platesRestore, platesOwners, enemyPlatesOwners = {}, {}, {}
+local enemyHitTestRestore
+local settingCVars = false
+local hiddenPlatesCallbacks = {}
 local bubblePlates = {}     -- owner -> { plate = plate, hide = bool }
 local hiddenByPlate = {}    -- plate -> { frame = unitFrame, alpha = number, highlight = tex, highlightAlpha = number, unit = string }
 local hiddenUnitFrames = {} -- unitFrame -> plate
 local hiddenByUnit = {}     -- unit -> plate
+
+local CLICK_THROUGH_INSET = 10000
+
+local function NotifyHiddenPlatesChanged()
+	for i = 1, #hiddenPlatesCallbacks do
+		hiddenPlatesCallbacks[i]()
+	end
+end
+
+function ns.OnHiddenPlatesChanged(callback)
+	if type(callback) == "function" then
+		hiddenPlatesCallbacks[#hiddenPlatesCallbacks + 1] = callback
+	end
+end
+
+local function SetManagedCVar(cvar, value)
+	settingCVars = true
+	SetCVar(cvar, value)
+	settingCVars = false
+end
+
+local function ApplyEnemyClickThrough(enable)
+	local mgr = _G.C_NamePlateManager
+	local plateType = Enum and Enum.NamePlateType and Enum.NamePlateType.Enemy
+	if not mgr or not plateType or not mgr.SetNamePlateHitTestInsets then
+		return
+	end
+	if enable then
+		if not enemyHitTestRestore then
+			if mgr.GetNamePlateHitTestInsets then
+				local l, r, t, b = mgr.GetNamePlateHitTestInsets(plateType)
+				enemyHitTestRestore = { ns.Number(l, 0), ns.Number(r, 0), ns.Number(t, 0), ns.Number(b, 0) }
+			else
+				enemyHitTestRestore = { 0, 0, 0, 0 }
+			end
+		end
+		mgr.SetNamePlateHitTestInsets(plateType, CLICK_THROUGH_INSET, CLICK_THROUGH_INSET, CLICK_THROUGH_INSET, CLICK_THROUGH_INSET)
+	elseif enemyHitTestRestore then
+		local l, r, t, b = enemyHitTestRestore[1], enemyHitTestRestore[2], enemyHitTestRestore[3], enemyHitTestRestore[4]
+		enemyHitTestRestore = nil
+		mgr.SetNamePlateHitTestInsets(plateType, l, r, t, b)
+	end
+end
 
 local function CanTouchFrame(frame)
 	return frame ~= nil and (not frame.IsForbidden or not frame:IsForbidden())
@@ -136,6 +185,17 @@ local function IsFriendlyNpcUnit(unit)
 	end
 	local canAttack = UnitCanAttack and UnitCanAttack("player", unit)
 	if ns.Secret(canAttack) or canAttack then
+		return false
+	end
+	return true
+end
+
+local function IsEnemyPlateUnit(unit)
+	if type(unit) ~= "string" or not UnitExists(unit) then
+		return false
+	end
+	local canAttack = UnitCanAttack and UnitCanAttack("player", unit)
+	if ns.Secret(canAttack) or not canAttack then
 		return false
 	end
 	return true
@@ -238,6 +298,9 @@ local function ShouldHidePlate(plate, unit)
 		return false
 	end
 	unit = PlateUnit(plate, unit)
+	if platesRestore.nameplateShowEnemies ~= nil and IsEnemyPlateUnit(unit) then
+		return true
+	end
 	if not IsFriendlyNpcUnit(unit) then
 		return false
 	end
@@ -298,6 +361,10 @@ function ns.IsPlateHidden(plate)
 	return plate.UnitFrame ~= nil and hiddenUnitFrames[plate.UnitFrame] ~= nil
 end
 
+function ns.AreEnemyPlatesHidden()
+	return platesRestore.nameplateShowEnemies ~= nil
+end
+
 function ns.SetHiddenPlateRestoreAlpha(plate, alpha)
 	local info = plate and hiddenByPlate[plate]
 	if info and type(alpha) == "number" and not ns.Secret(alpha) then
@@ -345,26 +412,43 @@ if type(_G.CompactUnitFrame_UpdateCenterStatusIcon) == "function" then
 	hooksecurefunc("CompactUnitFrame_UpdateCenterStatusIcon", ns.Measured("NPC bubble nameplates: keep hidden", EnforceHiddenUnitFrame))
 end
 
-local function SyncFriendlyPlates()
-	if next(platesOwners) then
-		for _, cvar in ipairs(plateCVars) do
-			local value = GetCVar(cvar)
-			if value and value ~= "1" then
-				platesRestore[cvar] = platesRestore[cvar] or value
-				SetCVar(cvar, "1")
-			end
-		end
-		SyncAllHiddenPlates()
-		return
+local function EnsureCVarEnabled(cvar)
+	local value = GetCVar(cvar)
+	if value and value ~= "1" then
+		platesRestore[cvar] = platesRestore[cvar] or value
+		SetManagedCVar(cvar, "1")
 	end
-	for _, cvar in ipairs(plateCVars) do
-		local value = platesRestore[cvar]
-		platesRestore[cvar] = nil
-		if value and GetCVar(cvar) == "1" then
-			SetCVar(cvar, value)
-		end
+end
+
+local function RestoreCVar(cvar)
+	local value = platesRestore[cvar]
+	platesRestore[cvar] = nil
+	if value and GetCVar(cvar) == "1" then
+		SetManagedCVar(cvar, value)
 	end
+end
+
+local function SyncManagedPlates()
+	local needFriendly = next(platesOwners) ~= nil
+	local needEnemy = next(enemyPlatesOwners) ~= nil
+	if needFriendly then
+		EnsureCVarEnabled("nameplateShowFriendlyNpcs")
+	else
+		RestoreCVar("nameplateShowFriendlyNpcs")
+	end
+	if needEnemy then
+		EnsureCVarEnabled("nameplateShowEnemies")
+	else
+		RestoreCVar("nameplateShowEnemies")
+	end
+	if needFriendly or (needEnemy and platesRestore.nameplateShowEnemies ~= nil) then
+		EnsureCVarEnabled("nameplateShowAll")
+	else
+		RestoreCVar("nameplateShowAll")
+	end
+	ApplyEnemyClickThrough(platesRestore.nameplateShowEnemies ~= nil)
 	SyncAllHiddenPlates()
+	NotifyHiddenPlatesChanged()
 end
 
 -- Dialog and SpeechBubbles can overlap while Blizzard changes windows.
@@ -372,7 +456,17 @@ function ns.ShowFriendlyPlates(on, owner)
 	local needed = on and true or nil
 	if platesOwners[owner] ~= needed then
 		platesOwners[owner] = needed
-		ns.RunOutOfCombat(SyncFriendlyPlates)
+		ns.RunOutOfCombat(SyncManagedPlates)
+	end
+end
+
+-- Keeps enemy nameplates active in the background (transparent and click-through)
+-- when the player has enemy nameplates disabled, so quest markers can anchor to them.
+function ns.ShowHiddenEnemyPlates(on, owner)
+	local needed = on and true or nil
+	if enemyPlatesOwners[owner] ~= needed then
+		enemyPlatesOwners[owner] = needed
+		ns.RunOutOfCombat(SyncManagedPlates)
 	end
 end
 
@@ -402,10 +496,33 @@ ns:RegisterEvent("PLAYER_TARGET_CHANGED", "NPC bubble nameplates", function()
 	end
 end)
 
+ns:RegisterEvent("CVAR_UPDATE", "Managed hidden nameplates", function(_, _, cvar, value)
+	if settingCVars or cvar ~= "nameplateShowEnemies" or not next(enemyPlatesOwners) then
+		return
+	end
+	if value == "0" then
+		if platesRestore.nameplateShowEnemies ~= nil then
+			platesRestore.nameplateShowEnemies = nil
+			ns.RunOutOfCombat(function()
+				if not next(platesOwners) then
+					RestoreCVar("nameplateShowAll")
+				end
+				ApplyEnemyClickThrough(false)
+				SetManagedCVar("nameplateShowEnemies", "1")
+				SyncAllHiddenPlates()
+				NotifyHiddenPlatesChanged()
+			end)
+		else
+			ns.RunOutOfCombat(SyncManagedPlates)
+		end
+	end
+end)
+
 ns:RegisterEvent("PLAYER_LOGOUT", "NPC bubble nameplates", function()
 	wipe(platesOwners)
+	wipe(enemyPlatesOwners)
 	wipe(bubblePlates)
-	SyncFriendlyPlates()
+	SyncManagedPlates()
 	RestoreAllHiddenPlates()
 end)
 

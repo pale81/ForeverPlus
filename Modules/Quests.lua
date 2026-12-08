@@ -14,6 +14,7 @@ local Quests = ns:NewModule("Quests", {
 		progressSound = "peonReady",
 		nameplateIcons = true,
 		dungeonOfferIcons = true,
+		questMobArrow = false,
 		dropObjectives = true,
 		itemButton = true,
 		trackerSort = "default",
@@ -213,6 +214,7 @@ end
 -- Nameplate quest icons
 ---------------------------------------------------------------------------
 local QUEST_ICON = [[Interface\GossipFrame\AvailableQuestIcon]]
+local QUEST_ARROW_ATLAS = "NPE_ArrowDown"
 Quests.unitIconPrefix = "|T" .. QUEST_ICON .. ":0|t "
 local markers = {} -- nameplate -> marker frame
 
@@ -335,11 +337,36 @@ local function GetMarker(nameplate)
 	return marker
 end
 
--- Vertically centred on the health bar, right of the level box if shown.
-local function PlaceMarker(marker, nameplate)
+-- Vertically centred on the health bar, right of the level box if shown;
+-- or a small yellow arrow above the unit when in arrow mode.
+local function PlaceMarker(marker, nameplate, arrowMode, hiddenPlate)
 	local unitFrame = nameplate.UnitFrame
 	local health = unitFrame and unitFrame.HealthBarsContainer
 	marker:ClearAllPoints()
+	if arrowMode then
+		if marker.style ~= "arrow" then
+			marker:SetSize(22, 22)
+			if marker.Icon.SetAtlas then
+				marker.Icon:SetAtlas(QUEST_ARROW_ATLAS)
+			else
+				marker.Icon:SetTexture(QUEST_ICON)
+				marker.Icon:SetTexCoord(0, 1, 0, 1)
+			end
+			marker.style = "arrow"
+		end
+		if hiddenPlate or not health then
+			marker:SetPoint("BOTTOM", nameplate, "CENTER", 0, 2)
+		else
+			marker:SetPoint("BOTTOM", health, "TOP", 0, 4)
+		end
+		return
+	end
+	if marker.style ~= "icon" then
+		marker:SetSize(16, 16)
+		marker.Icon:SetTexture(QUEST_ICON)
+		marker.Icon:SetTexCoord(0, 1, 0, 1)
+		marker.style = "icon"
+	end
 	if not health then
 		marker:SetPoint("LEFT", nameplate, "RIGHT", -2, 0)
 		return
@@ -411,19 +438,30 @@ local function UpdateNameplate(unit)
 		return
 	end
 	P.UpdateDungeonOfferPlate(nameplate, unit)
+	local canAttack = UnitCanAttack and UnitCanAttack("player", unit)
+	local isEnemy = not Secret(canAttack) and canAttack or false
+	local hiddenPlate = (ns.IsPlateHidden and ns.IsPlateHidden(nameplate))
+		or (isEnemy and ns.AreEnemyPlatesHidden and ns.AreEnemyPlatesHidden())
+		or false
+	local arrowMode = Quests.db.questMobArrow and isEnemy and (hiddenPlate or not Quests.db.nameplateIcons)
+	local wantMarker = arrowMode or (not hiddenPlate and Quests.db.nameplateIcons)
 	local isQuest, progress, drops
-	if Quests.db.nameplateIcons then
+	if wantMarker then
 		isQuest, progress, drops = IsQuestUnit(unit)
 	end
 	if isQuest then
 		local marker = GetMarker(nameplate)
-		PlaceMarker(marker, nameplate)
-		if not progress and Quests.db.dropObjectives then
-			drops = drops or DropObjectives(UnitGUID(unit))
-			local first = drops and drops[1]
-			progress = first and ns.Number(first.need, 0) > 1 and ("%d/%d"):format(ns.Number(first.have, 0), first.need) or nil
+		PlaceMarker(marker, nameplate, arrowMode, hiddenPlate)
+		if arrowMode then
+			marker.Text:SetText("")
+		else
+			if not progress and Quests.db.dropObjectives then
+				drops = drops or DropObjectives(UnitGUID(unit))
+				local first = drops and drops[1]
+				progress = first and ns.Number(first.need, 0) > 1 and ("%d/%d"):format(ns.Number(first.have, 0), first.need) or nil
+			end
+			marker.Text:SetText(progress or "")
 		end
-		marker.Text:SetText(progress or "")
 		marker:Show()
 	elseif markers[nameplate] then
 		markers[nameplate]:Hide()
@@ -433,7 +471,7 @@ end
 local nameplatesPending = false
 
 function Quests:QueueNameplateRefresh()
-	if nameplatesPending or (not self.db.nameplateIcons and not self.db.dungeonOfferIcons and not next(markers)) then
+	if nameplatesPending or (not self.db.nameplateIcons and not self.db.questMobArrow and not self.db.dungeonOfferIcons and not next(markers)) then
 		return
 	end
 	nameplatesPending = true

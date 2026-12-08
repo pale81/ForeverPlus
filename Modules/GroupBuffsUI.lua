@@ -18,6 +18,10 @@ local MEMBER_ICON_PARTY = 13
 local MEMBER_ICON_COMPACT = 11
 local MEMBER_ICON_SPACING = 2
 local UPDATE_DELAY = 0.1
+-- Blizzard's raid container is HIGH, the party frame LOW but toplevel: the bar
+-- needs HIGH and a level above their member frames to stay in front of both.
+local BAR_STRATA = "HIGH"
+local BAR_LEVEL = 50
 
 local COLOR_OK = { 0.25, 0.85, 0.35 }
 local COLOR_MISSING = { 1.0, 0.35, 0.25 }
@@ -360,6 +364,15 @@ local function HideBars()
 	activeBar = nil
 end
 
+local function MarkDragStart()
+	dragging = true
+end
+
+local function MarkDragStop()
+	dragging = false
+	dragEndedAt = ns.Number(type(GetTime) == "function" and GetTime() or 0, 0)
+end
+
 local function CreateSlot(parent, index, movable)
 	local slot = CreateFrame("Frame", nil, parent)
 	slot:SetSize(ICON_SIZE, ICON_SIZE)
@@ -391,7 +404,10 @@ local function CreateSlot(parent, index, movable)
 		GameTooltip_Hide()
 	end))
 	if movable then
+		-- The icons cover almost the whole bar, so they must mark the drag
+		-- themselves; the bar's own hooks need not be part of GetScript.
 		slot:SetScript("OnDragStart", ns.Measured("GroupBuffs: slot drag start", function()
+			MarkDragStart()
 			local fn = parent:GetScript("OnDragStart")
 			if fn then
 				fn(parent)
@@ -402,6 +418,7 @@ local function CreateSlot(parent, index, movable)
 			if fn then
 				fn(parent)
 			end
+			MarkDragStop()
 		end))
 	end
 	slot:SetScript("OnMouseUp", ns.Measured("GroupBuffs: slot click", function(self, mouseButton)
@@ -422,7 +439,8 @@ end
 
 local function CreateBarFrame(name, movable)
 	local frame = CreateFrame("Frame", name, UIParent, "TooltipBackdropTemplate")
-	frame:SetFrameStrata("LOW")
+	frame:SetFrameStrata(BAR_STRATA)
+	frame:SetFrameLevel(BAR_LEVEL)
 	frame:SetClampedToScreen(true)
 	frame:EnableMouse(true)
 	if frame.NineSlice then
@@ -467,13 +485,8 @@ local function CreateBarFrame(name, movable)
 	if movable then
 		if ns.RegisterDisplay then
 			displayEntry = ns:RegisterDisplay(frame, "GroupBuffsBar", PlaceDefault)
-			frame:HookScript("OnDragStart", ns.Measured("GroupBuffs: bar drag start", function()
-				dragging = true
-			end))
-			frame:HookScript("OnDragStop", ns.Measured("GroupBuffs: bar drag stop", function()
-				dragging = false
-				dragEndedAt = ns.Number(type(GetTime) == "function" and GetTime() or 0, 0)
-			end))
+			frame:HookScript("OnDragStart", ns.Measured("GroupBuffs: bar drag start", MarkDragStart))
+			frame:HookScript("OnDragStop", ns.Measured("GroupBuffs: bar drag stop", MarkDragStop))
 		else
 			PlaceDefault(frame)
 		end
@@ -534,9 +547,13 @@ local function UpdateBar(snapshot)
 		if dockBar then
 			dockBar:Hide()
 		end
-		if displayEntry and ns.ApplyDisplay then
+		-- Place only when the bar appears: aura updates arrive every few tenths
+		-- of a second in a group and would yank a bar being dragged back to its
+		-- saved point. Mover re-applies after drops, scaling and resets itself.
+		local placed = dragging or (activeBar == frame and frame:IsShown())
+		if not placed and displayEntry and ns.ApplyDisplay then
 			ns:ApplyDisplay(displayEntry)
-		else
+		elseif not placed then
 			PlaceDefault(frame)
 		end
 	end

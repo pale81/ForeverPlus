@@ -238,6 +238,34 @@
 	assert(not ns.db.unlocked["M:GroupBuffsBar"], "bar starts locked via ns:RegisterDisplay")
 	assert(bar.docked == false, "bar mode is not docked")
 
+	-- 2b. Aura refreshes never re-place a shown bar (that yanked a dragged bar
+	-- back to its saved point); dragging over an icon suppresses the click menu.
+	do
+		local applied = 0
+		local savedApply, savedMenu = ns.ApplyDisplay, rawget(_G, "MenuUtil")
+		ns.ApplyDisplay = function() applied = applied + 1 end
+		local menus = 0
+		MenuUtil = { CreateContextMenu = function() menus = menus + 1 end }
+		mod.Refresh()
+		assert(applied == 0, "shown bar keeps its place on refresh")
+		local dragSlot = bar.Slots[1]
+		dragSlot:GetScript("OnDragStart")(dragSlot)
+		mod.Refresh()
+		assert(applied == 0, "bar keeps its place while dragged")
+		dragSlot:GetScript("OnDragStop")(dragSlot)
+		dragSlot:GetScript("OnMouseUp")(dragSlot, "LeftButton")
+		assert(menus == 0, "mouse release after an icon drag opens no menu")
+		now = now + 1
+		dragSlot:GetScript("OnMouseUp")(dragSlot, "LeftButton")
+		assert(menus == 1, "plain click on an icon opens the menu")
+		mod.db.enabled = false
+		mod.Refresh()
+		mod.db.enabled = true
+		mod.Refresh()
+		assert(applied == 1 and bar:IsShown(), "bar is placed again when it reappears")
+		ns.ApplyDisplay, MenuUtil = savedApply, savedMenu
+	end
+
 	-- 3. Dead / offline members are skipped from eligible missing counts.
 	unitData.party2.dead = true
 	mod.Refresh()
@@ -368,8 +396,20 @@
 	mod.db.displayMode = "frame"
 	combat = true
 	oocQueue = {}
+	local savedCreate = CreateFrame
+	CreateFrame = function(kind, name, ...)
+		local f = savedCreate(kind, name, ...)
+		if name == "ForeverPlusGroupBuffsDockedBar" then
+			f.SetFrameStrata = function(self, v) self.strataSet = v end
+			f.SetFrameLevel = function(self, v) self.levelSet = v end
+		end
+		return f
+	end
 	mod:OnOptionChanged("displayMode")
+	CreateFrame = savedCreate
 	local dockedBar = mod.GetBar()
+	assert(dockedBar.strataSet == "HIGH" and (dockedBar.levelSet or 0) >= 50,
+		"bar sits in front of Blizzard's group frames (raid container is HIGH)")
 	assert(dockedBar and dockedBar.docked == true and dockedBar ~= bar,
 		"frame mode uses a dedicated docked bar separate from Mover")
 	assert(not bar:IsShown() and dockedBar:IsShown(), "docked bar shown while movable bar stays hidden")

@@ -367,6 +367,16 @@ local function CreateBubble()
 	end)
 	frame:SetWidth(WIDTH)
 	frame:Hide()
+	frame:HookScript("OnHide", ns.Measured("Dialog: marquee pause", function(self)
+		if P.PauseBubbleMarquees then
+			P.PauseBubbleMarquees(self)
+		end
+	end))
+	frame:HookScript("OnShow", ns.Measured("Dialog: marquee resume", function(self)
+		if P.ResumeBubbleMarquees then
+			P.ResumeBubbleMarquees(self)
+		end
+	end))
 	frame.Fade = ns.FadeIn(frame, 0.25)
 	-- Dark variant: one plain pane.
 	frame.Dark = frame:CreateTexture(nil, "BACKGROUND")

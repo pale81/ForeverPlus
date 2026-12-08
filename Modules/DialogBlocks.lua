@@ -6,13 +6,22 @@ local Quests = ns:GetModule("Quests")
 local P = ns.DialogPrivate
 local BLOCK_GAP, CreateBasketOverflow, CreateButton = P.BLOCK_GAP, P.CreateBasketOverflow, P.CreateButton
 local CreateColumns, CreateItem, CreateQuantity, CreateRow = P.CreateColumns, P.CreateItem, P.CreateQuantity, P.CreateRow
-local CreateRowGlow, CreateText, FinishReveal, ITEM_SIZE = P.CreateRowGlow, P.CreateText, P.FinishReveal, P.ITEM_SIZE
-local MatchesVoice, NUM_WIDTH, PORTRAIT_GAP, PORTRAIT_RIM = P.MatchesVoice, P.NUM_WIDTH, P.PORTRAIT_GAP, P.PORTRAIT_RIM
-local PORTRAIT_SIZE, Palette, PlayingClip, Pooled = P.PORTRAIT_SIZE, P.Palette, P.PlayingClip, P.Pooled
-local Portrait, ROW_GAP, RefreshSubtitle, SCROLL_KINDS = P.Portrait, P.ROW_GAP, P.RefreshSubtitle, P.SCROLL_KINDS
-local ScreenDialog, StartReveal, TextFont, WIDTH = P.ScreenDialog, P.StartReveal, P.TextFont, P.WIDTH
+local CreateRowGlow, CreateRowMarquee, CreateText, FinishReveal = P.CreateRowGlow, P.CreateRowMarquee, P.CreateText, P.FinishReveal
+local ITEM_SIZE, MatchesVoice, NUM_WIDTH, PORTRAIT_GAP = P.ITEM_SIZE, P.MatchesVoice, P.NUM_WIDTH, P.PORTRAIT_GAP
+local PORTRAIT_RIM, PORTRAIT_SIZE, Palette, PlayingClip = P.PORTRAIT_RIM, P.PORTRAIT_SIZE, P.Palette, P.PlayingClip
+local Pooled, Portrait, ROW_GAP, RefreshSubtitle = P.Pooled, P.Portrait, P.ROW_GAP, P.RefreshSubtitle
+local SCROLL_KINDS, ScreenDialog, StartReveal, StopRowMarquee = P.SCROLL_KINDS, P.ScreenDialog, P.StartReveal, P.StopRowMarquee
+local TextFont, WIDTH = P.TextFont, P.WIDTH
 local history = P.history
 local FILM_ROW = { 0.86, 0.86, 0.86 } -- the options of the film: quiet white, the chosen one warm and bright
+
+local function MeasureTextWidth(fs)
+	local unbounded = fs.GetUnboundedStringWidth and ns.Number(fs:GetUnboundedStringWidth(), nil)
+	if unbounded then
+		return math.ceil(unbounded)
+	end
+	return math.ceil(ns.Number(fs:GetStringWidth(), 0))
+end
 
 -- Blocks: { text }, { title }, { rows }, { items, header, choose }, { money }.
 -- buttons: { text, action, enabled }.
@@ -128,27 +137,34 @@ local function RenderView(view)
 			fs:SetFontObject(textFont)
 		end
 	end
-	-- The merchant's wares in columns: key number | icon | name on one line (cut with "...") | price at the right.
-	-- The row lit with the keys gets a soft light instead of a larger font, so every row keeps its height and
-	-- nothing wraps. Group headings take a row of the same height. Returns the step from row to row.
+	-- The merchant/trainer list in columns: key number | icon | name on one line (flows back and forth when longer
+	-- than the column) | price at the right without wrapping. The row lit with the keys gets a soft light instead of a
+	-- larger font, so every row keeps its height and nothing wraps. Group headings take a row of the same height.
 	local function AddColumnRows(rows)
 		local first = used.row
 		local priceWidth, lineHeight, reserve, arrowSlot = 0, 16, 0, false
+		local textWidths = {}
 		for i, info in ipairs(rows) do
 			local row = Pooled(frame, "row", first + i, CreateRow)
 			local price = row.Price or CreateColumns(row)
 			SetRowFont(price, 1)
+			price:SetWidth(0)
 			price:SetText(info.price or "")
-			priceWidth = math.max(priceWidth, math.ceil(ns.Number(price:GetStringWidth(), 0)))
+			priceWidth = math.max(priceWidth, MeasureTextWidth(price))
 			SetRowFont(row.Text, info.header and 0.85 or 1)
+			row.Text:SetJustifyH("LEFT")
+			row.Text:SetWidth(0)
 			row.Text:SetWordWrap(false)
 			row.Text:SetText(info.header or info.text or "")
+			textWidths[i] = MeasureTextWidth(row.Text)
 			lineHeight = math.max(lineHeight, math.ceil(ns.Number(row.Text:GetStringHeight(), 0)),
 				math.ceil(ns.Number(price:GetStringHeight(), 0)))
 			reserve = math.max(reserve, info.reserve or 0)
 			arrowSlot = arrowSlot or info.arrowSlot or false
 		end
 		local nameLeft = NUM_WIDTH + 4 + 16 + 4 + (arrowSlot and 15 or 0)
+		local priceGap = priceWidth > 0 and (priceWidth + 8) or 0
+		local availWidth = math.max(20, WIDTH - nameLeft - priceGap - reserve)
 		for i, info in ipairs(rows) do
 			used.row = first + i
 			local row = Pooled(frame, "row", used.row, CreateRow)
@@ -191,22 +207,6 @@ local function RenderView(view)
 			row.Num:SetWidth(NUM_WIDTH)
 			row.Num:SetText(number and tostring(number) or "")
 			row.Num:SetShown(number ~= nil)
-			row.Text:ClearAllPoints()
-			if info.header then
-				row.Text:SetPoint("LEFT", row, "LEFT", NUM_WIDTH + 4, 0)
-				row.Text:SetWidth(WIDTH - NUM_WIDTH - 4)
-				row.Text:SetTextColor(unpack(palette.name))
-				row.Price:Hide()
-			else
-				row.Text:SetPoint("LEFT", row, "LEFT", nameLeft, 0)
-				row.Text:SetWidth(math.max(20, WIDTH - nameLeft - priceWidth - 8 - reserve))
-				row.Text:SetTextColor(unpack(emphasised and { 1, 0.97, 0.78 } or (info.dim and palette.dim or palette.row)))
-				row.Price:ClearAllPoints()
-				row.Price:SetPoint("RIGHT", row, "RIGHT", -reserve, 0)
-				row.Price:SetWidth(priceWidth + 2)
-				row.Price:SetTextColor(unpack(info.dim and palette.dim or palette.text))
-				row.Price:Show()
-			end
 			if info.counter ~= nil then
 				local quantity = row.Qty or CreateQuantity(row)
 				quantity:Show()
@@ -226,6 +226,49 @@ local function RenderView(view)
 			end
 			row.action, row.tooltip = info.action, info.tooltip
 			row:Show()
+			if info.header then
+				StopRowMarquee(row)
+				row.TextClip:Hide()
+				row.Text:SetParent(row)
+				row.Text:ClearAllPoints()
+				row.Text:SetPoint("LEFT", row, "LEFT", NUM_WIDTH + 4, 0)
+				row.Text:SetWidth(WIDTH - NUM_WIDTH - 4)
+				row.Text:SetHeight(0)
+				row.Text:SetTextColor(unpack(palette.name))
+				row.Price:Hide()
+			else
+				row.TextClip:ClearAllPoints()
+				row.TextClip:SetPoint("LEFT", row, "LEFT", nameLeft, 0)
+				row.TextClip:SetSize(availWidth, lineHeight + 4)
+				row.TextClip:Show()
+				row.Text:SetParent(row.TextClip)
+				row.Text:ClearAllPoints()
+				row.Text:SetPoint("LEFT", row.TextClip, "LEFT", 0, 0)
+				row.Text:SetHeight(0)
+				row.Text:SetTextColor(unpack(emphasised and { 1, 0.97, 0.78 } or (info.dim and palette.dim or palette.row)))
+				row.Price:ClearAllPoints()
+				row.Price:SetPoint("RIGHT", row, "RIGHT", -reserve, 0)
+				row.Price:SetWidth(priceWidth + 2)
+				row.Price:SetTextColor(unpack(info.dim and palette.dim or palette.text))
+				row.Price:Show()
+				local labelText = info.text or ""
+				local shift, duration = Dialog.MarqueeSpec(textWidths[i], availWidth)
+				if shift > 0 then
+					row.Text:SetWidth(0)
+					local group = row.Marquee or CreateRowMarquee(row)
+					if row.marqueeShift ~= shift or row.marqueeText ~= labelText or not group:IsPlaying() then
+						group:Stop()
+						row.MarqueeMove:SetOffset(-shift, 0)
+						row.MarqueeMove:SetDuration(duration)
+						row.marqueeShift = shift
+						row.marqueeText = labelText
+						group:Play()
+					end
+				else
+					StopRowMarquee(row)
+					row.Text:SetWidth(availWidth)
+				end
+			end
 			y = y + lineHeight + ROW_GAP
 		end
 		return lineHeight + ROW_GAP
@@ -308,8 +351,14 @@ local function RenderView(view)
 				row:ClearAllPoints()
 				row:SetPoint("TOPLEFT", host, "TOPLEFT", 0, -y)
 				row:SetWidth(WIDTH)
-				-- A row drawn in columns before (merchant) is a plain row again.
+				-- A row drawn in columns before (merchant/trainer) is a plain row again.
 				row.header = nil
+				StopRowMarquee(row)
+				if row.TextClip then
+					row.TextClip:Hide()
+				end
+				row.Text:SetParent(row)
+				row.Text:SetHeight(0)
 				row.Text:SetWordWrap(true)
 				if row.Price then
 					row.Num:Hide()
@@ -500,6 +549,9 @@ local function RenderView(view)
 			end
 		end
 	end
+	for index = used.row + 1, #frame.pools.row do
+		StopRowMarquee(frame.pools.row[index])
+	end
 	RefreshSubtitle(view, screen and PlayingClip(_G.Spoken))
 	P.Film.Update(frame, view)
 	if frame.selectedRow > #frame.rowActions and not frame.reclamped then
@@ -600,3 +652,4 @@ ns.RegisterOptionListener(function(module, key)
 		Dialog.Rerender()
 	end
 end)
+

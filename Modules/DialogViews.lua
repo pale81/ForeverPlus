@@ -307,16 +307,17 @@ function Dialog.TrainerView()
 		if entry.subText and entry.subText ~= "" then
 			label = ("%s (%s)"):format(label, entry.subText)
 		end
-		local parts = { label }
-		if entry.cost > 0 then
-			parts[#parts + 1] = GetMoneyString(entry.cost, true)
-		end
 		if not isAvailable and entry.level and entry.level > UnitLevel("player") then
-			parts[#parts + 1] = L.DIALOG_TRAIN_LEVEL:format(entry.level)
+			label = ("%s   %s"):format(label, L.DIALOG_TRAIN_LEVEL:format(entry.level))
+		end
+		local price = ""
+		if entry.cost > 0 then
+			price = isAvailable and (Dialog.PriceText(entry.cost, money) or "") or GetMoneyString(entry.cost, true)
 		end
 		local selected = isAvailable and P.trainerSelected == entry.index
 		rows[#rows + 1] = {
-			text = table.concat(parts, "   "),
+			text = label,
+			price = price,
 			picked = selected,
 			icon = entry.icon,
 			link = entry.link,
@@ -360,7 +361,7 @@ function Dialog.TrainerView()
 	if #rows == 0 then
 		blocks[#blocks + 1] = { text = L.DIALOG_TRAIN_NONE, dim = true }
 	else
-		blocks[#blocks + 1] = { rows = rows }
+		blocks[#blocks + 1] = { rows = rows, columns = true }
 	end
 	if listed > TRAINER_ROWS then
 		blocks[#blocks + 1] = { text = L.DIALOG_MERCHANT_RANGE:format(P.trainerOffset + 1, math.min(listed, P.trainerOffset + TRAINER_ROWS), listed), dim = true }

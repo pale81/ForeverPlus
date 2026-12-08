@@ -92,8 +92,77 @@ local function CreateRowGlow(row)
 	return row.Glow
 end
 
--- A row of the merchant list in columns: the key number in front, the price at the right, a tick on the icon, a warm
--- light for the row lit with the keys. Made only for rows that are drawn in columns.
+local MARQUEE_SPEED = 28 -- points per second
+local MARQUEE_PAUSE = 0.8 -- pause at each end per pass (doubled at turnarounds by BOUNCE)
+local MARQUEE_MIN_DURATION = 1.0
+local MARQUEE_TAIL = 4 -- small breathing room past the last glyph
+
+-- Horizontal ping-pong scroll parameters for an overflowing column label.
+function Dialog.MarqueeSpec(textWidth, availableWidth)
+	if type(textWidth) ~= "number" or type(availableWidth) ~= "number" or availableWidth <= 0 or textWidth <= availableWidth then
+		return 0, 0
+	end
+	local shift = math.ceil(textWidth - availableWidth) + MARQUEE_TAIL
+	return shift, math.max(MARQUEE_MIN_DURATION, shift / MARQUEE_SPEED)
+end
+
+-- Native C++ Translation + BOUNCE animation: zero Lua work per frame while scrolling.
+local function CreateRowMarquee(row)
+	local group = row.Text:CreateAnimationGroup()
+	group:SetLooping("BOUNCE")
+	local move = group:CreateAnimation("Translation")
+	move:SetStartDelay(MARQUEE_PAUSE)
+	move:SetEndDelay(MARQUEE_PAUSE)
+	move:SetSmoothing("IN_OUT")
+	row.Marquee = group
+	row.MarqueeMove = move
+	return group
+end
+
+local function StopRowMarquee(row)
+	if row.Marquee then
+		row.Marquee:Stop()
+	end
+	row.marqueeShift = false
+	row.marqueeText = false
+end
+
+local function PauseBubbleMarquees(frame)
+	local rows = frame and frame.pools and frame.pools.row
+	if not rows then
+		return
+	end
+	for _, row in pairs(rows) do
+		if row.Marquee then
+			row.Marquee:Stop()
+		end
+	end
+end
+
+local function ResumeBubbleMarquees(frame)
+	local rows = frame and frame.pools and frame.pools.row
+	if not rows then
+		return
+	end
+	for _, row in pairs(rows) do
+		if row:IsShown() and row.marqueeShift and row.Marquee and not row.Marquee:IsPlaying() then
+			row.Marquee:Play()
+		end
+	end
+end
+
+local function StopBubbleMarquees(frame)
+	local rows = frame and frame.pools and frame.pools.row
+	if not rows then
+		return
+	end
+	for _, row in pairs(rows) do
+		StopRowMarquee(row)
+	end
+end
+
+-- A row of the merchant/trainer list in columns: the key number in front, the price at the right, a tick on the icon,
+-- a warm light for the row lit with the keys, and a clipped viewport for overflowing labels.
 local function CreateColumns(row)
 	row.Num = row:CreateFontString(nil, "OVERLAY")
 	row.Num:SetJustifyH("RIGHT")
@@ -101,6 +170,10 @@ local function CreateColumns(row)
 	row.Price = row:CreateFontString(nil, "OVERLAY")
 	row.Price:SetJustifyH("RIGHT")
 	row.Price:SetWordWrap(false)
+	row.TextClip = CreateFrame("Frame", nil, row)
+	row.TextClip:SetClipsChildren(true)
+	row.TextClip:Hide()
+	row.Marquee = false
 	row.Check = row:CreateTexture(nil, "OVERLAY", nil, 2)
 	row.Check:SetAtlas("common-icon-checkmark")
 	row.Check:SetSize(12, 12)
@@ -118,7 +191,8 @@ end
 
 local function CreateRow(frame)
 	local row = CreateFrame("Button", nil, frame)
-	row.Qty, row.Glow, row.Price = false, false, false
+	row.Qty, row.Glow, row.Price, row.TextClip, row.Marquee = false, false, false, false, false
+	row.marqueeShift, row.marqueeText = false, false
 	row.Icon = row:CreateTexture(nil, "ARTWORK")
 	row.Icon:SetSize(16, 16)
 	row.Icon:SetPoint("TOPLEFT", 0, -1)
@@ -308,8 +382,13 @@ P.CreateItem = CreateItem
 P.CreateQuantity = CreateQuantity
 P.CreateRow = CreateRow
 P.CreateRowGlow = CreateRowGlow
+P.CreateRowMarquee = CreateRowMarquee
 P.CreateText = CreateText
 P.MatchesVoice = MatchesVoice
+P.PauseBubbleMarquees = PauseBubbleMarquees
 P.Pooled = Pooled
 P.RefreshSubtitle = RefreshSubtitle
+P.ResumeBubbleMarquees = ResumeBubbleMarquees
+P.StopBubbleMarquees = StopBubbleMarquees
+P.StopRowMarquee = StopRowMarquee
 P.TextFont = TextFont

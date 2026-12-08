@@ -234,6 +234,10 @@ local function HasShiftItemExtras(tooltip)
 	if Tooltip.db.buffAdvisorInfo and P.IsBuffAdvisorTooltip and P.IsBuffAdvisorTooltip(tooltip) then
 		return true
 	end
+	local items = ns:GetModule("Items")
+	if items and items.IsScoreTooltip and items.IsScoreTooltip(tooltip) then
+		return true
+	end
 	local auction = ns:GetModule("Auction")
 	if auction and auction.IsPriceTrendTooltip and auction.IsPriceTrendTooltip(tooltip) then
 		return true
@@ -367,6 +371,19 @@ function Tooltip:OnInitialize()
 		HideCompareTips()
 	end))
 	GameTooltip:HookScript("OnUpdate", ns.Measured("Tooltip: unit target", P.UpdateUnitTarget))
+	if ItemRefTooltip then
+		hooksecurefunc(ItemRefTooltip, "Show", ns.Measured("Tooltip: ItemRef Show", function(tooltip)
+			if compareArrows[tooltip] and compareArrows[tooltip]:IsShown() then
+				LayoutCompareArrow(tooltip)
+			end
+		end))
+		ItemRefTooltip:HookScript("OnTooltipCleared", ns.Measured("Tooltip: ItemRef cleared", function(tooltip)
+			ClearCompareArrows(tooltip)
+		end))
+		ItemRefTooltip:HookScript("OnHide", ns.Measured("Tooltip: ItemRef hide", function(tooltip)
+			ClearCompareArrows(tooltip)
+		end))
+	end
 	if TooltipComparisonManager and TooltipComparisonManager.RefreshItems then
 		hooksecurefunc(TooltipComparisonManager, "RefreshItems", ns.Measured("Tooltip: compare arrow", UpdateCompareArrows))
 	end

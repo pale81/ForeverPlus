@@ -611,9 +611,10 @@ end)()
 	local bag = makeTip(200, 180)
 	local items = ns:GetModule("Items")
 	local savedTip = GameTooltip
-	local savedBagState, savedOption, savedSections = items.IsBagItemDowngrade, items.db.upgradeArrow, ns.itemSections
+	local savedBagState, savedOption, savedSections, savedArrow = items.IsBagItemDowngrade, items.db.upgradeArrow, ns.itemSections, ns.TooltipItemArrow
 	local bagLink, bagWorse, bagOwner = link, true, {}
 	GameTooltip, items.db.upgradeArrow, ns.itemSections = bag, true, {}
+	ns.TooltipItemArrow = function() return nil end
 	items.IsBagItemDowngrade = function(self, owner, bagID, slot)
 		assert(owner == bagOwner and bagID == 0 and slot == 4, "use the hovered bag slot and its button")
 		return self.db.upgradeArrow and bagWorse
@@ -646,7 +647,7 @@ end)()
 	onItem(bag, data)
 	assert(not bag.arrow:IsShown(), "the upgrade arrow option controls the bag tooltip")
 	GameTooltip = savedTip
-	items.IsBagItemDowngrade, items.db.upgradeArrow, ns.itemSections = savedBagState, savedOption, savedSections
+	items.IsBagItemDowngrade, items.db.upgradeArrow, ns.itemSections, ns.TooltipItemArrow = savedBagState, savedOption, savedSections, savedArrow
 	ns.CompareWinner = savedWinner
 	print("compare tooltip widening and standalone bag downgrade OK")
 end)()

@@ -197,9 +197,14 @@ function Items:OnOptionChanged(key)
 	end
 	self:Refresh()
 	UpdateAllBags()
-	if key == "upgradeArrow" then
-		UpdateLootUpgrades()
+	if key == "upgradeArrow" or key == "upgradePercent" or (key == "upgradeScore" and IsShiftKeyDown()) then
+		if key == "upgradeArrow" then
+			UpdateLootUpgrades()
+		end
 		ns.RefreshGameTooltip()
+		if ns.RefreshTooltipFrame and ItemRefTooltip then
+			ns.RefreshTooltipFrame(ItemRefTooltip)
+		end
 	end
 	if key == "moneyPickup" then
 		for _, area in pairs(moneyAreas) do

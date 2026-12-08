@@ -147,6 +147,8 @@ end)()
 	P.ClearWeighCaches()
 
 	local lines, currentLink = {}, nil
+	local savedShift = IsShiftKeyDown
+	IsShiftKeyDown = function() return true end
 	GameTooltip.GetItem = function() return nil, currentLink end
 	GameTooltip.AddLine = function(_, line) lines[#lines + 1] = line end
 	GameTooltip.Show = function() end
@@ -249,6 +251,7 @@ end)()
 	CanDualWield = saved.dual
 	setuv(getW, "weights", saved.weights)
 	setuv(getW, "weightsName", saved.weightsName)
+	IsShiftKeyDown = savedShift
 	itemsMod.db.upgradeScore, itemsMod.db.upgradeArrow = saved.upgradeScore, saved.upgradeArrow
 	GameTooltip.GetItem, GameTooltip.AddLine, GameTooltip.Show = saved.getItem, saved.addLine, saved.show
 	P.ClearWeighCaches()

@@ -794,6 +794,40 @@ function ns.UpgradePercent(score, equippedScore)
 	return percent >= 1 and percent or nil
 end
 
+-- Signed gain or loss over the worn item in percent, rounded; nil without a positive worn rating or below 1 %.
+function ns.ComparisonPercent(score, equippedScore)
+	if type(score) ~= "number" or type(equippedScore) ~= "number" or equippedScore <= 0 then
+		return nil
+	end
+	local raw = (score - equippedScore) / equippedScore * 100
+	local percent = raw >= 0 and math.floor(raw + 0.5) or -math.floor(-raw + 0.5)
+	return (percent >= 1 or percent <= -1) and percent or nil
+end
+
+-- Arrow state (true, "later", or "worse") and signed percentage for any item tooltip:
+-- shown for all equippable items usable now or at a higher level.
+function ns.TooltipItemArrow(link)
+	if not Items.db or not Items.db.upgradeArrow or type(link) ~= "string" or ns.Secret(link)
+		or not C_Item.IsEquippableItem(link) then
+		return nil
+	end
+	local score, equippedScore = CompareScores(link, true)
+	if not score then
+		return nil
+	end
+	local direction = ScoreDirection(score, equippedScore)
+	if not direction then
+		return nil
+	end
+	local block = LinkUseBlock(link)
+	if block ~= "ok" and block ~= "level" then
+		return nil
+	end
+	local state = direction == true and (block == "level" and "later" or true) or "worse"
+	local percent = Items.db.upgradePercent and ns.ComparisonPercent(score, equippedScore) or nil
+	return state, percent
+end
+
 -- Comparison tooltips: the hovered item (a link) against the worn items shown beside it (`worn`, links).
 -- Returns "hovered", its upgrade state (true or "later") and the gain in percent (option "upgradePercent"),
 -- or "worn", the position of the best worn item, and whether to show the red arrow as the fourth result.
@@ -803,7 +837,7 @@ function ns.CompareWinner(link, worn)
 		or not C_Item.IsEquippableItem(link) then
 		return nil
 	end
-	local score, equippedScore, _, _, noPartner = CompareScores(link, true)
+	local score, equippedScore = CompareScores(link, true)
 	if not score then
 		return nil
 	end
@@ -833,9 +867,10 @@ function ns.CompareWinner(link, worn)
 			end
 		end
 		if best then
-			local showWorse = (not noPartner and LinkUpgradeState(link) == "worse")
-				or (noPartner and LinkUseBlock(link) == "ok")
-			return "worn", best, nil, showWorse
+			local block = LinkUseBlock(link)
+			local showWorse = block == "ok" or block == "level"
+			local percent = showWorse and Items.db.upgradePercent and ns.ComparisonPercent(score, equippedScore) or nil
+			return "worn", best, percent, showWorse
 		end
 	end
 	return nil
@@ -868,9 +903,9 @@ local function AddRatingLines(tooltip, link, score, equippedScore, humanoidScore
 	end
 end
 
--- The rating of a recipe's product in another tooltip (trainer, list of recipes), as on items.
+-- The rating of a recipe's product in another tooltip (trainer, list of recipes), shown with Shift.
 function ns.AddRecipeScoreLine(tooltip, link)
-	if not (Items.db and Items.db.upgradeScore) or type(link) ~= "string" or ns.Secret(link)
+	if not (Items.db and Items.db.upgradeScore) or not IsShiftKeyDown() or type(link) ~= "string" or ns.Secret(link)
 		or not C_Item.IsEquippableItem(link) then
 		return
 	end
@@ -898,9 +933,10 @@ function ns.RewardComparisonState(link, onLoaded)
 	return state ~= "later" and state
 end
 
--- Optional tooltip line with both values, to check the rating.
+-- Optional tooltip line with both values, shown while Shift is held.
 local function AddScoreLine(tooltip)
-	if not Items.db.upgradeScore or tooltip:IsForbidden() or (tooltip ~= GameTooltip and tooltip ~= ItemRefTooltip) then
+	if not Items.db.upgradeScore or not IsShiftKeyDown() or tooltip:IsForbidden()
+		or (tooltip ~= GameTooltip and tooltip ~= ItemRefTooltip) then
 		return
 	end
 	local _, link = tooltip:GetItem()
@@ -914,6 +950,23 @@ local function AddScoreLine(tooltip)
 	GameTooltip_AddBlankLineToTooltip(tooltip)
 	AddRatingLines(tooltip, link, score, equippedScore, humanoidScore, equippedHumanoidScore, noPartner)
 	tooltip:Show()
+end
+
+-- Whether pressing/releasing Shift changes the rating lines on this open tooltip.
+function Items.IsScoreTooltip(tooltip)
+	if not (Items.db and Items.db.upgradeScore) or not tooltip or tooltip:IsForbidden()
+		or not tooltip:IsShown() or type(tooltip.GetItem) ~= "function" then
+		return false
+	end
+	local _, link = tooltip:GetItem()
+	if type(link) ~= "string" or ns.Secret(link) then
+		return false
+	end
+	if C_Item.IsEquippableItem(link) then
+		return true
+	end
+	local classID = select(6, C_Item.GetItemInfoInstant(link))
+	return Enum and Enum.ItemClass and classID == Enum.ItemClass.Recipe or false
 end
 
 -- For the Items*.lua files loaded after this one.

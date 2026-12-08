@@ -288,8 +288,8 @@ CanDualWield = function() return false end
 GetInventoryItemLink = function(_, slot) return slot == 16 and "talk" or nil end
 UnitLevel = function() return 10 end
 resetWeights()
-C_Item.GetItemInfoInstant = function(link) local d = ITEMS[link] return 1, nil, nil, d[1], nil, d[2], d[3] end
-C_Item.GetItemStats = function(link) return ITEMS[link][4] end
+C_Item.GetItemInfoInstant = function(link) local d = ITEMS[link] if not d then return nil end return 1, nil, nil, d[1], nil, d[2], d[3] end
+C_Item.GetItemStats = function(link) return ITEMS[link] and ITEMS[link][4] or {} end
 C_Item.IsItemDataCachedByID = function() return true end
 C_Item.DoesItemExist = function() return true end
 local s1, e1 = compare("hammer")
@@ -391,10 +391,9 @@ end)()
 	assert(humanoid == score and math.abs(wornHumanoid - 6.95) < 0.001, "equipped cloak gains only four more AP against Humanoids")
 	assert(BagComparisonState(0, 1, defender) == "worse", "the Defender Cloak is worse than the Catacomb Cloak")
 
-	local lines = {}
-	local tip = { AddLine = function(_, line) lines[#lines + 1] = line end }
-	itemsMod.db.upgradeScore = true
-	ns.AddRecipeScoreLine(tip, defender)
+	local lines = {}; local tip, savedShift = { AddLine = function(_, line) lines[#lines + 1] = line end }, IsShiftKeyDown
+	IsShiftKeyDown, itemsMod.db.upgradeScore = function() return true end, true
+	ns.AddRecipeScoreLine(tip, defender); IsShiftKeyDown = savedShift
 	assert(#lines == 2 and lines[2] == ns.L.ITEMS_SCORE_HUMANOID_LINE:format(humanoid, wornHumanoid),
 		"the tooltip shows both items' rating against Humanoids even if only the equipped one has the bonus")
 
@@ -483,8 +482,8 @@ end)()
 	assert(math.abs(worn - 262.8) < 0.001, "equipped axe: 17.5 DPS, 7 strength, 8 stamina")
 	assert(math.abs(score - (15.97 * 14 + R * 42 / 60 * 14)) < 0.001, "the hammer's proc counts at the default rate")
 	assert(BagComparisonState(0, 1, hammer) == "worse", "the proc does not make up for the axe's stats")
-	local lines = {}
-	itemsMod.db.upgradeScore = true
+	local lines, savedShift = {}, IsShiftKeyDown
+	IsShiftKeyDown, itemsMod.db.upgradeScore = function() return true end, true
 	ns.AddRecipeScoreLine({ AddLine = function(_, line) lines[#lines + 1] = line end }, hammer)
 	assert(#lines == 2 and lines[2] == ns.L.ITEMS_SCORE_PROC_LINE:format(R * 42 / 60 * 14, R, ns.L.ITEMS_PROC_RATE_0),
 		"the tooltip names the counted proc rating and the default rate")
@@ -493,7 +492,7 @@ end)()
 	clear()
 	assert(math.abs(scoreFn(hammer) - (15.97 * 14 + 0.95 * 42 / 60 * 14)) < 0.001, "measured rate")
 	lines = {}
-	ns.AddRecipeScoreLine({ AddLine = function(_, line) lines[#lines + 1] = line end }, hammer)
+	ns.AddRecipeScoreLine({ AddLine = function(_, line) lines[#lines + 1] = line end }, hammer); IsShiftKeyDown = savedShift
 	assert(lines[2] == ns.L.ITEMS_SCORE_PROC_LINE:format(0.95 * 42 / 60 * 14, 0.95, ns.L.ITEMS_PROC_RATE_1), "the tooltip names a measured rate")
 	ns.ProcRates[1] = nil
 	setuv(getW, "weights", upvalue(getW, "WEIGHTS").MAGE[1])
@@ -566,9 +565,9 @@ end)()
 	assert(math.abs(hammerSpeed - 14 * 3 / 60 * 15.97 * (3.1 - 3.3)) < 0.001, "hammer speed rating")
 	assert(math.abs(axeSpeed - 14 * 3 / 60 * 17.5 * (2.4 - 3.3)) < 0.001, "axe speed rating")
 	assert(axeScore > hammerScore, "the axe stays better with Stormstrike")
-	local lines = {}
-	itemsMod.db.upgradeScore = true
-	ns.AddRecipeScoreLine({ AddLine = function(_, line) lines[#lines + 1] = line end }, hammer)
+	local lines, savedShift = {}, IsShiftKeyDown
+	IsShiftKeyDown, itemsMod.db.upgradeScore = function() return true end, true
+	ns.AddRecipeScoreLine({ AddLine = function(_, line) lines[#lines + 1] = line end }, hammer); IsShiftKeyDown = savedShift
 	assert(lines[#lines] == ns.L.ITEMS_SCORE_SPEED_LINE:format(hammerSpeed), "the tooltip names the speed rating")
 	-- Attack power counts for swing attacks (Seal of Command) but not for normalized ones.
 	UnitAttackPower = function() return 700, 0, 0 end
@@ -641,8 +640,8 @@ end)()
 		or "Equip: +150 Attack Power when fighting Undead and Demons.  It also allows the acquisition of Scourgestones." } }
 	clear()
 	assert(scoreFn(seal) == 0, "situational attack power stays out of the rating")
-	lines = {}
-	ns.AddRecipeScoreLine({ AddLine = function(_, line) lines[#lines + 1] = line end }, seal)
+	lines, IsShiftKeyDown = {}, function() return true end
+	ns.AddRecipeScoreLine({ AddLine = function(_, line) lines[#lines + 1] = line end }, seal); IsShiftKeyDown = savedShift
 	assert(lines[#lines] == ns.L.ITEMS_SCORE_CREATURE_LINE:format(de and "Untote und Dämonen" or "Undead and Demons", 150),
 		"the tooltip shows the rating against Undead and Demons")
 

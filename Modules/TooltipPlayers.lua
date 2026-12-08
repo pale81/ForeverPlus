@@ -499,8 +499,8 @@ local compareArrows = {}
 -- Gain in percent left of the hovered item's arrow (option "upgradePercent").
 local compareLabels = {}
 local comparePadding = {}
--- Blizzard can clear the side-by-side comparison while the bag item stays open.
-local bagDowngradeTooltip
+-- Tooltips whose arrow came from OnItemTooltip (preserved when Blizzard clears comparison tips).
+local standaloneArrowTooltips = setmetatable({}, { __mode = "k" })
 local ARROW_SIZE, ARROW_INSET, ARROW_GAP, TITLE_LEFT_INSET, LABEL_GAP = 22, 6, 6, 10, 2
 
 local function ReadPadding(tooltip)
@@ -547,25 +547,37 @@ local function ResetComparePadding(tooltip)
 	end
 end
 
+local function HideTooltipArrow(tooltip)
+	local arrow = compareArrows[tooltip]
+	if arrow then
+		arrow:Hide()
+	end
+	if compareLabels[tooltip] then
+		compareLabels[tooltip]:Hide()
+	end
+	ResetComparePadding(tooltip)
+end
+
 local function HideCompareArrows(keep1, keep2)
-	for tooltip, arrow in pairs(compareArrows) do
-		if tooltip ~= keep1 and tooltip ~= keep2 and tooltip ~= bagDowngradeTooltip then
-			arrow:Hide()
-			if compareLabels[tooltip] then
-				compareLabels[tooltip]:Hide()
-			end
-			ResetComparePadding(tooltip)
+	for tooltip in pairs(compareArrows) do
+		if tooltip ~= keep1 and tooltip ~= keep2 and not standaloneArrowTooltips[tooltip] then
+			HideTooltipArrow(tooltip)
 		end
 	end
 	for tooltip in pairs(comparePadding) do
-		if tooltip ~= keep1 and tooltip ~= keep2 and tooltip ~= bagDowngradeTooltip then
+		if tooltip ~= keep1 and tooltip ~= keep2 and not standaloneArrowTooltips[tooltip] then
 			ResetComparePadding(tooltip)
 		end
 	end
 end
 
-local function ClearCompareArrows()
-	bagDowngradeTooltip = nil
+local function ClearCompareArrows(tooltip)
+	if tooltip then
+		standaloneArrowTooltips[tooltip] = nil
+		HideTooltipArrow(tooltip)
+		return
+	end
+	wipe(standaloneArrowTooltips)
 	HideCompareArrows()
 end
 
@@ -631,14 +643,16 @@ local function ShowCompareArrow(tooltip, state, percent)
 		compareArrows[tooltip] = arrow
 	end
 	local label = compareLabels[tooltip]
-	if percent and tooltip ~= bagDowngradeTooltip then
+	if percent then
 		if not label then
 			label = tooltip:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 			compareLabels[tooltip] = label
 		end
 		label:SetText(L.ITEMS_UPGRADE_PERCENT:format(percent))
-		-- Same colours as the arrow: green, grey when only the level is missing.
-		if state == "later" then
+		-- Same colours as the arrow: green, grey when only the level is missing, red when worse.
+		if state == "worse" then
+			label:SetTextColor(1, 0.2, 0.2)
+		elseif state == "later" then
 			label:SetTextColor(0.6, 0.6, 0.6)
 		else
 			label:SetTextColor(0.1, 1, 0.1)
@@ -648,32 +662,44 @@ local function ShowCompareArrow(tooltip, state, percent)
 		label:Hide()
 	end
 	LayoutCompareArrow(tooltip)
-	ns.SetItemComparisonArrow(arrow, tooltip == bagDowngradeTooltip and "worse" or state)
+	ns.SetItemComparisonArrow(arrow, state)
 end
 
-local function ShowBagTooltipDowngrade(tooltip, data)
+local function IsEquippedPlayerTooltip(tooltip)
+	if type(tooltip.GetPrimaryTooltipInfo) ~= "function" then
+		return false
+	end
+	local info = tooltip:GetPrimaryTooltipInfo()
+	if type(info) ~= "table" or IsSecretData(info) or Secret(info.getterName)
+		or info.getterName ~= "GetInventoryItem" then
+		return false
+	end
+	local args = info.getterArgs
+	return type(args) == "table" and not IsSecretData(args)
+		and not Secret(args[1]) and args[1] == "player"
+		and type(args[2]) == "number" and not Secret(args[2]) and args[2] >= 1 and args[2] <= 19
+end
+
+local function IsBagDowngradeTooltip(tooltip, data)
 	if tooltip ~= GameTooltip or type(tooltip.GetPrimaryTooltipInfo) ~= "function" or IsSecretData(data) then
-		return
+		return false
 	end
 	local info = tooltip:GetPrimaryTooltipInfo()
 	if type(info) ~= "table" or IsSecretData(info) or Secret(info.getterName) or info.getterName ~= "GetBagItem"
 		or IsSecretData(info.tooltipData) or info.tooltipData ~= data then
-		return
+		return false
 	end
 	local args = info.getterArgs
 	if type(args) ~= "table" or IsSecretData(args) then
-		return
+		return false
 	end
 	local bag, slot = args[1], args[2]
 	if Secret(bag) or Secret(slot) or type(bag) ~= "number" or type(slot) ~= "number" then
-		return
+		return false
 	end
 	local items = ns:GetModule("Items")
 	local owner = tooltip:GetOwner()
-	if not Secret(owner) and items:IsBagItemDowngrade(owner, bag, slot) then
-		bagDowngradeTooltip = tooltip
-		ShowCompareArrow(tooltip, "worse")
-	end
+	return not Secret(owner) and items and items:IsBagItemDowngrade(owner, bag, slot) or false
 end
 
 local function ItemLinkOf(tooltip)
@@ -796,11 +822,12 @@ local function UpdateCompareArrows(manager)
 		ShowCompareArrow(tooltip, value, percent)
 	elseif winner == "worn" then
 		local wornTip = wornTips[value]
-		showWorse = showWorse and tooltip ~= bagDowngradeTooltip
+		local keepStandalone = standaloneArrowTooltips[tooltip]
+		showWorse = showWorse and not keepStandalone
 		HideCompareArrows(wornTip, showWorse and tooltip or nil)
 		ShowCompareArrow(wornTip, true)
-		if showWorse then
-			ShowCompareArrow(tooltip, "worse")
+		if showWorse or (keepStandalone and percent) then
+			ShowCompareArrow(tooltip, "worse", percent)
 		end
 	else
 		HideCompareArrows()
@@ -896,6 +923,29 @@ local function FormatFoodTooltip(tooltip)
 	end
 end
 
+local function ShowTooltipItemArrow(tooltip, data)
+	if ns.IsShoppingTooltip and ns.IsShoppingTooltip(tooltip) then
+		return
+	end
+	if IsEquippedPlayerTooltip(tooltip) then
+		ClearCompareArrows(tooltip)
+		return
+	end
+	local link = not IsSecretData(data) and type(data) == "table" and type(data.hyperlink) == "string"
+		and not Secret(data.hyperlink) and data.hyperlink or ItemLinkOf(tooltip)
+	local state, percent
+	if ns.TooltipItemArrow then state, percent = ns.TooltipItemArrow(link) end
+	if not state and IsBagDowngradeTooltip(tooltip, data) then
+		state = "worse"
+	end
+	if state then
+		standaloneArrowTooltips[tooltip] = true
+		ShowCompareArrow(tooltip, state, percent)
+	else
+		ClearCompareArrows(tooltip)
+	end
+end
+
 local function OnItemTooltip(tooltip, data)
 	if tooltip:IsForbidden() then
 		return
@@ -908,9 +958,8 @@ local function OnItemTooltip(tooltip, data)
 	local compare = type(link) == "string" and not Secret(link) and C_Item.IsEquippableItem(link)
 	if compare then
 		AddChatItemUpgrade(tooltip, link)
-	else
-		ShowBagTooltipDowngrade(tooltip, data)
 	end
+	ShowTooltipItemArrow(tooltip, data)
 	AddItemSections(tooltip, data)
 	-- The game has already compared if its own setting or modifier is active.
 	if compare and not TooltipUtil.ShouldDoItemComparison(tooltip) then

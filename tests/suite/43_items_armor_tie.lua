@@ -1,7 +1,7 @@
 -- Items without bonuses: the higher armor decides, even where the small armor weight leaves the ratings level.
 (function()
 	local savedProfile = upvalue(getW, "weights")
-	local savedEquipped, savedEquippable = GetInventoryItemLink, C_Item.IsEquippableItem
+	local savedEquipped, savedEquippable, savedInvCount = GetInventoryItemLink, C_Item.IsEquippableItem, GetInventoryItemCount
 	local savedInfo, savedStats, savedTooltip = C_Item.GetItemInfoInstant, C_Item.GetItemStats, C_TooltipInfo.GetHyperlink
 	C_TooltipInfo.GetHyperlink = function() return { lines = {} } end
 	C_Item.GetItemInfoInstant = function(link)
@@ -16,6 +16,7 @@
 	ITEMS[thinner] = { "INVTYPE_CLOAK", 4, 1, { RESISTANCE0_NAME = 8 } }
 	ITEMS[bonus] = { "INVTYPE_CLOAK", 4, 1, { RESISTANCE0_NAME = 9, ITEM_MOD_INTELLECT_SHORT = 1 } }
 	GetInventoryItemLink = function(_, slot) return slot == 15 and worn or nil end
+	GetInventoryItemCount = function() return 1 end
 	C_Item.IsEquippableItem = function() return true end
 	setuv(getW, "weights", upvalue(getW, "WEIGHTS").MAGE[3])
 	clear()
@@ -37,17 +38,21 @@
 	local gain, block, percent = ns.ItemLinkRating(bonus)
 	assert(math.abs(gain - 5.9) < 0.001 and block == "ok" and math.floor(percent + 0.5) == 111,
 		"the rated item gains 111 percent on its equipped counterpart")
-	local savedGetItem, savedAddLine, savedShow = GameTooltip.GetItem, GameTooltip.AddLine, GameTooltip.Show
+	local savedGetItem, savedAddLine, savedShow, savedShift = GameTooltip.GetItem, GameTooltip.AddLine, GameTooltip.Show, IsShiftKeyDown
 	local savedRating = itemsMod.db.upgradeScore
 	local line, hovered = nil, bonus
 	itemsMod.db.upgradeScore = true
 	GameTooltip.GetItem = function() return nil, hovered end
 	GameTooltip.AddLine = function(_, text) line = text end
 	GameTooltip.Show = function() end
+	IsShiftKeyDown = function() return false end
+	ns.ItemsPrivate.AddScoreLine(GameTooltip)
+	assert(line == nil, "without Shift the item tooltip shows no rating line")
+	IsShiftKeyDown = function() return true end
 	ns.ItemsPrivate.AddScoreLine(GameTooltip)
 	local spec = select(2, getW()) or ns.L.ITEMS_SCORE_DEFAULT
 	assert(line == ns.L.ITEMS_SCORE_LINE:format(11.2, 5.3, "+5.9 (+111 %)", spec),
-		"the equipment tooltip shows the point gain and the same percentage as the loot toast")
+		"with Shift the equipment tooltip shows the point gain and the same percentage as the loot toast")
 
 	ITEMS[worn][4], ITEMS[bonus][4] = { ITEM_MOD_INTELLECT_SHORT = 3130 }, { ITEM_MOD_INTELLECT_SHORT = 3567 }
 	GetInventoryItemLink = function(_, slot) return slot == 15 and bonus or nil end
@@ -55,19 +60,20 @@
 	clear()
 	ns.ItemsPrivate.AddScoreLine(GameTooltip)
 	assert(line == ns.L.ITEMS_SCORE_LINE:format(313, 356.7, "-43.7 (-12 %)", spec),
-		"the equipment tooltip shows the signed percentage for a lower rating")
+		"with Shift the equipment tooltip shows the signed percentage for a lower rating")
 
 	ITEMS[bonus][4] = {}
 	clear()
 	ns.ItemsPrivate.AddScoreLine(GameTooltip)
 	assert(line == ns.L.ITEMS_SCORE_LINE:format(313, 0, "+313.0", spec),
-		"the equipment tooltip shows only points against a zero rating")
+		"with Shift the equipment tooltip shows only points against a zero rating")
+	IsShiftKeyDown = savedShift
 	itemsMod.db.upgradeScore = savedRating
 	GameTooltip.GetItem, GameTooltip.AddLine, GameTooltip.Show = savedGetItem, savedAddLine, savedShow
 
 	clear()
 	ITEMS[worn], ITEMS[thicker], ITEMS[thinner], ITEMS[bonus] = nil, nil, nil, nil
-	GetInventoryItemLink, C_Item.IsEquippableItem = savedEquipped, savedEquippable
+	GetInventoryItemLink, C_Item.IsEquippableItem, GetInventoryItemCount = savedEquipped, savedEquippable, savedInvCount
 	C_Item.GetItemInfoInstant, C_Item.GetItemStats, C_TooltipInfo.GetHyperlink = savedInfo, savedStats, savedTooltip
 	setuv(getW, "weights", savedProfile)
 	print("armor decides between items without bonuses OK")
@@ -80,7 +86,7 @@ end)()
 	local savedClass = upvalue(playerClassFn, "playerClass")
 	local savedProfile = upvalue(getW, "weights")
 	local savedLevel, savedExists = UnitLevel, C_Item.DoesItemExist
-	local savedEquipped, savedEquippable = GetInventoryItemLink, C_Item.IsEquippableItem
+	local savedEquipped, savedEquippable, savedInvCount = GetInventoryItemLink, C_Item.IsEquippableItem, GetInventoryItemCount
 	local savedInfo, savedStats, savedTooltip = C_Item.GetItemInfoInstant, C_Item.GetItemStats, C_TooltipInfo.GetHyperlink
 	C_TooltipInfo.GetHyperlink = function() return { lines = {} } end
 	C_Item.GetItemInfoInstant = function(link)
@@ -140,7 +146,130 @@ end)()
 	setuv(playerClassFn, "playerClass", savedClass)
 	setuv(getW, "weights", savedProfile)
 	UnitLevel, C_Item.DoesItemExist = savedLevel, savedExists
-	GetInventoryItemLink, C_Item.IsEquippableItem = savedEquipped, savedEquippable
+	GetInventoryItemLink, C_Item.IsEquippableItem, GetInventoryItemCount = savedEquipped, savedEquippable, savedInvCount
 	C_Item.GetItemInfoInstant, C_Item.GetItemStats, C_TooltipInfo.GetHyperlink = savedInfo, savedStats, savedTooltip
 	print("lower armor type upgrades while worn slot is empty or same/lower OK")
+end)()
+
+-- Tooltip arrows + signed percentages appear on all item tooltips (not only comparison tooltips)
+-- for all currently or future usable items; item ratings appear only while Shift is held.
+;(function()
+	local savedProfile = upvalue(getW, "weights")
+	local savedEquipped, savedEquippable, savedInvCount = GetInventoryItemLink, C_Item.IsEquippableItem, GetInventoryItemCount
+	local savedInfo, savedStats, savedTooltip, savedShift = C_Item.GetItemInfoInstant, C_Item.GetItemStats, C_TooltipInfo.GetHyperlink, IsShiftKeyDown
+	local savedMinLevel, savedLevelPat = ITEM_MIN_LEVEL, itemsMod.levelPattern
+	local savedArrowOpt, savedPctOpt, savedScoreOpt = itemsMod.db.upgradeArrow, itemsMod.db.upgradePercent, itemsMod.db.upgradeScore
+	local savedSections = ns.itemSections
+	local clear = ns.ItemsPrivate.ClearWeighCaches
+	local worn, better, worse, futureBetter, futureWorse, unusable =
+		"tipWorn", "tipBetter", "tipWorse", "tipFutureBetter", "tipFutureWorse", "tipUnusable"
+	ITEMS[worn] = { "INVTYPE_CLOAK", 4, 1, { ITEM_MOD_INTELLECT_SHORT = 100 } }
+	ITEMS[better] = { "INVTYPE_CLOAK", 4, 1, { ITEM_MOD_INTELLECT_SHORT = 125 } }
+	ITEMS[worse] = { "INVTYPE_CLOAK", 4, 1, { ITEM_MOD_INTELLECT_SHORT = 80 } }
+	ITEMS[futureBetter] = { "INVTYPE_CLOAK", 4, 1, { ITEM_MOD_INTELLECT_SHORT = 150 } }
+	ITEMS[futureWorse] = { "INVTYPE_CLOAK", 4, 1, { ITEM_MOD_INTELLECT_SHORT = 60 } }
+	ITEMS[unusable] = { "INVTYPE_CLOAK", 4, 1, { ITEM_MOD_INTELLECT_SHORT = 200 } }
+	C_Item.GetItemInfoInstant = function(link)
+		local item = ITEMS[link]
+		if not item then return nil end
+		return 1, nil, nil, item[1], nil, item[2], item[3]
+	end
+	C_Item.GetItemStats = function(link) return ITEMS[link] and ITEMS[link][4] or {} end
+	local redColor = { r = 1, g = 0.125, b = 0.125 }
+	ITEM_MIN_LEVEL, itemsMod.levelPattern = "Requires Level %d", nil
+	local levelText = ITEM_MIN_LEVEL:format(60)
+	C_TooltipInfo.GetHyperlink = function(link)
+		if link == futureBetter or link == futureWorse then
+			return { lines = { { leftText = levelText, leftColor = redColor } } }
+		elseif link == unusable then
+			return { lines = { { leftText = "Classes: Warrior", leftColor = redColor } } }
+		end
+		return { lines = {} }
+	end
+	GetInventoryItemLink = function(_, slot) return slot == 15 and worn or nil end
+	GetInventoryItemCount = function() return 1 end
+	C_Item.IsEquippableItem = function(link) return ITEMS[link] ~= nil end
+	setuv(getW, "weights", { INT = 1 })
+	itemsMod.db.upgradeArrow, itemsMod.db.upgradePercent, itemsMod.db.upgradeScore = true, true, true
+	ns.itemSections = {}
+	clear()
+
+	assert(ns.ComparisonPercent(125, 100) == 25 and ns.ComparisonPercent(80, 100) == -20
+		and ns.ComparisonPercent(100.4, 100) == nil and ns.ComparisonPercent(99.6, 100) == nil
+		and ns.ComparisonPercent(50, 0) == nil, "ComparisonPercent returns signed rounded percentages >= 1 %")
+
+	local state, pct = ns.TooltipItemArrow(better)
+	assert(state == true and pct == 25, "usable upgrade gets green arrow and +25 %")
+	state, pct = ns.TooltipItemArrow(worse)
+	assert(state == "worse" and pct == -20, "usable downgrade gets red arrow and -20 %")
+	state, pct = ns.TooltipItemArrow(futureBetter)
+	assert(state == "later" and pct == 50, "future upgrade gets grey arrow and +50 %")
+	state, pct = ns.TooltipItemArrow(futureWorse)
+	assert(state == "worse" and pct == -40, "future downgrade gets red arrow and -40 %")
+	assert(ns.TooltipItemArrow(unusable) == nil, "unusable item gets no tooltip arrow")
+	assert(ns.TooltipItemArrow(worn) == nil, "equal rating gets no tooltip arrow")
+
+	-- Standalone item tooltip (GameTooltip and ItemRefTooltip) gets arrow + signed percent without comparison open.
+	local tooltipMod = ns:GetModule("Tooltip")
+	local onItem = uv(tooltipMod.OnInitialize, "OnItemTooltip")
+	local clearArrows = uv(tooltipMod.OnInitialize, "ClearCompareArrows")
+	local function makeTip(link, primaryInfo)
+		local tip = NewFrame("Frame")
+		tip:SetWidth(200)
+		tip.IsForbidden = function() return false end
+		tip.GetItem = function() return link, link end
+		tip.GetLeftLine = function() return { GetStringWidth = function() return 80 end } end
+		tip.GetPadding = function() return 0, 0, 0, 0 end
+		tip.SetPadding = function() end
+		tip.GetPrimaryTooltipInfo = function() return primaryInfo end
+		tip.CreateTexture = function(self)
+			self.arrow = NewFrame("Texture")
+			return self.arrow
+		end
+		tip.CreateFontString = function(self)
+			self.label = NewFrame("FontString")
+			self.label.SetText = function(s, text) s.text = text end
+			self.label.SetTextColor = function(s, r, g, b) s.color = { r, g, b } end
+			return self.label
+		end
+		return tip
+	end
+	local tip = makeTip(futureWorse)
+	onItem(tip, { hyperlink = futureWorse, lines = {} })
+	assert(tip.arrow and tip.arrow:IsShown() and tip.arrow.rotation == math.pi
+		and tip.label and tip.label:IsShown() and tip.label.text == ns.L.ITEMS_UPGRADE_PERCENT:format(-40)
+		and tip.label.color[1] == 1 and tip.label.color[2] < 0.3,
+		"standalone tooltip shows red arrow and -40 % for future-usable downgrade")
+
+	-- Own equipped slot (1..19) suppresses the arrow; bank slot (>= 40) keeps it.
+	local wornSlotTip = makeTip(better, { getterName = "GetInventoryItem", getterArgs = { "player", 15 } })
+	onItem(wornSlotTip, { hyperlink = better, lines = {} })
+	assert(rawget(wornSlotTip, "arrow") == nil, "equipped player slot 1..19 shows no arrow")
+	local bankTip = makeTip(better, { getterName = "GetInventoryItem", getterArgs = { "player", 40 } })
+	onItem(bankTip, { hyperlink = better, lines = {} })
+	assert(bankTip.arrow and bankTip.arrow:IsShown() and bankTip.label.text == ns.L.ITEMS_UPGRADE_PERCENT:format(25),
+		"bank inventory slot still shows arrow and percent")
+	clearArrows(tip)
+	clearArrows(bankTip)
+
+	-- AddRecipeScoreLine respects Shift, and IsScoreTooltip reports equippable tooltips for Shift refresh.
+	local recipeLines = {}
+	IsShiftKeyDown = function() return false end
+	ns.AddRecipeScoreLine({ AddLine = function(_, line) recipeLines[#recipeLines + 1] = line end }, better)
+	assert(#recipeLines == 0, "recipe rating stays hidden without Shift")
+	IsShiftKeyDown = function() return true end
+	ns.AddRecipeScoreLine({ AddLine = function(_, line) recipeLines[#recipeLines + 1] = line end }, better)
+	assert(#recipeLines == 1, "recipe rating shows with Shift")
+	assert(itemsMod.IsScoreTooltip(tip), "IsScoreTooltip detects equippable item tooltips for Shift refresh")
+
+	clear()
+	ITEMS[worn], ITEMS[better], ITEMS[worse], ITEMS[futureBetter], ITEMS[futureWorse], ITEMS[unusable] = nil, nil, nil, nil, nil, nil
+	itemsMod.db.upgradeArrow, itemsMod.db.upgradePercent, itemsMod.db.upgradeScore = savedArrowOpt, savedPctOpt, savedScoreOpt
+	ns.itemSections = savedSections
+	GetInventoryItemLink, C_Item.IsEquippableItem, GetInventoryItemCount = savedEquipped, savedEquippable, savedInvCount
+	C_Item.GetItemInfoInstant, C_Item.GetItemStats = savedInfo, savedStats
+	C_TooltipInfo.GetHyperlink, IsShiftKeyDown = savedTooltip, savedShift
+	ITEM_MIN_LEVEL, itemsMod.levelPattern = savedMinLevel, savedLevelPat
+	setuv(getW, "weights", savedProfile)
+	print("tooltip arrows on all tooltips and Shift-only rating OK")
 end)()

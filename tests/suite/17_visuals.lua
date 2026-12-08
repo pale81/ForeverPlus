@@ -788,3 +788,97 @@ end)()
 	NUM_CHAT_WINDOWS, ChatFrame1.IsMouseOver = savedCount, savedOver
 	print("chat minimize emote list OK")
 end)()
+
+-- Action button range colouring also covers gamepad buttons (RefreshRange) and late-registered buttons
+;(function()
+	local vis = ns:GetModule("Visuals")
+	local savedFrames = ActionBarButtonEventsFrame.frames
+	local savedRegister = ActionBarButtonEventsFrame.RegisterFrame
+	local savedRangeFn = rawget(_G, "ActionButton_UpdateRangeIndicator")
+	local savedIsInRange = C_ActionBar.IsActionInRange
+	local savedIsUsable = C_ActionBar.IsUsableAction
+	local savedGetAction = GetActionInfo
+	local savedSecret = ns.Secret
+	local savedHook = hooksecurefunc
+	local savedColors, savedRange = vis.db.actionColors, vis.db.colorRange
+
+	vis.db.actionColors, vis.db.colorRange = true, true
+	hooksecurefunc = function(a, b, c)
+		if type(a) == "table" then
+			local orig = a[b]
+			a[b] = function(...) orig(...) c(...) end
+		else
+			local orig = _G[a]
+			_G[a] = function(...) orig(...) b(...) end
+		end
+	end
+	C_ActionBar.IsUsableAction = function() return true, false end
+	C_ActionBar.IsActionInRange = function(slot) return slot ~= 197 end
+	GetActionInfo = function() return "spell", 12345 end
+	ActionButton_UpdateRangeIndicator = function() end
+	ActionBarButtonEventsFrame.RegisterFrame = function(self, frame)
+		self.frames[#self.frames + 1] = frame
+	end
+
+	local function makeButton(slot, withGamepad)
+		local btn = {
+			action = slot,
+			icon = {
+				r = 1, g = 1, b = 1,
+				SetVertexColor = function(self, r, g, b) self.r, self.g, self.b = r, g, b end,
+				SetDesaturated = function(self, d) self.d = d end,
+			},
+			UpdateUsable = function() end,
+		}
+		if withGamepad then
+			btn.RefreshRange = function() end
+		end
+		return btn
+	end
+
+	local stdBtn = makeButton(1, false)
+	local padBtn = makeButton(197, true)
+	local latePadBtn = makeButton(198, true)
+	ActionBarButtonEventsFrame.frames = { stdBtn, padBtn }
+
+	ns.VisualsPrivate.HookActionButtons()
+
+	-- Gamepad button starts out of range via IsActionInRange(197) == false and turns red on UpdateUsable
+	padBtn:UpdateUsable()
+	assert(padBtn.icon.r == 0.8 and padBtn.icon.g == 0.1, "initial out-of-range gamepad button turns red")
+
+	-- Gamepad RefreshRange transitions in-range -> white and out-of-range -> red
+	padBtn:RefreshRange(true, true)
+	assert(padBtn.icon.r == 1 and padBtn.icon.g == 1, "gamepad button returns to white in range")
+	padBtn:RefreshRange(true, false)
+	assert(padBtn.icon.r == 0.8 and padBtn.icon.g == 0.1, "gamepad button turns red via RefreshRange")
+
+	-- Secret range arguments are ignored without changing state
+	local secretTag = {}
+	ns.Secret = function(v) return v == secretTag end
+	padBtn:RefreshRange(secretTag, true)
+	assert(padBtn.icon.r == 0.8 and padBtn.icon.g == 0.1, "secret range update keeps state")
+	ns.Secret = savedSecret
+
+	-- Standard button still reacts to global ActionButton_UpdateRangeIndicator
+	ActionButton_UpdateRangeIndicator(stdBtn, true, false)
+	assert(stdBtn.icon.r == 0.8 and stdBtn.icon.g == 0.1, "standard button turns red via UpdateRangeIndicator")
+	ActionButton_UpdateRangeIndicator(stdBtn, false, false)
+	assert(stdBtn.icon.r == 1 and stdBtn.icon.g == 1, "standard button clears red when no range check")
+
+	-- Late-registered gamepad button gets hooked through ActionBarButtonEventsFrame:RegisterFrame
+	ActionBarButtonEventsFrame:RegisterFrame(latePadBtn)
+	latePadBtn:RefreshRange(true, false)
+	assert(latePadBtn.icon.r == 0.8 and latePadBtn.icon.g == 0.1, "late-registered gamepad button turns red")
+
+	ActionBarButtonEventsFrame.frames = savedFrames
+	ActionBarButtonEventsFrame.RegisterFrame = savedRegister
+	ActionButton_UpdateRangeIndicator = savedRangeFn
+	C_ActionBar.IsActionInRange = savedIsInRange
+	C_ActionBar.IsUsableAction = savedIsUsable
+	GetActionInfo = savedGetAction
+	ns.Secret = savedSecret
+	hooksecurefunc = savedHook
+	vis.db.actionColors, vis.db.colorRange = savedColors, savedRange
+	print("gamepad action range OK")
+end)()

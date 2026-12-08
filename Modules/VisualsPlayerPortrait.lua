@@ -8,7 +8,8 @@ local HookParchmentWindows, HookQuestItems, HookTrackingBars = P.HookParchmentWi
 local OutlineFonts, RecolorAll, RefreshUnitBars, SelfBuffsOnBars = P.OutlineFonts, P.RecolorAll, P.RefreshUnitBars, P.SelfBuffsOnBars
 local SetupTotemBindings, SquidValues, UpdateAuraWatch = P.SetupTotemBindings, P.SquidValues, P.UpdateAuraWatch
 local UpdateCastWatch, UpdateCombatBuffHighlights, UpdateCombatBuffWatch = P.UpdateCastWatch, P.UpdateCombatBuffHighlights, P.UpdateCombatBuffWatch
-local UpdateGlow, UpdatePaladinWatch, UpdateTotemRecallWatch = P.UpdateGlow, P.UpdatePaladinWatch, P.UpdateTotemRecallWatch
+local UpdateGlow, UpdatePaladinWatch, UpdateTotemBarWatch, UpdateTotemRecallWatch =
+	P.UpdateGlow, P.UpdatePaladinWatch, P.UpdateTotemBarWatch, P.UpdateTotemRecallWatch
 
 ---------------------------------------------------------------------------
 -- Player portrait helpers (mode switcher lives in Modules/PortraitModes.lua)
@@ -281,6 +282,7 @@ function Visuals:OnLogin()
 	RecolorAll()
 	UpdateCastWatch()
 	P.UpdateTotemWatch()
+	UpdateTotemBarWatch()
 	RefreshUnitBars()
 	ns.OnAddOnLoaded("Blizzard_StatusTrackingBar", HookTrackingBars)
 	if ns.PortraitModes then
@@ -334,6 +336,8 @@ function Visuals:OnOptionChanged(key)
 		UpdateCastWatch()
 	elseif key == "totemTimers" then
 		P.UpdateTotemWatch()
+	elseif key == "totemBarColors" then
+		UpdateTotemBarWatch()
 	elseif key == "totemRecallColors" then
 		UpdateTotemRecallWatch()
 	elseif key == "paladinRecommendations" or key == "paladinSealRecommendation" then
@@ -402,6 +406,7 @@ Visuals.options = {
 	{ key = "colorActiveBuff", type = "toggle", name = L.VISUALS_COLOR_ACTIVE_BUFF, desc = L.VISUALS_COLOR_ACTIVE_BUFF_DESC, parent = "actionColors" },
 	{ key = "castsLeft", type = "toggle", name = L.VISUALS_CASTS_LEFT, desc = L.VISUALS_CASTS_LEFT_DESC },
 	{ key = "totemTimers", type = "toggle", name = L.VISUALS_TOTEM_TIMERS, desc = L.VISUALS_TOTEM_TIMERS_DESC, new = true },
+	{ key = "totemBarColors", type = "toggle", name = L.VISUALS_TOTEM_BAR_COLORS, desc = L.VISUALS_TOTEM_BAR_COLORS_DESC, new = true },
 	{ key = "totemRecallColors", type = "toggle", name = L.VISUALS_TOTEM_RECALL_COLORS, desc = L.VISUALS_TOTEM_RECALL_COLORS_DESC },
 	{ key = "paladinRecommendations", type = "toggle", name = L.VISUALS_PALADIN_RECOMMENDATIONS,
 		desc = L.VISUALS_PALADIN_RECOMMENDATIONS_DESC, new = true },

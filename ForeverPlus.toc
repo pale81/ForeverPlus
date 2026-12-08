@@ -237,6 +237,7 @@ Modules\BuffAdvisorWild.lua
 Modules\BuffGlow.lua
 Modules\Visuals.lua
 Modules\VisualsActionButton.lua
+Modules\VisualsTotemBar.lua
 Modules\VisualsPaladinSelf.lua
 Modules\VisualsActiveTotem.lua
 Modules\VisualsPlayerPortrait.lua

@@ -29,6 +29,7 @@ local Visuals = ns:NewModule("Visuals", {
 		combatBuffRecommendation = false,
 		castsLeft = false,
 		totemTimers = true,
+		totemBarColors = true,
 		totemRecallColors = true,
 		auraActionFrame = true,
 		bagActionFrame = false, -- thin line on grey and white items (looked odd in the bags: off, once reset for all)

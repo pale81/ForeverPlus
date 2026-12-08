@@ -149,6 +149,9 @@ local function SetGreyed(button, icon, greyed)
 end
 
 local function ColorUsableIcon(icon, isUsable, notEnoughMana)
+	if ns.Secret(isUsable) or ns.Secret(notEnoughMana) then
+		return
+	end
 	local db = Visuals.db
 	if isUsable then
 		icon:SetVertexColor(1, 1, 1)
@@ -161,13 +164,18 @@ local function ColorUsableIcon(icon, isUsable, notEnoughMana)
 	end
 end
 
+local totemActionButtons = setmetatable({}, { __mode = "k" })
+
 local function ColorButton(button)
 	local icon = button.icon
 	if not icon or not button.action then
 		return
 	end
-	-- With the option disabled this reproduces Blizzard's own colouring.
 	local db = Visuals.db
+	if totemActionButtons[button] and not db.totemBarColors then
+		return
+	end
+	-- With the option disabled this reproduces Blizzard's own colouring.
 	local enabled = db.actionColors
 	if enabled and db.colorRange and outOfRange[button] then
 		SetGreyed(button, icon, false)
@@ -189,6 +197,9 @@ local function OnRangeUpdate(button, checksRange, inRange)
 	if not actionButtons[button] then
 		return
 	end
+	if ns.Secret(checksRange) or ns.Secret(inRange) then
+		return
+	end
 	local out = checksRange and not inRange or nil
 	if outOfRange[button] ~= out then
 		outOfRange[button] = out
@@ -196,18 +207,40 @@ local function OnRangeUpdate(button, checksRange, inRange)
 	end
 end
 
+local colorButton = ns.Measured("Visuals: action usable", ColorButton)
+local onRangeUpdate = ns.Measured("Visuals: action range", OnRangeUpdate)
+
+local function HookActionButton(button)
+	if not button or actionButtons[button] or not button.UpdateUsable then
+		return
+	end
+	actionButtons[button] = true
+	hooksecurefunc(button, "UpdateUsable", colorButton)
+	-- Gamepad action buttons override ACTION_RANGE_CHECK_UPDATE to call RefreshRange
+	-- instead of the global ActionButton_UpdateRangeIndicator.
+	if type(button.RefreshRange) == "function" then
+		hooksecurefunc(button, "RefreshRange", onRangeUpdate)
+	end
+	local inRange = button.action and C_ActionBar and C_ActionBar.IsActionInRange
+		and C_ActionBar.IsActionInRange(button.action)
+	if not ns.Secret(inRange) and inRange == false then
+		outOfRange[button] = true
+	end
+end
+
 local function HookActionButtons()
 	if not (ActionBarButtonEventsFrame and ActionBarButtonEventsFrame.frames) then
 		return
 	end
-	local colorButton = ns.Measured("Visuals: action usable", ColorButton)
 	for _, button in pairs(ActionBarButtonEventsFrame.frames) do
-		if not actionButtons[button] and button.UpdateUsable then
-			actionButtons[button] = true
-			hooksecurefunc(button, "UpdateUsable", colorButton)
-		end
+		HookActionButton(button)
 	end
-	hooksecurefunc("ActionButton_UpdateRangeIndicator", ns.Measured("Visuals: action range", OnRangeUpdate))
+	if type(ActionBarButtonEventsFrame.RegisterFrame) == "function" then
+		hooksecurefunc(ActionBarButtonEventsFrame, "RegisterFrame", ns.Measured("Visuals: register action button", function(_, button)
+			HookActionButton(button)
+		end))
+	end
+	hooksecurefunc("ActionButton_UpdateRangeIndicator", onRangeUpdate)
 end
 
 local function CreateTotemCastButton(binding)
@@ -330,7 +363,6 @@ local function SetupTotemBindings()
 	ApplyBindings()
 end
 
--- The native recall button holds a spell ID instead of an action slot.
 local function ColorTotemRecall()
 	local button = MultiCastRecallSpellButton
 	if not button or not button.icon then
@@ -341,10 +373,16 @@ local function ColorTotemRecall()
 		button.icon:SetVertexColor(1, 1, 1)
 		return
 	end
-	local isUsable, notEnoughMana = C_Spell.IsSpellUsable(spellID)
-	if not ns.Secret(isUsable) and not ns.Secret(notEnoughMana) then
-		ColorUsableIcon(button.icon, isUsable, notEnoughMana)
+	local db = Visuals.db
+	if db.actionColors and db.colorRange and C_Spell and C_Spell.IsSpellInRange then
+		local inRange = C_Spell.IsSpellInRange(spellID, "target")
+		if not ns.Secret(inRange) and inRange == false then
+			button.icon:SetVertexColor(0.8, 0.1, 0.1)
+			return
+		end
 	end
+	local isUsable, notEnoughMana = C_Spell.IsSpellUsable(spellID)
+	ColorUsableIcon(button.icon, isUsable, notEnoughMana)
 end
 
 local function UpdateTotemRecallWatch()
@@ -357,6 +395,12 @@ end
 local function RecolorAll()
 	for button in pairs(actionButtons) do
 		ColorButton(button)
+	end
+	if P.ColorTotemSummon then
+		P.ColorTotemSummon()
+	end
+	if P.SyncTotemRangeTicker then
+		P.SyncTotemRangeTicker()
 	end
 	ColorTotemRecall()
 end
@@ -568,13 +612,20 @@ end
 -- For the Visuals*.lua files loaded after this one.
 P.ActionSpell = ActionSpell
 P.AurasAreSecret = AurasAreSecret
+P.ColorButton = ColorButton
 P.ColorTotemRecall = ColorTotemRecall
+P.ColorUsableIcon = ColorUsableIcon
+P.HookActionButton = HookActionButton
 P.HookActionButtons = HookActionButtons
+P.ManaCost = ManaCost
 P.RecolorAll = RecolorAll
 P.RecolorBuffButtons = RecolorBuffButtons
 P.SelfBuffsOnBars = SelfBuffsOnBars
+P.SetGreyed = SetGreyed
 P.SetupTotemBindings = SetupTotemBindings
 P.UpdateCastWatch = UpdateCastWatch
 P.UpdateImbues = UpdateImbues
 P.UpdateTotemRecallWatch = UpdateTotemRecallWatch
 P.buffButtons = buffButtons
+P.outOfRange = outOfRange
+P.totemActionButtons = totemActionButtons

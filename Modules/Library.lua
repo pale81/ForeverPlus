@@ -55,7 +55,16 @@ local function PlayerPosition()
 end
 
 local function IsOwned(book)
-	return Library.cdb.owned[book[1]] or book[6] and C_QuestLog.IsQuestFlaggedCompleted(book[6]) or false
+	if Library.cdb.owned[book[1]] then
+		return true
+	end
+	if book[6] and C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted then
+		local done = C_QuestLog.IsQuestFlaggedCompleted(book[6])
+		if not ns.Secret(done) and done then
+			return true
+		end
+	end
+	return false
 end
 
 local function Scan()
@@ -138,6 +147,26 @@ local function Positions(book)
 		return { { find[1], find[2], find[3], true } }
 	end
 	return guidePositions[book[1]]
+end
+
+-- Uncollected books with known coordinates (0..1) on mapID.
+function Library.UncollectedPositions(mapID)
+	local list = {}
+	if not (mapID and Library.cdb and Library.cdb.owned) then
+		return list
+	end
+	for _, book in ipairs(books) do
+		local id = book[1]
+		local inBags = C_Item and C_Item.GetItemCount and ns.Number(C_Item.GetItemCount(id, true), 0) > 0
+		if not IsOwned(book) and not inBags then
+			for _, position in ipairs(Positions(book)) do
+				if position[1] == mapID and position[2] and position[3] then
+					list[#list + 1] = { id = id, x = position[2] / 100, y = position[3] / 100 }
+				end
+			end
+		end
+	end
+	return list
 end
 
 ns.MapSymbols.AddSource(function(mapID, add)

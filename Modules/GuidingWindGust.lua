@@ -539,7 +539,8 @@ function GuidingWind.Command(msg)
 		return
 	end
 	local sub, arg = rest:match("^(%S+)%s*(.*)$")
-	if sub == "test" or sub == "vorschau" or sub == "preview" then
+	if sub == "test" or sub == "vorschau" or sub == "preview"
+		or sub == "spuer" or sub == "spür" or sub == "sense" then
 		local angle = 0
 		if arg and arg ~= "" then
 			local named = DIRECTION_ARGS[arg]
@@ -552,7 +553,13 @@ function GuidingWind.Command(msg)
 				end
 			end
 		end
-		GuidingWind.Preview(angle)
+		if sub == "spuer" or sub == "spür" or sub == "sense" then
+			if GuidingWind.PreviewSense then
+				GuidingWind.PreviewSense(angle)
+			end
+		else
+			GuidingWind.Preview(angle)
+		end
 		return
 	end
 	ns.PrintAlways(L.WIND_USAGE)
@@ -597,10 +604,16 @@ end
 
 local function OnCombatStart()
 	CancelAutoTimer()
+	if P.SyncSense then
+		P.SyncSense(true)
+	end
 end
 
 local function OnCombatEnd()
 	ScheduleAutoGust()
+	if P.SyncSense then
+		P.SyncSense(false)
+	end
 end
 
 function GuidingWind:Apply()
@@ -619,6 +632,9 @@ function GuidingWind:Apply()
 		StopGustSound()
 		HideGust()
 		P.HideStyles()
+	end
+	if P.SyncSense then
+		P.SyncSense()
 	end
 	local waypoint = ns:GetModule("Waypoint")
 	if waypoint and waypoint.Refresh then
@@ -646,6 +662,15 @@ function GuidingWind:OnOptionChanged(key)
 				HideTextureList(P.motes)
 			end
 		end
+		if P.UpdateSenseStrength then
+			P.UpdateSenseStrength()
+		end
+		return
+	end
+	if key == "sensePulse" then
+		if P.SyncSense then
+			P.SyncSense()
+		end
 		return
 	end
 	if key == "style" then
@@ -672,6 +697,7 @@ GuidingWind.options = {
 	{ key = "interval", type = "slider", name = L.WIND_INTERVAL, desc = L.WIND_INTERVAL_DESC,
 		min = 5, max = 60, step = 1, format = function(v) return L.WIND_INTERVAL_FMT:format(v) end,
 		parent = "autoGusts", new = true },
+	{ key = "sensePulse", type = "toggle", name = L.WIND_SENSE, desc = L.WIND_SENSE_DESC, parent = "enabled", new = true },
 	{ key = "biomeParticles", type = "toggle", name = L.WIND_BIOME, desc = L.WIND_BIOME_DESC, parent = "enabled", new = true },
 	{ key = "sound", type = "toggle", name = L.WIND_SOUND, desc = L.WIND_SOUND_DESC, parent = "enabled", new = true },
 	{ key = "strength", type = "slider", name = L.WIND_STRENGTH, desc = L.WIND_STRENGTH_DESC,

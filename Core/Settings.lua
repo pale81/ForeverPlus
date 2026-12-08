@@ -325,7 +325,7 @@ local PAGES = {
 	{ group = 3, title = L.BUFFS_TITLE, { "Buffs" }, { "GroupBuffs", header = L.GROUPBUFFS_TITLE } },
 	{ group = 3, title = L.PROFPLAN_TITLE, { "ProfessionPlan" }, { "Workshop" } },
 	{ group = 3, title = L.TALENTS_TITLE, { "Talents" } },
-	{ group = 3, title = L.RP_TITLE, { "Roleplay" }, { "Landing", header = L.LANDING_TITLE }, { "WorldReactions", header = L.WORLD_REACTIONS_TITLE } },
+	{ group = 3, title = L.RP_TITLE, { "Roleplay" }, { "AutoSheath", header = L.AUTOSHEATH_TITLE }, { "Landing", header = L.LANDING_TITLE }, { "WorldReactions", header = L.WORLD_REACTIONS_TITLE } },
 	{ group = 2, title = L.PAGE_INFO,
 		-- By sense, then alphabetical: minimap, world map, places and routes, data and displays, errors.
 		{ "QoL", header = L.QOL_MINIMAP_HEADER, keys = Keys("hideMinimapButtons") },

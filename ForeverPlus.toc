@@ -144,6 +144,7 @@ Modules\AutoAccept.lua
 Modules\Roleplay.xml
 Modules\RoleplayMSP.lua
 Modules\Roleplay.lua
+Modules\AutoSheath.lua
 Modules\PlayerNotes.lua
 Modules\PlayerNotesSocial.lua
 Modules\PlayerNotesMarks.lua
@@ -160,6 +161,7 @@ Modules\GuidingWindSilk.lua
 Modules\GuidingWindCrane.lua
 Modules\GuidingWindWisp.lua
 Modules\GuidingWindDragon.lua
+Modules\GuidingWindSense.lua
 Modules\RoutePlanner.lua
 Modules\RoutePlannerGraph.lua
 Modules\RoutePlannerOverlay.lua

@@ -86,7 +86,7 @@ read_globals = {
 	"GetNumLanguages", "GetLanguageByIndex", "FCFTab_UpdateAlpha", "QuestInfo_Display",
 	"GetNumQuestLeaderBoards", "GetQuestObjectiveInfo", "AUCTION_DURATION_ONE", "AUCTION_DURATION_TWO", "AUCTION_DURATION_THREE",
 	"strcmputf8i", "GetZoneText", "CopyTable", "DoesAncestryInclude",
-	"IsResting",
+	"IsResting", "GetSheathState", "ToggleSheath", "IsStealthed",
 	"QuestObjectiveItemButtonMixin",
 	"GetXPExhaustion",
 	"BreakUpLargeNumbers",

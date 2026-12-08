@@ -339,11 +339,15 @@ local function CenterEntry(entry)
 	ApplyEditPosition(entry)
 end
 
+-- Strata above MEDIUM a selection must keep, or the frame would cover it.
+local HIGHER_STRATA = { HIGH = true, DIALOG = true, FULLSCREEN = true, FULLSCREEN_DIALOG = true, TOOLTIP = true }
+
 local function CreateSelection(entry)
 	local frame = entry.frame
 	local sel = CreateFrame("Frame", nil, frame, "NineSliceCodeTemplate")
 	sel:SetAllPoints()
-	sel:SetFrameStrata("MEDIUM")
+	local strata = frame:GetFrameStrata()
+	sel:SetFrameStrata(not ns.Secret(strata) and HIGHER_STRATA[strata] and strata or "MEDIUM")
 	sel:SetFrameLevel(1000)
 	sel:EnableMouse(true)
 	sel:RegisterForDrag("LeftButton")

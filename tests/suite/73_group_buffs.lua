@@ -235,35 +235,84 @@
 
 	local bar = mod.GetBar()
 	assert(bar and bar:IsShown(), "movable bar shown in 5-player party")
-	assert(not ns.db.unlocked["M:GroupBuffsBar"], "bar starts locked via ns:RegisterDisplay")
+	local editEntry = ns.editFrames and ns.editFrames.GroupBuffs
+	assert(editEntry and editEntry.frame == bar and bar.fpEditFrame, "bar is moved in Edit Mode")
 	assert(bar.docked == false, "bar mode is not docked")
 
-	-- 2b. Aura refreshes never re-place a shown bar (that yanked a dragged bar
-	-- back to its saved point); dragging over an icon suppresses the click menu.
+	-- 2b. Only Edit Mode places the bar: refreshes leave it alone (they used to
+	-- yank a dragged bar back); Edit Mode previews all buffs outside a group.
 	do
-		local applied = 0
-		local savedApply, savedMenu = ns.ApplyDisplay, rawget(_G, "MenuUtil")
-		ns.ApplyDisplay = function() applied = applied + 1 end
-		local menus = 0
-		MenuUtil = { CreateContextMenu = function() menus = menus + 1 end }
+		local placed = 0
+		local savedClear = bar.ClearAllPoints
+		bar.ClearAllPoints = function() placed = placed + 1 end
 		mod.Refresh()
-		assert(applied == 0, "shown bar keeps its place on refresh")
-		local dragSlot = bar.Slots[1]
-		dragSlot:GetScript("OnDragStart")(dragSlot)
+		assert(placed == 0 and bar:IsShown(), "refresh keeps the bar's place")
+		bar.ClearAllPoints = savedClear
+
+		local savedEdit, savedInGroup, savedCount = ns.IsEditModeActive, inGroup, groupCount
+		inGroup, groupCount = false, 0
 		mod.Refresh()
-		assert(applied == 0, "bar keeps its place while dragged")
-		dragSlot:GetScript("OnDragStop")(dragSlot)
-		dragSlot:GetScript("OnMouseUp")(dragSlot, "LeftButton")
-		assert(menus == 0, "mouse release after an icon drag opens no menu")
-		now = now + 1
-		dragSlot:GetScript("OnMouseUp")(dragSlot, "LeftButton")
-		assert(menus == 1, "plain click on an icon opens the menu")
+		assert(not bar:IsShown(), "no bar outside a group")
+		ns.IsEditModeActive = function() return true end
+		editEntry.onEditMode(true)
+		local shown = 0
+		for _, slot in ipairs(bar.Slots) do
+			if slot:IsShown() then
+				shown = shown + 1
+			end
+		end
+		assert(bar:IsShown() and shown == #ns.GroupBuffsPrivate.BUFFS, "Edit Mode previews every buff outside a group")
 		mod.db.enabled = false
 		mod.Refresh()
+		assert(not bar:IsShown(), "no preview while the overview is off")
 		mod.db.enabled = true
+		ns.IsEditModeActive = function() return false end
+		editEntry.onEditMode(false)
+		assert(not bar:IsShown(), "preview ends with Edit Mode")
+		inGroup, groupCount, ns.IsEditModeActive = savedInGroup, savedCount, savedEdit
 		mod.Refresh()
-		assert(applied == 1 and bar:IsShown(), "bar is placed again when it reappears")
-		ns.ApplyDisplay, MenuUtil = savedApply, savedMenu
+		assert(bar:IsShown(), "party bar back after Edit Mode")
+	end
+
+	-- 2c. A saved Mover position of the old movable bar becomes the Edit Mode position.
+	do
+		local createBar = uv(uv(mod.OnLogin, "EnsureMovableBar"), "CreateBarFrame")
+		local migrate = uv(createBar, "MigrateDisplayPosition")
+		local frames = ns.db.frames
+		local savedNew = frames["FP:GroupBuffs"]
+		frames["FP:GroupBuffs"] = nil
+		frames["M:GroupBuffsBar"] = { point = "TOPRIGHT", x = -40, y = -300 }
+		local fake = NewFrame("Frame")
+		fake.GetLeft = function() return 1234 end
+		fake.GetTop = function() return 765 end
+		migrate(fake)
+		assert(frames["M:GroupBuffsBar"] == nil and frames["FP:GroupBuffs"].x == 1234 and frames["FP:GroupBuffs"].y == 765,
+			"old display point migrated to the Edit Mode position")
+		frames["M:GroupBuffsBar"] = { point = "TOPLEFT", x = 5, y = 5 }
+		migrate(fake)
+		assert(frames["M:GroupBuffsBar"] == nil and frames["FP:GroupBuffs"].x == 1234, "existing Edit Mode position wins")
+		frames["FP:GroupBuffs"] = savedNew
+	end
+
+	-- 2d. The Edit Mode selection stays above a HIGH frame (it used to sit at MEDIUM below it).
+	do
+		local createSelection = uv(uv(ns.RegisterEditFrame, "SetEditMode"), "CreateSelection")
+		local savedCreate = CreateFrame
+		local selStrata
+		CreateFrame = function(...)
+			local f = savedCreate(...)
+			f.SetFrameStrata = function(_, v) selStrata = v end
+			return f
+		end
+		local high = NewFrame("Frame")
+		high.GetFrameStrata = function() return "HIGH" end
+		createSelection({ frame = high, label = "x", db = {} })
+		assert(selStrata == "HIGH", "selection follows a HIGH frame")
+		local low = NewFrame("Frame")
+		low.GetFrameStrata = function() return "LOW" end
+		createSelection({ frame = low, label = "x", db = {} })
+		assert(selStrata == "MEDIUM", "selection stays MEDIUM for lower frames")
+		CreateFrame = savedCreate
 	end
 
 	-- 3. Dead / offline members are skipped from eligible missing counts.

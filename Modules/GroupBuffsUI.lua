@@ -1,4 +1,4 @@
--- GroupBuffs: compact movable bar (ns:RegisterDisplay), optional group-frame
+-- GroupBuffs: compact bar (moved in Edit Mode), optional group-frame
 -- docking + per-member missing-buff indicators, Shift-gated tooltips with live
 -- MODIFIER_STATE_CHANGED updates, direct context menu, lifecycle and options.
 local _, ns = ...
@@ -32,12 +32,9 @@ local COLOR_CACHED = { 0.65, 0.82, 1.0 }
 local bar
 local dockBar
 local activeBar
-local displayEntry
 local eventFrame
 local hoveredOwner
 local updatePending = false
-local dragging = false
-local dragEndedAt = 0
 local hooksInstalled = false
 local groupEventsActive = false
 local pendingCombatOverlays = false
@@ -123,27 +120,13 @@ local function FindBuffState(snapshot, key)
 	end
 end
 
-local function AddHintLines(isDocked)
+local function AddHintLines()
 	if GameTooltip_AddBlankLineToTooltip then
 		GameTooltip_AddBlankLineToTooltip(GameTooltip)
 	else
 		GameTooltip:AddLine(" ")
 	end
 	GameTooltip:AddLine(L.GROUPBUFFS_CLICK_HINT, 0.2, 1, 0.2, true)
-	if not isDocked then
-		GameTooltip:AddLine(L.DISPLAY_HINT, 0.2, 1, 0.2, true)
-	end
-end
-
-local function OwnerIsDocked(owner)
-	if not owner then
-		return false
-	end
-	if owner.docked == true then
-		return true
-	end
-	local parent = owner.GetParent and owner:GetParent()
-	return parent and parent.docked == true or false
 end
 
 ShowTooltip = function(owner)
@@ -217,7 +200,7 @@ ShowTooltip = function(owner)
 			GameTooltip:AddLine(L.GROUPBUFFS_SHIFT_HINT, 0.65, 0.65, 0.65)
 		end
 
-		AddHintLines(OwnerIsDocked(owner))
+		AddHintLines()
 		GameTooltip:Show()
 		return
 	end
@@ -255,7 +238,7 @@ ShowTooltip = function(owner)
 		GameTooltip:AddLine(" ")
 		GameTooltip:AddLine(L.GROUPBUFFS_SHIFT_HINT, 0.65, 0.65, 0.65)
 	end
-	AddHintLines(OwnerIsDocked(owner))
+	AddHintLines()
 	GameTooltip:Show()
 end
 
@@ -318,11 +301,35 @@ local function OpenContextMenu(owner)
 end
 
 ---------------------------------------------------------------------------
--- Compact movable bar (starts locked via ns:RegisterDisplay)
+-- Compact bar, moved in Edit Mode like the other ForeverPlus frames
 ---------------------------------------------------------------------------
-local function PlaceDefault(frame)
-	frame:ClearAllPoints()
-	frame:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 20, -220)
+local EDIT_KEY = "GroupBuffs"
+local DEFAULT_POINT = { "TOPLEFT", UIParent, "TOPLEFT", 20, -220 }
+local OLD_DISPLAY_KEY = "M:GroupBuffsBar"
+
+-- The bar was a Mover display before; its saved point becomes the Edit Mode
+-- position (screen-left/top), the old entry goes away.
+local function MigrateDisplayPosition(frame)
+	local frames = ns.db and ns.db.frames
+	local old = frames and frames[OLD_DISPLAY_KEY]
+	if not old then
+		return
+	end
+	local new = frames["FP:" .. EDIT_KEY]
+	if old.x and old.y and not (new and new.x) then
+		local point = old.point or "TOPLEFT"
+		frame:ClearAllPoints()
+		frame:SetPoint(point, UIParent, point, old.x, old.y)
+		local left, top = frame:GetLeft(), frame:GetTop()
+		if not (left and top) then
+			return
+		end
+		frames["FP:" .. EDIT_KEY] = { x = left, y = top }
+	end
+	frames[OLD_DISPLAY_KEY] = nil
+	if ns.db.unlocked then
+		ns.db.unlocked[OLD_DISPLAY_KEY] = nil
+	end
 end
 
 local function FindGroupFrameAnchor(isRaid)
@@ -343,10 +350,6 @@ end
 
 local function OnClickDisplay(owner, mouseButton)
 	if mouseButton == "LeftButton" then
-		local now = ns.Number(type(GetTime) == "function" and GetTime() or 0, 0)
-		if dragging or (now - dragEndedAt) < 0.1 then
-			return
-		end
 		if GameTooltip and IsTooltipOwnedBy(owner) then
 			GameTooltip:Hide()
 		end
@@ -364,22 +367,10 @@ local function HideBars()
 	activeBar = nil
 end
 
-local function MarkDragStart()
-	dragging = true
-end
-
-local function MarkDragStop()
-	dragging = false
-	dragEndedAt = ns.Number(type(GetTime) == "function" and GetTime() or 0, 0)
-end
-
-local function CreateSlot(parent, index, movable)
+local function CreateSlot(parent, index)
 	local slot = CreateFrame("Frame", nil, parent)
 	slot:SetSize(ICON_SIZE, ICON_SIZE)
 	slot:EnableMouse(true)
-	if movable then
-		slot:RegisterForDrag("LeftButton")
-	end
 
 	local icon = slot:CreateTexture(nil, "ARTWORK")
 	icon:SetAllPoints()
@@ -403,41 +394,14 @@ local function CreateSlot(parent, index, movable)
 		end
 		GameTooltip_Hide()
 	end))
-	if movable then
-		-- The icons cover almost the whole bar, so they must mark the drag
-		-- themselves; the bar's own hooks need not be part of GetScript.
-		slot:SetScript("OnDragStart", ns.Measured("GroupBuffs: slot drag start", function()
-			MarkDragStart()
-			local fn = parent:GetScript("OnDragStart")
-			if fn then
-				fn(parent)
-			end
-		end))
-		slot:SetScript("OnDragStop", ns.Measured("GroupBuffs: slot drag stop", function()
-			local fn = parent:GetScript("OnDragStop")
-			if fn then
-				fn(parent)
-			end
-			MarkDragStop()
-		end))
-	end
-	slot:SetScript("OnMouseUp", ns.Measured("GroupBuffs: slot click", function(self, mouseButton)
-		if movable and mouseButton == "RightButton" then
-			local fn = parent:GetScript("OnMouseUp")
-			if fn then
-				fn(parent, mouseButton)
-			end
-			return
-		end
-		OnClickDisplay(self, mouseButton)
-	end))
+	slot:SetScript("OnMouseUp", ns.Measured("GroupBuffs: slot click", OnClickDisplay))
 
 	slot:Hide()
 	parent.Slots[index] = slot
 	return slot
 end
 
-local function CreateBarFrame(name, movable)
+local function CreateBarFrame(name, docked)
 	local frame = CreateFrame("Frame", name, UIParent, "TooltipBackdropTemplate")
 	frame:SetFrameStrata(BAR_STRATA)
 	frame:SetFrameLevel(BAR_LEVEL)
@@ -453,10 +417,10 @@ local function CreateBarFrame(name, movable)
 	end
 	frame:SetSize(ICON_SIZE + BAR_PADDING * 2, ICON_SIZE + BAR_PADDING * 2)
 	frame.buffKey = false
-	frame.docked = not movable
+	frame.docked = docked
 	frame.Slots = {}
 	for i = 1, #BUFFS do
-		CreateSlot(frame, i, movable)
+		CreateSlot(frame, i)
 	end
 
 	frame:SetScript("OnEnter", ns.Measured("GroupBuffs: bar enter", function(self)
@@ -470,9 +434,6 @@ local function CreateBarFrame(name, movable)
 		GameTooltip_Hide()
 	end))
 	frame:SetScript("OnHide", ns.Measured("GroupBuffs: bar hide", function(self)
-		if movable then
-			dragging = false
-		end
 		if hoveredOwner and (hoveredOwner == self or (hoveredOwner.GetParent and hoveredOwner:GetParent() == self)) then
 			SetHovered(nil)
 			GameTooltip_Hide()
@@ -482,14 +443,12 @@ local function CreateBarFrame(name, movable)
 		OnClickDisplay(self, mouseButton)
 	end))
 
-	if movable then
-		if ns.RegisterDisplay then
-			displayEntry = ns:RegisterDisplay(frame, "GroupBuffsBar", PlaceDefault)
-			frame:HookScript("OnDragStart", ns.Measured("GroupBuffs: bar drag start", MarkDragStart))
-			frame:HookScript("OnDragStop", ns.Measured("GroupBuffs: bar drag stop", MarkDragStop))
-		else
-			PlaceDefault(frame)
-		end
+	if not docked then
+		MigrateDisplayPosition(frame)
+		-- Edit Mode shows a preview of all buffs, also outside a group.
+		ns:RegisterEditFrame(frame, EDIT_KEY, L.GROUPBUFFS_TITLE, DEFAULT_POINT, function()
+			RefreshNow()
+		end)
 	end
 
 	frame:Hide()
@@ -498,42 +457,57 @@ end
 
 local function EnsureMovableBar()
 	if not bar then
-		bar = CreateBarFrame("ForeverPlusGroupBuffsBar", true)
+		bar = CreateBarFrame("ForeverPlusGroupBuffsBar", false)
 	end
 	return bar
 end
 
 local function EnsureDockedBar()
 	if not dockBar then
-		dockBar = CreateBarFrame("ForeverPlusGroupBuffsDockedBar", false)
+		dockBar = CreateBarFrame("ForeverPlusGroupBuffsDockedBar", true)
 	end
 	return dockBar
 end
 
-local function UpdateBar(snapshot)
-	if not (GroupBuffs.db.enabled and snapshot) then
-		HideBars()
-		return
-	end
-	if GroupBuffs.db.hideComplete and snapshot.allComplete and not GroupBuffs.db.showUnavailable then
-		HideBars()
-		return
-	end
-
+local function VisibleStates(snapshot)
 	local visible = {}
+	if not snapshot or (GroupBuffs.db.hideComplete and snapshot.allComplete and not GroupBuffs.db.showUnavailable) then
+		return visible
+	end
 	for i = 1, #snapshot.buffs do
 		local state = snapshot.buffs[i]
 		if state.available or GroupBuffs.db.showUnavailable then
 			visible[#visible + 1] = state
 		end
 	end
+	return visible
+end
+
+-- Edit Mode: every buff at full width, so the bar can be placed outside a group.
+local function PreviewStates()
+	local states = {}
+	for i = 1, #BUFFS do
+		states[i] = { key = BUFFS[i].key, icon = BuffIcon(BUFFS[i]), preview = true }
+	end
+	return states
+end
+
+local function UpdateBar(snapshot)
+	if not GroupBuffs.db.enabled then
+		HideBars()
+		return
+	end
+	local wantDock = GroupBuffs.db.displayMode == "frame"
+	local anchor = snapshot and wantDock and FindGroupFrameAnchor(snapshot.isRaid) or nil
+	local visible = VisibleStates(snapshot)
+	if not anchor and ns:IsEditModeActive() then
+		visible = PreviewStates()
+	end
 	if #visible == 0 then
 		HideBars()
 		return
 	end
 
-	local wantDock = GroupBuffs.db.displayMode == "frame"
-	local anchor = wantDock and FindGroupFrameAnchor(snapshot.isRaid) or nil
 	local frame
 	if anchor then
 		frame = EnsureDockedBar()
@@ -547,15 +521,7 @@ local function UpdateBar(snapshot)
 		if dockBar then
 			dockBar:Hide()
 		end
-		-- Place only when the bar appears: aura updates arrive every few tenths
-		-- of a second in a group and would yank a bar being dragged back to its
-		-- saved point. Mover re-applies after drops, scaling and resets itself.
-		local placed = dragging or (activeBar == frame and frame:IsShown())
-		if not placed and displayEntry and ns.ApplyDisplay then
-			ns:ApplyDisplay(displayEntry)
-		elseif not placed then
-			PlaceDefault(frame)
-		end
+		-- Its place belongs to Edit Mode alone (set on registration and drop).
 	end
 
 	for i = 1, #frame.Slots do
@@ -566,7 +532,12 @@ local function UpdateBar(snapshot)
 			slot.Icon:SetTexture(state.icon)
 			slot:ClearAllPoints()
 			slot:SetPoint("LEFT", frame, "LEFT", BAR_PADDING + (i - 1) * (ICON_SIZE + ICON_SPACING), 0)
-			if not state.available then
+			if state.preview then
+				slot.Icon:SetDesaturated(false)
+				slot.Icon:SetAlpha(1)
+				slot.Border:ShowColor(COLOR_UNAVAIL[1], COLOR_UNAVAIL[2], COLOR_UNAVAIL[3], 0.65)
+				slot.Count:SetText("")
+			elseif not state.available then
 				slot.Icon:SetDesaturated(true)
 				slot.Icon:SetAlpha(0.45)
 				slot.Border:ShowColor(COLOR_UNAVAIL[1], COLOR_UNAVAIL[2], COLOR_UNAVAIL[3], 0.65)
@@ -960,6 +931,7 @@ function GroupBuffs.GetMemberOverlay(frame)
 end
 
 function GroupBuffs:OnLogin()
+	EnsureMovableBar() -- registered in Edit Mode from the start
 	InstallFrameHooks()
 	UpdateEventWatch()
 	RefreshNow()

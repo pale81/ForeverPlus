@@ -799,7 +799,26 @@ local function UpdateCompareArrows(manager)
 	end
 end
 
+local function HighlightRecovery(text, patterns, orange, baseColor)
+	if not patterns then
+		return text, false
+	end
+	local changed = false
+	for _, pattern in ipairs(patterns) do
+		text = text:gsub(pattern, function(match)
+			changed = true
+			return orange:WrapTextInColorCode(match) .. baseColor
+		end)
+	end
+	return text, changed
+end
+
 local function FormatFoodUseText(text, format)
+	local orange = ORANGE_FONT_COLOR
+	local orangePrefix = orange:WrapTextInColorCode("\1"):match("^(.-)\1")
+	if orangePrefix and orangePrefix ~= "" and text:find(orangePrefix, 1, true) then
+		return
+	end
 	local hexColor = "|c%x%x%x%x%x%x%x%x"
 	local namedColor = "|cn[%w_]+:"
 	local color = text:match("^(" .. hexColor .. ")") or text:match("^(" .. namedColor .. ")")
@@ -808,9 +827,17 @@ local function FormatFoodUseText(text, format)
 	if text:find("|", 1, true) then
 		return
 	end
-	local use, wait, bonus, duration, extra = text:match(format.pattern)
+	local baseColor = color or ""
+	local use, wait, activity, bonus, duration, extra = text:match(format.pattern)
 	if not use then
-		return
+		if not (format.seatedMarker and text:find(format.seatedMarker, 1, true)) then
+			return
+		end
+		local highlighted, changed = HighlightRecovery(text, format.recovery, orange, baseColor)
+		if not changed then
+			return
+		end
+		return color and (baseColor .. highlighted .. "|r") or highlighted
 	end
 	if format.durationFirst then
 		local effect, rest = duration:match("^(.-)%.%f[%s%z](.*)$")
@@ -819,14 +846,13 @@ local function FormatFoodUseText(text, format)
 	if bonus:sub(1, 1) ~= "+" then
 		bonus = "+" .. bonus
 	end
-	local orange = ORANGE_FONT_COLOR
-	local baseColor = color or ""
+	use = HighlightRecovery(use, format.recovery, orange, baseColor)
 	local orangeBonus = orange:WrapTextInColorCode(bonus) .. baseColor
 	local orangeDuration = orange:WrapTextInColorCode(duration) .. baseColor
 	local buff = L.TOOLTIP_FOOD_BUFF_LINE:format(orangeBonus, orangeDuration)
 	local result = baseColor .. use .. "\n" .. buff
 	if not wait:match(format.standardWait) then
-		result = result .. "\n" .. L.TOOLTIP_FOOD_BUFF_WAIT:format(wait)
+		result = result .. "\n" .. L.TOOLTIP_FOOD_BUFF_WAIT:format(wait, activity)
 	end
 	extra = extra and strtrim(extra) or ""
 	if extra ~= "" then
@@ -838,18 +864,21 @@ end
 
 -- Read the text Blizzard rendered, independent of the client's tooltip line type.
 local function FormatFoodTooltip(tooltip)
-	if not Tooltip.db.foodBuffs then
+	if not Tooltip.db.foodBuffs or not tooltip or (tooltip.IsForbidden and tooltip:IsForbidden()) then
 		return
 	end
+	local getLeftLine = tooltip.GetLeftLine
 	local name = tooltip.GetName and tooltip:GetName()
-	if type(name) ~= "string" or Secret(name) then
+	local validName = type(name) == "string" and not Secret(name) and name or nil
+	if not getLeftLine and not validName then
 		return
 	end
 	local format = L.TOOLTIP_FOOD_BUFF_TEXT
 	for i = 2, ns.Number(tooltip:NumLines(), 0) do
-		local line = _G[name .. "TextLeft" .. i]
+		local line = (getLeftLine and getLeftLine(tooltip, i)) or (validName and _G[validName .. "TextLeft" .. i])
 		local text = line and line:GetText()
-		if type(text) == "string" and not Secret(text) and text:find(format.marker, 1, true) then
+		if type(text) == "string" and not Secret(text)
+			and (text:find(format.marker, 1, true) or (format.seatedMarker and text:find(format.seatedMarker, 1, true))) then
 			local formatted = FormatFoodUseText(text, format)
 			if formatted then
 				line:SetText(formatted)
@@ -863,7 +892,6 @@ local function OnItemTooltip(tooltip, data)
 	if tooltip:IsForbidden() then
 		return
 	end
-	FormatFoodTooltip(tooltip)
 	ColorBorder(tooltip, data)
 	AddUnitPrice(tooltip, data)
 	local chatItem = IsChatItemTooltip(tooltip)
@@ -884,6 +912,7 @@ end
 -- For the Tooltip*.lua files loaded after this one.
 P.AddChatQuestLevel = AddChatQuestLevel
 P.ClearCompareArrows = ClearCompareArrows
+P.FormatFoodTooltip = FormatFoodTooltip
 P.HideChatItemArrow = HideChatItemArrow
 P.HideChatItemTooltip = HideChatItemTooltip
 P.HideCompareArrows = HideCompareArrows

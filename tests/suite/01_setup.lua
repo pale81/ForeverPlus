@@ -120,10 +120,17 @@ PixelUtil = { GetNearestPixelSize = function(s) return s end }
 MenuResponse = { Refresh = 2, CloseAll = 4 }
 local postCalls = {}
 TooltipDataProcessor = {
+	AllTypes = "ALL",
 	itemPostCalls = {},
+	allPostCalls = {},
 	AddTooltipPostCall = function(t, fn)
 		postCalls[#postCalls + 1] = fn
-		if t == Enum.TooltipDataType.Item then
+		if t == TooltipDataProcessor.AllTypes then
+			local all = TooltipDataProcessor.allPostCalls
+			all[#all + 1] = fn
+			local items = TooltipDataProcessor.itemPostCalls
+			items[#items + 1] = fn
+		elseif t == Enum.TooltipDataType.Item then
 			local callbacks = TooltipDataProcessor.itemPostCalls
 			callbacks[#callbacks + 1] = fn
 		end
@@ -378,22 +385,56 @@ print("OK: " .. #ns.modules .. " modules initialised")
 		return text
 	end
 	local plain = use .. " " .. buff .. " " .. extra
+	local expectedUse = german and "Benutzen: Stellt im Verlauf von 18 Sek. <58 Punkt(e) Gesundheit> wieder her. Ihr müsst beim Essen sitzen bleiben."
+		or "Use: Restores <58 health> over 18 sec. Must remain seated while eating."
 	local expectedBonus = german and "Satt: <+3 Angelfertigkeit> (<15 Min.>)" or "Well Fed: <+3 Fishing Skill> (<15 min.>)"
 	local expectedExtra = german and "Außerdem wird die <durch Siege erhaltene Erfahrung um 5%> erhöht. (1 Sek. Abklingzeit)"
 		or "Also increases <experience gained from victories by 5%>. (1 Sec Cooldown)"
-	assert(Render(plain) == table.concat({ use, expectedBonus, expectedExtra }, "\n"),
-		"item callback highlights the displayed buff and its duration, omitting the standard eating time")
+	assert(Render(plain) == table.concat({ expectedUse, expectedBonus, expectedExtra }, "\n"),
+		"item callback highlights recovery, well-fed buff and duration, omitting the standard eating time")
 	local customWait = german and "Nach mindestens 20 Sek. Essen." or "After at least 20 seconds of eating."
-	assert(Render(use .. " " .. buff:gsub("10 ", "20 ")) == table.concat({ use, expectedBonus, customWait }, "\n"),
+	assert(Render(use .. " " .. buff:gsub("10 ", "20 ")) == table.concat({ expectedUse, expectedBonus, customWait }, "\n"),
 		"an unusual eating time remains visible")
 	local green = "|cnGREEN_FONT_COLOR:"
 	local marked = green .. use .. "|n" .. buff:gsub("10 ", "10\194\160"):gsub("15 ", "15\226\128\175") .. "|r"
-	local markedResult = green .. use .. "\n" .. expectedBonus:gsub(">", ">" .. green) .. "|r"
+	local markedResult = green .. expectedUse:gsub(">", ">" .. green) .. "\n" .. expectedBonus:gsub(">", ">" .. green) .. "|r"
 	assert(Render(marked) == markedResult, "named colour, encoded newline and nonbreaking spaces do not prevent formatting")
 	local hex = "|cff00ff00"
 	assert(Render(hex .. use .. " " .. buff:gsub("%.$", "") .. "|r") == markedResult:gsub(green, hex):gsub("(min)%.", "%1"),
 		"hex colour and food text without final punctuation are supported")
-	assert(Render(use) == use, "plain recovery stays with the native tooltip")
+	assert(Render(use) == expectedUse, "plain food recovery highlights health value")
+	-- Non-item tooltips (e.g. macros on action bars, trainer spells) and unnamed tooltips using GetLeftLine.
+	local drinkUse = german and "Benutzen: Stellt im Verlauf von 24 Sek. insgesamt 1.046 Mana wieder her. Ihr müsst beim Trinken sitzen bleiben."
+		or "Use: Restores 1,046 mana over 24 sec. Must remain seated while drinking."
+	local expectedDrinkUse = german and "Benutzen: Stellt im Verlauf von 24 Sek. insgesamt <1.046 Mana> wieder her. Ihr müsst beim Trinken sitzen bleiben."
+		or "Use: Restores <1,046 mana> over 24 sec. Must remain seated while drinking."
+	assert(Render(drinkUse) == expectedDrinkUse, "plain drink recovery highlights mana value")
+	assert(Render(expectedDrinkUse) == expectedDrinkUse, "already highlighted recovery text is not wrapped twice")
+	local drinkBuff = german and "Wenn Ihr mindestens 10 Sek. mit Trinken verbringt, werdet Ihr satt und erhaltet 15 Min. lang 15 Kräuterkundefertigkeit."
+		or "If you spend at least 10 seconds drinking, you will become well fed and gain 15 Herbalism Skill for 15 min."
+	local expectedDrink = german and "Satt: <+15 Kräuterkundefertigkeit> (<15 Min.>)" or "Well Fed: <+15 Herbalism Skill> (<15 min.>)"
+	local customDrinkWait = german and "Nach mindestens 20 Sek. Trinken." or "After at least 20 seconds of drinking."
+	assert(Render(drinkUse .. " " .. drinkBuff) == table.concat({ expectedDrinkUse, expectedDrink }, "\n"),
+		"drink well-fed buffs are highlighted like food")
+	assert(Render(drinkUse .. " " .. drinkBuff:gsub("10 ", "20 ")) == table.concat({ expectedDrinkUse, expectedDrink, customDrinkWait }, "\n"),
+		"custom drinking time preserves the drinking wording")
+	if german then
+		local longWait = use .. " Wenn Ihr mindestens 10 Sekunden lang mit Essen verbringt, werdet Ihr satt und erhaltet 15 Min. lang 2 Punkt(e) Ausdauer und Willenskraft."
+		assert(Render(longWait) == table.concat({ expectedUse, "Satt: <+2 Punkt(e) Ausdauer und Willenskraft> (<15 Min.>)" }, "\n"),
+			"German 'Sekunden lang mit Essen' phrasing is supported")
+	end
+	local anonText = drinkUse
+	local anonTip = { NumLines = function() return 2 end, IsForbidden = function() return false end,
+		GetLeftLine = function(_, index)
+			if index == 2 then
+				return { GetText = function() return anonText end, SetText = function(_, value) anonText = value end }
+			end
+		end }
+	for _, callback in ipairs(TooltipDataProcessor.allPostCalls) do
+		callback(anonTip, { type = Enum.TooltipDataType.Macro })
+	end
+	assert(anonText == expectedDrinkUse,
+		"all-types callback highlights drink values in macro, spell and unnamed tooltips")
 	tooltip.db.foodBuffs = false
 	assert(Render(plain) == plain, "setting disables the replacement")
 	tooltip.db.foodBuffs = true

@@ -5,7 +5,7 @@ local Tooltip = ns:GetModule("Tooltip")
 local P = ns.TooltipPrivate
 local AddChatQuestLevel, ClearSpacer, HideChatItemArrow = P.AddChatQuestLevel, P.ClearSpacer, P.HideChatItemArrow
 local HideChatItemTooltip, HideCompareArrows, HookBronzeBorders = P.HideChatItemTooltip, P.HideCompareArrows, P.HookBronzeBorders
-local ClearCompareArrows = P.ClearCompareArrows
+local ClearCompareArrows, FormatFoodTooltip = P.ClearCompareArrows, P.FormatFoodTooltip
 local IsSecretData, Layout, LayoutCompareArrow, OnChatItemLinkEnter = P.IsSecretData, P.Layout, P.LayoutCompareArrow, P.OnChatItemLinkEnter
 local OnChatItemLinkLeave, OnInspectReady, OnItemTooltip = P.OnChatItemLinkLeave, P.OnInspectReady, P.OnItemTooltip
 local OnObjectTooltip, OnSpellTooltip, OnTooltipAddMoney, OnUnitTooltip = P.OnObjectTooltip, P.OnSpellTooltip, P.OnTooltipAddMoney, P.OnUnitTooltip
@@ -286,6 +286,7 @@ function Tooltip:OnOptionChanged(key)
 	end
 	if key == "foodBuffs" then
 		ns.RefreshGameTooltip()
+		RefreshTooltip(ItemRefTooltip)
 	elseif key == "spellEfficiency" then
 		ns.RefreshGameTooltip()
 	end
@@ -317,6 +318,7 @@ end
 function Tooltip:OnInitialize()
 	SetupHealthBar()
 	hooksecurefunc(GameTooltip, "Show", ns.Measured("Tooltip: Show", function(tooltip)
+		FormatFoodTooltip(tooltip)
 		ReserveHealthBarSpace(tooltip)
 		if compareArrows[tooltip] and compareArrows[tooltip]:IsShown() then
 			LayoutCompareArrow(tooltip)
@@ -358,6 +360,18 @@ function Tooltip:OnInitialize()
 	-- The sell price line comes from a tooltip line rule that calls this global.
 	if GameTooltip_OnTooltipAddMoney then
 		hooksecurefunc("GameTooltip_OnTooltipAddMoney", OnTooltipAddMoney)
+	end
+	local foodBuffs = ns.Measured("Tooltip: food buffs", FormatFoodTooltip)
+	if TooltipDataProcessor.AllTypes then
+		TooltipDataProcessor.AddTooltipPostCall(TooltipDataProcessor.AllTypes, foodBuffs)
+	else
+		TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, foodBuffs)
+		if Enum.TooltipDataType.Spell then
+			TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Spell, foodBuffs)
+		end
+		if Enum.TooltipDataType.Macro then
+			TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Macro, foodBuffs)
+		end
 	end
 	TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, ns.Measured("Tooltip: item", OnItemTooltip))
 	TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, ns.Measured("Tooltip: weapon buff item", OnWeaponBuffItem))

@@ -877,8 +877,8 @@ L.TOOLTIP_QUEST_REWARD_FALLBACK = "Quest #%d"
 L.TOOLTIP_QUEST_REWARD_MORE = "… and %d more quests"
 L.TOOLTIP_SOURCE_ALLIANCE = "Alliance"
 L.TOOLTIP_SOURCE_HORDE = "Horde"
-L.TOOLTIP_FOOD_BUFF_OPT = "Highlight food buffs"
-L.TOOLTIP_FOOD_BUFF_DESC = "Highlights the well-fed bonus and its duration in orange."
+L.TOOLTIP_FOOD_BUFF_OPT = "Highlight food & drink values"
+L.TOOLTIP_FOOD_BUFF_DESC = "Highlights health and mana values as well as well-fed bonuses and their duration on food and drinks in orange."
 L.TOOLTIP_WEAPON_BUFF_DPS = "Estimate weapon buff effects"
 L.TOOLTIP_WEAPON_BUFF_DPS_DESC = "Shows estimated DPS or HPS for weapon buffs and paladin seals outside combat. Shows the stat bonuses for firestones and spellstones."
 L.TOOLTIP_WEAPON_BUFF_DPS_VALUE = "≈ %.1f DPS"
@@ -897,12 +897,18 @@ L.TOOLTIP_SPELL_HPM = "%.2f HPM"
 L.TOOLTIP_SPELL_DPS = "%.1f DPS"
 L.TOOLTIP_SPELL_HPS = "%.1f HPS"
 L.TOOLTIP_FOOD_BUFF_LINE = "Well Fed: %s (%s)"
-L.TOOLTIP_FOOD_BUFF_WAIT = "After at least %s of eating."
+L.TOOLTIP_FOOD_BUFF_WAIT = "After at least %s of %s."
 L.TOOLTIP_FOOD_BUFF_TEXT = {
 	marker = "well fed",
-	pattern = "^(.-) If you spend at least (%d+ %a+%.?) eating,? you will [%a ]-become well fed and gain (%+?%d.-) for (%d+ %a+%.?)%f[%s%z](.*)$",
+	seatedMarker = "remain seated",
+	pattern = "^(.-) If you spend at least (%d+ %a+%.?) ([%a ]-),? you will [%a ]-become well fed and gain (%+?%d.-) for (%d+ %a+%.?)%f[%s%z](.*)$",
 	standardWait = "^10 sec%a*%.?$",
 	experience = "([Ee]xperience gained from victories by %d+%%)",
+	recovery = {
+		"%d[%d.,]*%%?%s+health",
+		"%d[%d.,]*%%?%s+mana",
+		"%d[%d.,]*%%%s+of%s+your%s+health",
+	},
 }
 L.LOOT_CRAFTED = "Crafted"
 L.WHEEL_CHECK_START = "Mouse wheel check for %d s: put the mouse where you page, hold Shift and scroll."

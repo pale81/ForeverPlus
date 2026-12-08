@@ -957,8 +957,8 @@ L.TOOLTIP_QUEST_REWARD_FALLBACK = "Quest #%d"
 L.TOOLTIP_QUEST_REWARD_MORE = "… und %d weitere Quests"
 L.TOOLTIP_SOURCE_ALLIANCE = "Allianz"
 L.TOOLTIP_SOURCE_HORDE = "Horde"
-L.TOOLTIP_FOOD_BUFF_OPT = "Essensbuffs hervorheben"
-L.TOOLTIP_FOOD_BUFF_DESC = "Hebt den Satt-Bonus und seine Dauer in Orange hervor."
+L.TOOLTIP_FOOD_BUFF_OPT = "Essen & Getränke hervorheben"
+L.TOOLTIP_FOOD_BUFF_DESC = "Hebt Gesundheits- und Manawerte sowie Satt-Boni und deren Dauer bei Essen und Getränken in Orange hervor."
 L.TOOLTIP_WEAPON_BUFF_DPS = "Waffenbuffs auswerten"
 L.TOOLTIP_WEAPON_BUFF_DPS_DESC = "Ergänzt außerhalb des Kampfes geschätzte DPS oder HPS für Waffenbuffs und Paladinsiegel. Zeigt bei Feuer- und Zaubersteinen die konkreten Werteboni."
 L.TOOLTIP_WEAPON_BUFF_DPS_VALUE = "≈ %.1f DPS"
@@ -977,13 +977,21 @@ L.TOOLTIP_SPELL_HPM = "%.2f HPM"
 L.TOOLTIP_SPELL_DPS = "%.1f DPS"
 L.TOOLTIP_SPELL_HPS = "%.1f HPS"
 L.TOOLTIP_FOOD_BUFF_LINE = "Satt: %s (%s)"
-L.TOOLTIP_FOOD_BUFF_WAIT = "Nach mindestens %s Essen."
+L.TOOLTIP_FOOD_BUFF_WAIT = "Nach mindestens %s %s."
 L.TOOLTIP_FOOD_BUFF_TEXT = {
 	marker = "satt",
-	pattern = "^(.-) Wenn [Ii]hr mindestens (%d+ [%a.]+) mit Essen verbringt, werdet [Ii]hr satt und erhaltet (%d+ [%a.]+) lang (%+?%d.+)$",
+	seatedMarker = "sitzen bleiben",
+	pattern = "^(.-) Wenn [Ii]hr mindestens (%d+ [%a.]+)%s[%a ]-mit ([%a ]-) verbringt, werdet [Ii]hr satt und erhaltet (%d+ [%a.]+) lang (%+?%d.+)$",
 	standardWait = "^10 Sek%a*%.?$",
 	durationFirst = true,
 	experience = "(durch Siege erhaltene Erfahrung um %d+%%)",
+	recovery = {
+		"%d[%d.,]*%%?%s+Punkt%(e%)%s+Gesundheit",
+		"%d[%d.,]*%%?%s+Punkt%(e%)%s+Mana",
+		"%d[%d.,]*%%?%s+Gesundheit",
+		"%d[%d.,]*%%?%s+Mana",
+		"%d[%d.,]*%%%s+Eue?rer%s+Gesundheit",
+	},
 }
 L.LOOT_CRAFTED = "Hergestellt"
 L.WHEEL_CHECK_START = "Mausrad-Test für %d s: Maus dorthin, wo du blätterst, Shift halten und scrollen."

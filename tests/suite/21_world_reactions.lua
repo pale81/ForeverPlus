@@ -382,6 +382,11 @@ end)()
 		[91011] = { name = "Weak Stat Trinket", quality = 2, loc = "INVTYPE_TRINKET", price = 500, bind = 1, stats = { ITEM_MOD_INTELLECT_SHORT = 4 } },
 		[91012] = { name = "Delayed BoP Cloak", quality = 2, loc = "INVTYPE_CLOAK", price = 350, bind = 1, stats = { ITEM_MOD_INTELLECT_SHORT = 2 } },
 		[91013] = { name = "Loot BoP Cloak", quality = 2, loc = "INVTYPE_CLOAK", price = 350, bind = 1, stats = { ITEM_MOD_INTELLECT_SHORT = 2 } },
+		[91015] = { name = "Strong 2H Staff", quality = 2, loc = "INVTYPE_2HWEAPON", price = 800, bind = 1, class = Enum.ItemClass.Weapon, sub = Enum.ItemWeaponSubclass.Staff, stats = { ITEM_MOD_INTELLECT_SHORT = 100 } },
+		[91016] = { name = "Weak Offhand Flowers", quality = 2, loc = "INVTYPE_HOLDABLE", price = 1578, bind = 1, stats = { ITEM_MOD_INTELLECT_SHORT = 4 } },
+		[91017] = { name = "Strong Offhand Tome", quality = 2, loc = "INVTYPE_HOLDABLE", price = 600, bind = 1, stats = { ITEM_MOD_INTELLECT_SHORT = 35 } },
+		[91018] = { name = "Weak 1H Dagger", quality = 2, loc = "INVTYPE_WEAPON", price = 400, bind = 1, class = Enum.ItemClass.Weapon, sub = Enum.ItemWeaponSubclass.Dagger, stats = { ITEM_MOD_INTELLECT_SHORT = 20 } },
+		[91019] = { name = "Strong 1H Dagger", quality = 2, loc = "INVTYPE_WEAPON", price = 600, bind = 1, class = Enum.ItemClass.Weapon, sub = Enum.ItemWeaponSubclass.Dagger, stats = { ITEM_MOD_INTELLECT_SHORT = 65 } },
 	}
 	local delayedReady, requestedIDs, timers = false, {}, {}
 
@@ -394,8 +399,9 @@ end)()
 		local id = ItemIDFrom(link)
 		local def = id and itemDefs[id]
 		if def then
-			local sub = def.loc == "INVTYPE_TRINKET" and 0 or Enum.ItemArmorSubclass.Cloth
-			return id, "Armor", "Cloth", def.loc, 1337, Enum.ItemClass.Armor, sub
+			local cls = def.class or Enum.ItemClass.Armor
+			local sub = def.sub or ((def.loc == "INVTYPE_TRINKET" or def.loc == "INVTYPE_HOLDABLE") and 0 or Enum.ItemArmorSubclass.Cloth)
+			return id, cls == Enum.ItemClass.Weapon and "Weapon" or "Armor", "Cloth", def.loc, 1337, cls, sub
 		end
 		return saved[2](link)
 	end
@@ -404,9 +410,10 @@ end)()
 		if id == 91012 and not delayedReady then return nil end
 		local def = id and itemDefs[id]
 		if def then
-			local sub = def.loc == "INVTYPE_TRINKET" and 0 or Enum.ItemArmorSubclass.Cloth
-			return def.name, link, def.quality, 40, 1, "Armor", "Cloth", 1, def.loc, 1337,
-				def.price, Enum.ItemClass.Armor, sub, def.bind
+			local cls = def.class or Enum.ItemClass.Armor
+			local sub = def.sub or ((def.loc == "INVTYPE_TRINKET" or def.loc == "INVTYPE_HOLDABLE") and 0 or Enum.ItemArmorSubclass.Cloth)
+			return def.name, link, def.quality, 40, 1, cls == Enum.ItemClass.Weapon and "Weapon" or "Armor", "Cloth", 1, def.loc, 1337,
+				def.price, cls, sub, def.bind
 		end
 		return nil
 	end
@@ -432,10 +439,11 @@ end)()
 	end
 	C_TooltipInfo.GetHyperlink = function() return { lines = {} } end
 	ItemLocation = { CreateFromEquipmentSlot = function(_, slot) return { slot = slot } end }
-	C_Item.DoesItemExist = function(loc) return loc and (loc.slot == 15 or loc.slot == 13 or loc.slot == 14) end
+	C_Item.DoesItemExist = function(loc) return loc and (loc.slot == 15 or loc.slot == 13 or loc.slot == 14 or loc.slot == 16) end
 	GetInventoryItemLink = function(_, slot)
 		if slot == 15 then return wornCloak end
 		if slot == 13 or slot == 14 then return wornTrinket end
+		if slot == 16 then return "|cff1eff00|Hitem:91015::::::::60:::::::|h[Strong 2H Staff]|h|r" end
 		return nil
 	end
 	issecretvalue = function(v) return v == secretLink end
@@ -531,8 +539,35 @@ end)()
 	FireEvent("QUEST_LOOT_RECEIVED", 8806, worseBoP, 1)
 	assert(items.cdb.junk[91002] == true and not items.db.junk[91002], "per-character junk list receives marked reward")
 
+	-- 6. Worn 2H with no bag partner + QUEST_ITEM_UPDATE filling links that were nil at QUEST_COMPLETE.
+	items.db.junkPerCharacter = false
+	items:Refresh()
+	for id = 91015, 91019 do items.db.junk[id] = nil; items.cdb.junk[id] = nil end
+	curQuest = 8807
+	curChoices = {}
+	curRewards = { false, false, false, false }
+	GetQuestItemLink = function(kind, idx)
+		local v = kind == "choice" and curChoices[idx] or curRewards[idx]
+		return v or nil
+	end
+	FireEvent("QUEST_COMPLETE")
+	curRewards = {
+		"|cff1eff00|Hitem:91016::::::::60:::::::|h[Weak Offhand Flowers]|h|r",
+		"|cff1eff00|Hitem:91017::::::::60:::::::|h[Strong Offhand Tome]|h|r",
+		"|cff1eff00|Hitem:91018::::::::60:::::::|h[Weak 1H Dagger]|h|r",
+		"|cff1eff00|Hitem:91019::::::::60:::::::|h[Strong 1H Dagger]|h|r",
+	}
+	FireEvent("QUEST_ITEM_UPDATE")
+	curRewards = {}
+	items.OnGetQuestReward(0)
+	FireEvent("QUEST_TURNED_IN", 8807)
+	assert(items.db.junk[91016] == true, "outclassed off-hand without partner is marked on sell list")
+	assert(not items.db.junk[91017], "strong off-hand without partner is NOT marked")
+	assert(items.db.junk[91018] == true, "outclassed 1H weapon without partner is marked on sell list")
+	assert(not items.db.junk[91019], "strong 1H weapon without partner is NOT marked")
+
 	-- Restore state
-	for id = 91001, 91014 do items.db.junk[id] = nil; items.cdb.junk[id] = nil end
+	for id = 91001, 91019 do items.db.junk[id] = nil; items.cdb.junk[id] = nil end
 	C_Item.GetItemInfo, C_Item.GetItemInfoInstant, C_Item.IsEquippableItem, C_Item.GetItemStats = saved[1], saved[2], saved[3], saved[4]
 	C_Item.IsItemDataCachedByID, C_Item.GetItemSpell, C_Item.RequestLoadItemDataByID = saved[5], saved[6], saved[7]
 	C_TooltipInfo.GetHyperlink, GetInventoryItemLink, ItemLocation, C_Item.DoesItemExist = saved[8], saved[9], saved[10], saved[11]

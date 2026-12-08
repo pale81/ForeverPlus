@@ -927,4 +927,5 @@ P.HandItemsSignature = HandItemsSignature
 P.HasEquippedTwoHand = HasEquippedTwoHand
 P.LinkComparisonState = LinkComparisonState
 P.LinkUpgradeState = LinkUpgradeState
+P.LinkUseBlock = LinkUseBlock
 P.ScoreDirection = ScoreDirection

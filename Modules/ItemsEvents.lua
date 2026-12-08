@@ -111,6 +111,7 @@ function Items:Refresh()
 		UpdateLootUpgrades()
 	end)
 	self:ToggleEvent("QUEST_COMPLETE", db.markWorseReward, ns.Measured("Items: offered quest rewards", Items.questRewardJunk.Snapshot))
+	self:ToggleEvent("QUEST_ITEM_UPDATE", db.markWorseReward, ns.Measured("Items: offered quest rewards update", Items.questRewardJunk.Snapshot))
 	self:ToggleEvent("QUEST_TURNED_IN", db.markWorseReward, ns.Measured("Items: worse quest rewards", Items.questRewardJunk.OnTurnIn))
 	self:ToggleEvent("QUEST_LOOT_RECEIVED", db.markWorseReward, ns.Measured("Items: quest loot reward", Items.questRewardJunk.OnLoot))
 	if not db.markWorseReward then

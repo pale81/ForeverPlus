@@ -3,7 +3,7 @@ local _, ns = ...
 local L = ns.L
 local Items = ns:GetModule("Items")
 local P = ns.ItemsPrivate
-local CompareScores, LinkComparisonState = P.CompareScores, P.LinkComparisonState
+local CompareScores, LinkComparisonState, LinkUseBlock = P.CompareScores, P.LinkComparisonState, P.LinkUseBlock
 
 ---------------------------------------------------------------------------
 -- Quest rewards: highlight the most valuable choice
@@ -200,6 +200,28 @@ do
 		return false
 	end
 
+	-- Against a worn two-hand weapon with no bag partner, LinkComparisonState stays false so a good
+	-- 1H/off-hand for a future swap is not flagged. A clearly outclassed reward (off-hand/shield below
+	-- 25% or 1H below 50% of the worn 2H) is still safe to mark as junk.
+	local function WorseWithoutPartner(link, equipLoc)
+		local score, equippedScore, _, _, noPartner = CompareScores(link, true)
+		if score == nil then
+			return nil
+		end
+		if not noPartner or not score or not equippedScore or equippedScore <= 0 then
+			return false
+		end
+		local limit = (equipLoc == "INVTYPE_HOLDABLE" or equipLoc == "INVTYPE_SHIELD") and 0.25 or 0.5
+		if score >= equippedScore * limit then
+			return false
+		end
+		local block = LinkUseBlock(link)
+		if not block then
+			return nil
+		end
+		return block == "ok"
+	end
+
 	local function CheckWorseQuestReward(link, attempt)
 		if not Items.db or not Items.db.markWorseReward or type(link) ~= "string" or ns.Secret(link)
 			or not C_Item.IsEquippableItem(link) then
@@ -219,6 +241,14 @@ do
 			return false
 		end
 		local state = LinkComparisonState(link)
+		if state == false then
+			local noPartnerWorse = WorseWithoutPartner(link, equipLoc)
+			if noPartnerWorse == nil then
+				state = nil
+			elseif noPartnerWorse then
+				state = "worse"
+			end
+		end
 		if state == nil then
 			if (attempt or 0) < 3 then
 				C_Item.RequestLoadItemDataByID(link)
@@ -245,15 +275,27 @@ do
 	end
 
 	local function SnapshotOfferedQuest()
+		local numChoices = ns.Number(GetNumQuestChoices(), 0)
+		local numRewards = ns.Number(GetNumQuestRewards(), 0)
+		if numChoices == 0 and numRewards == 0 then
+			return
+		end
 		local questID = type(GetQuestID) == "function" and ns.Number(GetQuestID()) or nil
+		local prev = offeredQuest
+			and (not questID or questID == 0 or not offeredQuest.questID or offeredQuest.questID == questID)
+			and offeredQuest or nil
 		local choices, rewards = {}, {}
-		for i = 1, ns.Number(GetNumQuestChoices(), 0) do
-			choices[i] = GetQuestItemLink("choice", i)
+		for i = 1, numChoices do
+			choices[i] = GetQuestItemLink("choice", i) or (prev and prev.choices[i]) or nil
 		end
-		for i = 1, ns.Number(GetNumQuestRewards(), 0) do
-			rewards[i] = GetQuestItemLink("reward", i)
+		for i = 1, numRewards do
+			rewards[i] = GetQuestItemLink("reward", i) or (prev and prev.rewards[i]) or nil
 		end
-		offeredQuest = { questID = questID, choices = choices, rewards = rewards }
+		offeredQuest = {
+			questID = (questID and questID ~= 0) and questID or (prev and prev.questID) or nil,
+			choices = choices,
+			rewards = rewards,
+		}
 	end
 
 	local function OnGetQuestReward(choice)

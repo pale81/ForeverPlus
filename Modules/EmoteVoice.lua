@@ -1,4 +1,4 @@
--- German and English emote speech for humans, dwarves and night elves, plus rare
+-- German and English emote speech for supported playable races, plus rare
 -- situational voice lines for male dwarves triggered by genuine gameplay moments.
 -- Playback follows chat/game events or a secure emote post-hook.
 -- Native commands, targets and animations are handled by the game.
@@ -20,6 +20,7 @@ local EMOTE_LOCALES = { deDE = true, enUS = true }
 local EMOTE_VOICES = {
 	Human = { [2] = "HumanMale", [3] = "HumanFemale" },
 	Dwarf = { [2] = "DwarfMale", [3] = "DwarfFemale" },
+	Gnome = { [2] = "GnomeMale", [3] = "GnomeFemale" },
 	NightElf = { [2] = "NightElfMale", [3] = "NightElfFemale" },
 }
 local SITUATIONAL_MEDIA = [[Interface\AddOns\ForeverPlus\Media\SituationalVoice\]]

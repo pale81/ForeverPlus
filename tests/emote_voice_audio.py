@@ -149,7 +149,7 @@ class ReferenceClipTests(unittest.TestCase):
         profiles = (
             (locale, race_id, sex_id, race + sex)
             for locale in ("deDE", "enUS")
-            for race_id, race in ((1, "Human"), (3, "Dwarf"), (4, "NightElf"))
+            for race_id, race in ((1, "Human"), (3, "Dwarf"), (4, "NightElf"), (7, "Gnome"))
             for sex_id, sex in ((0, "Male"), (1, "Female"))
         )
         for locale, race_id, sex_id, voice in profiles:
@@ -164,7 +164,7 @@ class ReferenceClipTests(unittest.TestCase):
             data = root / "Data" / ("EmoteVoiceEN.lua" if locale == "enUS" else "EmoteVoice.lua")
             self.assertTrue(data.read_text().endswith(builder.variant_data(manifest)))
             references.add(manifest["reference_sha256"])
-        self.assertEqual(len(references), 12, "each profile has its own reference")
+        self.assertEqual(len(references), 16, "each profile has its own reference")
 
     def test_external_profile_reference_is_checked_without_pinning_a_runtime_clip(self):
         with tempfile.TemporaryDirectory() as folder:

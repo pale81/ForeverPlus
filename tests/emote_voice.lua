@@ -269,7 +269,7 @@ end)()
 		local catalogue = loc == "deDE" and fixture.EmoteVoiceData or fixture.EmoteVoiceDataEN
 		local variants = loc == "deDE" and fixture.EmoteVoiceVariants or fixture.EmoteVoiceVariantsEN
 		assert(#catalogue == 217, "complete localized catalogue")
-		for _, playerRace in ipairs({ "Dwarf", "NightElf", "Human" }) do
+		for _, playerRace in ipairs({ "Dwarf", "NightElf", "Human", "Gnome" }) do
 			for _, gender in ipairs({ 2, 3 }) do
 				locale, race, sex = loc, playerRace, gender
 				voice.db.enabled, voice.db.situational = true, true
@@ -332,11 +332,11 @@ end)()
 			end
 		end
 	end
-	assert(fileCount == 7812, "all twelve voice profiles have 651 recordings")
+	assert(fileCount == 10416, "all sixteen voice profiles have 651 recordings")
 	local lastProfileClip = {}
 	for _ = 1, 40 do
 		for _, loc in ipairs({ "deDE", "enUS" }) do
-			for _, playerRace in ipairs({ "Dwarf", "NightElf", "Human" }) do
+			for _, playerRace in ipairs({ "Dwarf", "NightElf", "Human", "Gnome" }) do
 				for _, gender in ipairs({ 2, 3 }) do
 					locale, race, sex = loc, playerRace, gender
 					voice.db.enabled = true
@@ -827,4 +827,4 @@ for loc in pairs(voice.SITUATIONAL_LOCALES) do
 end
 assert(clipCount == 42, "all 42 situational MP3 clips (21 deDE + 21 enUS) exist and are non-empty")
 
-print("Emote speech OK: 217 emotes, 12 voice profiles, 7812 emote clips; dwarf situational voice unchanged")
+print("Emote speech OK: 217 emotes, 16 voice profiles, 10416 emote clips; dwarf situational voice unchanged")

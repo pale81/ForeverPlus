@@ -53,13 +53,15 @@ local SKILL_ORDER = {
 	"FIST", "POLEARMS", "STAVES", "BOWS", "CROSSBOWS", "GUNS", "THROWN",
 }
 
-local BAR_WIDTH = 236
-local BAR_HEIGHT = 22
-local BAR_INSET = 3
-local ICON_SIZE = 14
+-- Aufbau und Atlanten wie Blizzards Zauber- und Atemleiste (MirrorTimer.xml).
+local BAR_WIDTH = 195
+local BAR_HEIGHT = 13
+local TEXT_HEIGHT = 14
+local ICON_SIZE = 16
+local ICON_GAP = 5
+local EDGE = 2
 local UPDATE_DELAY = 0.05
-local STATUS_TEXTURE = [[Interface\TargetingFrame\UI-StatusBar]]
-local BAR_COLOR = { 0.18, 0.48, 0.85, 0.90 }
+local FILL_ATLAS = "ui-castingbar-filling-standard"
 
 local bar
 local displayEntry
@@ -602,8 +604,8 @@ local function ApplyFonts(frame)
 	end
 	local face = ns.GetFontFace and ns.GetFontFace()
 	if face then
-		frame.Label:SetFont(face, 11, "OUTLINE")
-		frame.Value:SetFont(face, 11, "OUTLINE")
+		frame.Label:SetFont(face, 10, "")
+		frame.Value:SetFont(face, 10, "")
 	end
 end
 
@@ -611,49 +613,55 @@ local function EnsureBar()
 	if bar then
 		return bar
 	end
-	local frame = CreateFrame("Frame", "ForeverPlusWeaponSkillBar", UIParent, "TooltipBackdropTemplate")
+	local frame = CreateFrame("Frame", "ForeverPlusWeaponSkillBar", UIParent)
 	frame:SetFrameStrata("LOW")
-	frame:SetSize(BAR_WIDTH, BAR_HEIGHT)
+	frame:SetSize(ICON_SIZE + ICON_GAP + BAR_WIDTH + 2 * EDGE, BAR_HEIGHT + TEXT_HEIGHT + 2 * EDGE)
 	frame:SetClampedToScreen(true)
 	frame:EnableMouse(true)
-	if frame.NineSlice then
-		if frame.NineSlice.SetBorderColor and ns.PANEL_BORDER then
-			frame.NineSlice:SetBorderColor(ns.PANEL_BORDER[1], ns.PANEL_BORDER[2], ns.PANEL_BORDER[3], 1)
-		end
-		if frame.NineSlice.SetCenterColor then
-			frame.NineSlice:SetCenterColor(0.10, 0.12, 0.17, 0.90)
-		end
-	end
 
 	local status = CreateFrame("StatusBar", nil, frame)
-	status:SetPoint("TOPLEFT", frame, "TOPLEFT", BAR_INSET, -BAR_INSET)
-	status:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -BAR_INSET, BAR_INSET)
-	status:SetStatusBarTexture(STATUS_TEXTURE)
-	status:SetStatusBarColor(BAR_COLOR[1], BAR_COLOR[2], BAR_COLOR[3], BAR_COLOR[4])
+	status:SetSize(BAR_WIDTH, BAR_HEIGHT)
+	status:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -EDGE, -EDGE)
+	status:SetStatusBarTexture(FILL_ATLAS)
 	status:SetMinMaxValues(0, 1)
 	status:SetValue(0)
-	local bg = status:CreateTexture(nil, "BACKGROUND")
-	bg:SetAllPoints()
-	bg:SetColorTexture(0.05, 0.06, 0.09, 0.75)
 	frame.StatusBar = status
 
-	local icon = status:CreateTexture(nil, "ARTWORK")
+	local textBox = frame:CreateTexture(nil, "BACKGROUND", nil, 0)
+	textBox:SetAtlas("ui-castingbar-textbox")
+	textBox:SetPoint("TOPLEFT", status, "TOPLEFT", 0, 0)
+	textBox:SetPoint("BOTTOMRIGHT", status, "BOTTOMRIGHT", 0, -TEXT_HEIGHT)
+
+	local bg = frame:CreateTexture(nil, "BACKGROUND", nil, 1)
+	bg:SetAtlas("ui-castingbar-background")
+	bg:SetPoint("TOPLEFT", status, "TOPLEFT", -1, 1)
+	bg:SetPoint("BOTTOMRIGHT", status, "BOTTOMRIGHT", 1, -1)
+
+	local border = status:CreateTexture(nil, "OVERLAY")
+	border:SetAtlas("ui-castingbar-frame")
+	border:SetPoint("TOPLEFT", status, "TOPLEFT", -EDGE, EDGE)
+	border:SetPoint("BOTTOMRIGHT", status, "BOTTOMRIGHT", EDGE, -EDGE)
+
+	local icon = frame:CreateTexture(nil, "ARTWORK")
 	icon:SetSize(ICON_SIZE, ICON_SIZE)
-	icon:SetPoint("LEFT", status, "LEFT", 3, 0)
+	icon:SetPoint("RIGHT", status, "LEFT", -ICON_GAP, 0)
 	icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 	icon:Hide()
 	frame.Icon = icon
 
-	local value = status:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmallOutline")
-	value:SetPoint("RIGHT", status, "RIGHT", -5, 0)
+	local value = status:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	value:SetPoint("TOPRIGHT", status, "BOTTOMRIGHT", -4, 0)
+	value:SetHeight(TEXT_HEIGHT - 2)
 	value:SetJustifyH("RIGHT")
+	value:SetJustifyV("MIDDLE")
 	value:SetWordWrap(false)
 	frame.Value = value
 
-	local label = status:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmallOutline")
-	label:SetPoint("LEFT", icon, "RIGHT", 4, 0)
-	label:SetPoint("RIGHT", value, "LEFT", -6, 0)
+	local label = status:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	label:SetPoint("TOPLEFT", status, "BOTTOMLEFT", 4, 0)
+	label:SetPoint("BOTTOMRIGHT", value, "BOTTOMLEFT", -6, 0)
 	label:SetJustifyH("LEFT")
+	label:SetJustifyV("MIDDLE")
 	label:SetWordWrap(false)
 	frame.Label = label
 
@@ -738,14 +746,8 @@ local function ApplyBar(state)
 	if active.icon and active.icon > 0 then
 		frame.Icon:SetTexture(active.icon)
 		frame.Icon:Show()
-		frame.Label:ClearAllPoints()
-		frame.Label:SetPoint("LEFT", frame.Icon, "RIGHT", 4, 0)
-		frame.Label:SetPoint("RIGHT", frame.Value, "LEFT", -6, 0)
 	else
 		frame.Icon:Hide()
-		frame.Label:ClearAllPoints()
-		frame.Label:SetPoint("LEFT", frame.StatusBar, "LEFT", 5, 0)
-		frame.Label:SetPoint("RIGHT", frame.Value, "LEFT", -6, 0)
 	end
 
 	local labelText = #state.underCap > 1

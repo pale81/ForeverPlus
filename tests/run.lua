@@ -1,6 +1,22 @@
 -- Runs the test suite: the parts in suite/ in order, in one shared environment.
 -- Top-level locals that later parts use live in that environment (SHARED); every other
 -- global read or write goes to _G as before. Call: cd tests && lua5.1 run.lua ..
+
+-- Output goes out at once (also into a file), so a log shows how far the run got.
+io.stdout:setvbuf("line")
+
+-- Watchdog: a part that runs longer than FP_TEST_PART_LIMIT seconds (default 120, wall clock) ends the run with
+-- its name and the stack where it hangs, instead of hanging forever. Checked every 100000 VM instructions.
+local partLimit = tonumber(os.getenv("FP_TEST_PART_LIMIT")) or 120
+local clock, currentPart, partStarted = os.time, nil, nil
+debug.sethook(function()
+	if currentPart and clock() - partStarted > partLimit then
+		io.stderr:write(("ZEITUEBERSCHREITUNG: suite/%s laeuft laenger als %d s (FP_TEST_PART_LIMIT)\n%s\n")
+			:format(currentPart, partLimit, debug.traceback()))
+		os.exit(1)
+	end
+end, "", 100000)
+
 local SHARED = {}
 for _, name in ipairs({
 	"BagComparisonState", "ITEMS", "IsJunkItemFn", "NewFont", "NewFrame", "compare", "frameMeta", "getW",
@@ -159,5 +175,7 @@ for _, part in ipairs({
 }) do
 	local chunk = assert(loadfile("suite/" .. part))
 	setfenv(chunk, env)
+	currentPart, partStarted = part, clock()
 	chunk(...)
 end
+currentPart = nil

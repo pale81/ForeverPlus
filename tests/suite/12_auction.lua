@@ -331,10 +331,16 @@ end)()
 ;(function()
 	local A = ns:GetModule("Auction")
 	local F = A.Filter
-	local savedRating, savedAPI, savedAfter = ns.ItemLinkRating, C_AuctionHouse, C_Timer.After
+	local savedRating, savedAPI, savedAfter, savedGetTime = ns.ItemLinkRating, C_AuctionHouse, C_Timer.After, GetTime
 	local savedCached, savedRequest = C_Item.IsItemDataCachedByID, C_Item.RequestLoadItemDataByID
-	local refreshes = {}
-	C_Timer.After = function(_, fn) refreshes[#refreshes + 1] = fn end
+	local refreshes, now = {}, savedGetTime()
+	GetTime = function() return now end
+	C_Timer.After = function(delay, fn)
+		refreshes[#refreshes + 1] = function()
+			now = now + (delay or 0)
+			fn()
+		end
+	end
 	-- item ID -> gain, block, percent; nil = still loading
 	local ratings = { [1] = { 5, "ok", 111.32 }, [2] = { 9, "level" }, [3] = { -2 }, [4] = { 12, "no" }, [6] = { 3, "ok" } }
 	ns.ItemLinkRating = function(link)
@@ -473,7 +479,7 @@ end)()
 	end
 	ratings = {}
 	A.ClearOwnFilters()
-	ns.ItemLinkRating, C_AuctionHouse, C_Timer.After = savedRating, savedAPI, savedAfter
+	ns.ItemLinkRating, C_AuctionHouse, C_Timer.After, GetTime = savedRating, savedAPI, savedAfter, savedGetTime
 	C_Item.IsItemDataCachedByID, C_Item.RequestLoadItemDataByID = savedCached, savedRequest
 	print("auction rating sort OK")
 end)()
@@ -481,10 +487,16 @@ end)()
 ;(function()
 	local A = ns:GetModule("Auction")
 	local F = A.Filter
-	local savedRating, savedAPI, savedAfter, savedClock = ns.ItemLinkRating, C_AuctionHouse, C_Timer.After, debugprofilestop
+	local savedRating, savedAPI, savedAfter, savedClock, savedGetTime = ns.ItemLinkRating, C_AuctionHouse, C_Timer.After, debugprofilestop, GetTime
 	local savedCached = C_Item.IsItemDataCachedByID
-	local queue, clock, ratings, redraws = {}, 0, {}, 0
-	C_Timer.After = function(_, fn) queue[#queue + 1] = fn end
+	local queue, clock, now, ratings, redraws = {}, 0, savedGetTime(), {}, 0
+	GetTime = function() return now end
+	C_Timer.After = function(delay, fn)
+		queue[#queue + 1] = function()
+			now = now + (delay or 0)
+			fn()
+		end
+	end
 	local function Tick() table.remove(queue, 1)() end
 	debugprofilestop = function() return clock end
 	-- every rating costs 0.3 ms of the 0.5 ms slice
@@ -511,7 +523,7 @@ end)()
 	-- "Upgrades" shows only rated upgrades: rows still waiting for item data are not shown yet
 	assert(provider.count() == 0 and #F.State.loading == 10, "all rows judged, all waiting for item data")
 	for i = 1, 10 do ratings[i] = { i, "ok" } end
-	redraws = 0
+	redraws, now = 0, now + 1
 	F.ItemInfo(A, "GET_ITEM_INFO_RECEIVED", 1)
 	Tick()
 	assert(#F.State.loading == 8, "rating again stops at the slice budget: " .. #F.State.loading)
@@ -525,7 +537,7 @@ end)()
 		"all rated in later slices and at their place: " .. table.concat(order, ","))
 	A.db.scoreSort = false
 	F.Apply()
-	ns.ItemLinkRating, C_AuctionHouse, C_Timer.After, debugprofilestop = savedRating, savedAPI, savedAfter, savedClock
+	ns.ItemLinkRating, C_AuctionHouse, C_Timer.After, debugprofilestop, GetTime = savedRating, savedAPI, savedAfter, savedClock, savedGetTime
 	C_Item.IsItemDataCachedByID = savedCached
 	print("auction refresh slices OK")
 end)()

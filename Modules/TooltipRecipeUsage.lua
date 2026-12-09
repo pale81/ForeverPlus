@@ -250,10 +250,10 @@ local function ScheduleSkillUpScan()
 	if scanTimer then
 		scanTimer:Cancel()
 	end
-	scanTimer = ns.NewTimer(0.15, ns.Measured("Tooltip: skill-up reagents", function()
+	scanTimer = ns.NewTimer("Tooltip: skill-up reagents", 0.15, function()
 		scanTimer = nil
 		ScanSkillUpReagents()
-	end))
+	end)
 end
 
 local function BestReagentSkillUp(itemID)

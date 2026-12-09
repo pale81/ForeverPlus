@@ -911,3 +911,54 @@ end)()
 	assert(ok, tostring(err))
 	print("loot popup OK")
 end)()
+;(function()
+	local tooltip = ns:GetModule("Tooltip")
+	local eventFrame = uv(ns.RegisterEvent, "eventFrame")
+	local dispatch = eventFrame:GetScript("OnEvent")
+	local tradeSkill, timers = {}, {}
+	local savedReagents = { [171] = { [2447] = 1 } }
+	WithMocks({
+		{ _G, "C_TradeSkillUI", tradeSkill },
+		{ _G, "GameTooltip", NewFrame("GameTooltip") },
+		{ _G, "ItemRefTooltip", NewFrame("GameTooltip") },
+		{ tooltip.cdb, "skillUpReagents", savedReagents },
+		{ tooltip.db, "reagentSkillUp", true },
+		{ C_Timer, "NewTimer", function(seconds, callback)
+			assert(seconds == 0.15 and type(callback) == "function", "profession scan needs a 0.15-second timer")
+			local timer = { run = callback, Cancel = function(self) self.cancelled = true end }
+			timers[#timers + 1] = timer
+			return timer
+		end },
+	}, function()
+		dispatch(eventFrame, "TRADE_SKILL_LIST_UPDATE")
+		dispatch(eventFrame, "TRADE_SKILL_SHOW")
+		dispatch(eventFrame, "TRADE_SKILL_DATA_SOURCE_CHANGED")
+		assert(#timers == 3 and timers[1].cancelled and timers[2].cancelled and not timers[3].cancelled,
+			"rapid profession events leave only the latest scan pending")
+		assert(not savedReagents[164], "the scan waits for the timer")
+
+		tradeSkill.GetBaseProfessionInfo = function() return { professionID = 164 } end
+		tradeSkill.GetAllRecipeIDs = function() return { 2660 } end
+		tradeSkill.GetRecipeInfo = function()
+			local difficulty = Enum.TradeskillRelativeDifficulty
+			return { learned = true, canSkillUp = true, relativeDifficulty = difficulty and difficulty.Optimal or 0 }
+		end
+		tradeSkill.GetRecipeSchematic = function()
+			return { reagentSlotSchematics = { { required = true, quantityRequired = 1, reagents = { { itemID = 2835 } } } } }
+		end
+		timers[3].run()
+		assert(savedReagents[164] and savedReagents[164][2835] == 0 and savedReagents[171][2447] == 1,
+			"the timer scans the current profession and preserves the previous profession")
+
+		tooltip.db.reagentSkillUp = false
+		tooltip:OnOptionChanged("reagentSkillUp")
+		wipe(tradeSkill)
+		dispatch(eventFrame, "TRADE_SKILL_LIST_UPDATE")
+		assert(#timers == 3, "the disabled option stops scheduling scans")
+		tooltip.db.reagentSkillUp = true
+		tooltip:OnOptionChanged("reagentSkillUp")
+		assert(#timers == 4 and not timers[3].cancelled, "re-enabling schedules a fresh scan")
+		timers[4].run()
+	end)
+	print("Profession tooltip scan timer OK")
+end)()

@@ -62,6 +62,12 @@
 	P.RefreshClimate(now, true)
 	local state = wr.GetState()
 	assert(state.coldDesired == true and state.heatDesired == false, "Dun Morogh activates cold")
+	-- In game the overlay animates at 30 FPS: each frame adds only 1/30/120 to coldAlpha,
+	-- far below the hide threshold. Growth must still accumulate and keep the animation alive.
+	for _ = 1, 30 do
+		assert(P.AnimateClimate(1 / 30, 1280, 720, 1, 0.75) == true, "cold keeps animating at 30 FPS from zero")
+	end
+	assert(P.coldAlpha > 0.008, "cold grows at real frame rates (1 s of 30 FPS frames)")
 	local running = P.AnimateClimate(0.5, 1280, 720, 1, 0.75)
 	assert(running == true and P.coldAlpha > 0 and P.coldAlpha < 0.05, "cold grows very slowly at first")
 

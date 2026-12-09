@@ -353,7 +353,9 @@ function P.AnimateClimate(delta, w, h, uiScale, intensity)
 		P.coldAlpha = mmax(coldTarget, P.coldAlpha - delta / thawDuration)
 	end
 
-	if P.coldAlpha > 0.001 and coldFrostRegions then
+	-- While cold is wanted keep animating: at 30 FPS one frame adds only ~0.0003, below the
+	-- hide threshold, so the threshold alone would reset growth every frame.
+	if (P.coldDesired or P.coldAlpha > 0.001) and coldFrostRegions then
 		running = true
 		P.coldClock = P.coldClock + delta
 		local overallScale = intensity * combatFactor

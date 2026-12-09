@@ -41,11 +41,12 @@
 
 	-- The event handlers: a wave at the player is answered with a targeted WAVE, the own wave blocks a reply.
 	local onText, onLevel = upvalue(auto.Apply, "OnTextEmote"), upvalue(auto.Apply, "OnLevelUp")
-	local saved = { GetTime, InCombatLockdown, UnitGUID, C_ChatInfo.PerformEmote, GetLocale }
+	local saved = { GetTime, InCombatLockdown, UnitGUID, C_ChatInfo.PerformEmote, GetLocale, UnitName }
 	local calls, now, combat = {}, 5000, false
 	GetTime = function() return now end
 	InCombatLockdown = function() return combat end
 	UnitGUID = function() return "Player-1-ME" end
+	UnitName = function() return "Ich" end
 	GetLocale = function() return "deDE" end
 	C_ChatInfo.PerformEmote = function(token, target, suppress)
 		calls[#calls + 1] = { token, target, suppress }
@@ -72,7 +73,8 @@
 	-- What ns.RunOutOfCombat queued runs on PLAYER_REGEN_ENABLED.
 	for _, fn in ipairs(ns.CorePrivate.regenQueue) do fn() end
 	wipe(ns.CorePrivate.regenQueue)
-	assert(#calls == 2 and calls[2][1] == "CHEER", "cheers after combat")
+	assert(#calls == 2 and calls[2][1] == "CHEER" and calls[2][2] == "Ich",
+		"cheers after combat, at the own name so not at the current target")
 	now = now + 100
 	Emote("Ida begrüßt Euch mit einem herzlichen Hallo!", "Ida", "Player-1-IDA")
 	assert(#calls == 3 and calls[3][1] == "HELLO" and calls[3][2] == "Ida", "greeted: says hello back to the sender")
@@ -91,7 +93,7 @@
 	Emote("Jana begrüßt Euch herzlich.", "Jana", "Player-1-JANA")
 	assert(#calls == 4, "option off: no hello back")
 	auto.db.greetBack = true
-	GetTime, InCombatLockdown, UnitGUID, C_ChatInfo.PerformEmote, GetLocale = unpack(saved)
+	GetTime, InCombatLockdown, UnitGUID, C_ChatInfo.PerformEmote, GetLocale, UnitName = unpack(saved)
 	auto:Apply()
 	print("auto emotes OK")
 end)()

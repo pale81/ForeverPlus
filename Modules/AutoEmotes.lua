@@ -88,10 +88,20 @@ local function Perform(token, target)
 	C_ChatInfo.PerformEmote(token, target, true)
 end
 
+-- The player's own name as emote target gives the untargeted text ("Ihr jubelt.", tested in game): the cheer is not
+-- aimed at the current target. ClearTarget is protected, so the target cannot be cleared instead.
+local function Cheer()
+	local name = UnitName("player")
+	if type(name) ~= "string" or ns.Secret(name) or name == "" then
+		name = nil
+	end
+	Perform("CHEER", name)
+end
+
 local function OnLevelUp()
 	ns.After("AutoEmotes: cheer", REACT_DELAY, function()
 		if AutoEmotes.db.levelCheer then
-			ns.RunOutOfCombat(function() Perform("CHEER") end)
+			ns.RunOutOfCombat(Cheer)
 		end
 	end)
 end

@@ -696,7 +696,10 @@ local function OnRecipeRowEnter(button)
 	local row = data and data.fpSkillUp
 	local matches = injected.materialMatches
 	local bank = (row and row.bankReagent) or (matches and recipe and matches[Plain(recipe.recipeID)] == P.BANK_REAGENT)
-	if not (row or bank) then
+	-- With Shift the product's rating, as at the trainer.
+	local rated = ns.RecipePreviewOn() and IsShiftKeyDown() and recipe and RecipeOutputLink(Plain(recipe.recipeID))
+	rated = rated and C_Item.IsEquippableItem(rated) and rated or nil
+	if not (row or bank or rated) then
 		return
 	end
 	if row or not (GameTooltip:IsShown() and GameTooltip:IsOwned(button.Label)) then
@@ -713,6 +716,9 @@ local function OnRecipeRowEnter(button)
 	end
 	if bank then
 		GameTooltip_AddNormalLine(GameTooltip, L.PROFPLAN_BANK_REAGENT)
+	end
+	if rated then
+		ns.AddRecipeScoreLine(GameTooltip, rated)
 	end
 	GameTooltip:Show()
 end

@@ -522,6 +522,8 @@ end)()
 
 	local savedTooltip = GameTooltip
 	local savedTitle, savedLine = rawget(_G, "GameTooltip_SetTitle"), rawget(_G, "GameTooltip_AddNormalLine")
+	local savedShift = IsShiftKeyDown
+	IsShiftKeyDown = function() return false end
 	local owner, title, shown, lines
 	GameTooltip = {
 		IsShown = function() return shown end,
@@ -614,6 +616,7 @@ end)()
 		and checkMaterials(C_TradeSkillUI.GetRecipeSchematic(5)) == false, "missing bank counts preserve the native check")
 	C_Item.GetItemCount = savedGetCount
 	GameTooltip, GameTooltip_SetTitle, GameTooltip_AddNormalLine = savedTooltip, savedTitle, savedLine
+	IsShiftKeyDown = savedShift
 	bankView.cdb.snapshot, ns.db.inventories = savedSnapshot, savedInventories
 	ns.NextFrame = savedNextFrame
 	ItemUtil = savedItemUtil
@@ -791,4 +794,52 @@ end)()
 	hooksecurefunc, GameTooltip, StatusTrackingBarManager, StatusTrackingBarInfo = oldHook, oldTooltip, oldManager, oldInfo
 	visuals.db.unitBars = oldOption
 	print("unit bar textures OK")
+end)()
+;(function()
+	-- Holding Shift over a recipe row of the profession window shows the rating of its product, as at the trainer.
+	local plan = ns:GetModule("ProfessionPlan")
+	local onEnter = uv(plan.HookRecipeRows, "OnRecipeRowEnter")
+	local saved = { GameTooltip, rawget(_G, "GameTooltip_SetTitle"), rawget(_G, "GameTooltip_AddNormalLine"), IsShiftKeyDown,
+		C_Item.IsEquippableItem, ns.AddRecipeScoreLine, C_TradeSkillUI.GetRecipeSchematic, plan.db.preview }
+	local owner, title, shown, lines, rated
+	GameTooltip = {
+		IsShown = function() return shown end,
+		IsOwned = function(_, frame) return owner == frame end,
+		SetOwner = function(_, frame) owner, title, lines = frame, nil, {} end,
+		Show = function() shown = true end,
+	}
+	GameTooltip_SetTitle = function(_, name) title = name end
+	GameTooltip_AddNormalLine = function(_, line) lines[#lines + 1] = line end
+	local shift, equippable = true, true
+	IsShiftKeyDown = function() return shift end
+	C_Item.IsEquippableItem = function(link) return equippable and link == "item:12345" end
+	ns.AddRecipeScoreLine = function(tooltip, link) rated = tooltip == GameTooltip and link end
+	C_TradeSkillUI.GetRecipeSchematic = function(id) return id == 424242 and { outputItemID = 12345 } or {} end
+	plan.db.preview = true
+	local label = { GetText = function() return "Bronze Gauntlets" end }
+	local node = { GetData = function() return { recipeInfo = { recipeID = 424242 } } end }
+	local button = { GetElementData = function() return node end, Label = label }
+	local function Hover(nativeTooltip)
+		owner, title, shown, lines, rated = nil, nil, false, {}, nil
+		if nativeTooltip then owner, shown, lines = label, true, { "Native recipe name" } end
+		onEnter(button)
+	end
+	Hover()
+	assert(shown and owner == button and title == "Bronze Gauntlets" and rated == "item:12345",
+		"Shift over a recipe row rates its product")
+	Hover(true)
+	assert(owner == label and lines[1] == "Native recipe name" and rated == "item:12345",
+		"the rating is added to the native tooltip of a truncated name")
+	shift = false
+	Hover()
+	assert(not shown and not rated, "without Shift the row keeps its plain behaviour")
+	shift, equippable = true, false
+	Hover()
+	assert(not shown and not rated, "a product that cannot be worn gets no tooltip")
+	equippable, plan.db.preview = true, false
+	Hover()
+	assert(not shown and not rated, "the recipe preview option switches the rating off")
+	GameTooltip, GameTooltip_SetTitle, GameTooltip_AddNormalLine, IsShiftKeyDown, C_Item.IsEquippableItem,
+		ns.AddRecipeScoreLine, C_TradeSkillUI.GetRecipeSchematic, plan.db.preview = unpack(saved, 1, 8)
+	print("profession recipe row rating OK")
 end)()

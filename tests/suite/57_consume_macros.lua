@@ -323,13 +323,49 @@
 	Mod.db.preferHealthstone = true
 	Mod.UpdateNow(false)
 
-	-- HP macro: Healthstone in combat, Major Healing Potion on shift+combat, Soulstone suggested out of combat,
+	-- HP macro: Healthstone in combat, bandage on Shift and Major Healing Potion on Alt, Soulstone suggested out of combat,
 	-- Roasted Quail still reachable via shift+nocombat, Troll's Blood on Alt (and NOT mistaken for combat heal!).
 	assert(charMacros[1].body:find("[combat] item:9421", 1, true), "Healthstone primary in combat: " .. charMacros[1].body)
-	assert(charMacros[1].body:find("[mod:shift,combat] item:13446", 1, true), "Healing potion secondary on shift+combat")
+	local shiftBandagePrefix = "[mod:shift,combat,@target,help,nodead][mod:shift,combat,@player]"
+	local shiftBandage = assert(charMacros[1].body:find(shiftBandagePrefix .. " item:14530", 1, true),
+		"Shift in combat bandages a living friend or self")
+	local altPotion = assert(charMacros[1].body:find("[mod:alt,combat] item:13446", 1, true),
+		"Healing potion secondary on Alt in combat")
+	assert(shiftBandage < altPotion, "Shift takes priority over Alt in combat")
+	assert(#charMacros[1].body <= 255, "Combat shortcuts and out-of-combat suggestions fit the macro limit")
 	assert(charMacros[1].body:find("[@target,help,nodead][@player] item:16896", 1, true), "Soulstone uses friendly/self target syntax")
 	assert(charMacros[1].body:find("[mod:shift,nocombat] item:8952", 1, true), "Food remains reachable on shift+nocombat when buff suggested")
 	assert(charMacros[1].body:find("[mod:alt,nocombat] item:999001", 1, true), "Dynamic Troll's Blood elixir placed on Alt outside combat only")
+
+	-- Without food, the bandage serves as the rest default and the combat Shift action.
+	-- Sharing the clause leaves room for the Soulstone shortcut outside combat.
+	;(function()
+		local allBags = bags
+		bags = {}
+		local keep = { [9421] = true, [13446] = true, [14530] = true, [16896] = true }
+		for _, bagItem in ipairs(allBags) do
+			if keep[bagItem.itemID] then bags[#bags + 1] = bagItem end
+		end
+		Mod.db.suggestSpecialBuffs = false
+		Mod.UpdateNow(false)
+		local expected = "#showtooltip\n/use "
+			.. "[mod:alt,nocombat,@target,help,nodead][mod:alt,nocombat,@player] item:16896; "
+			.. "[mod:shift,nocombat] item:9421; [mod:alt,nomod:shift,combat] item:13446; "
+			.. "[nomod:shift,combat] item:9421; [@target,help,nodead][@player] item:14530"
+		assert(#expected <= 255 and charMacros[1].body == expected,
+			"Full food macro preserves both combat healing shortcuts and Alt Soulstone: " .. charMacros[1].body)
+		for index, bagItem in ipairs(bags) do
+			if bagItem.itemID == 13446 then
+				table.remove(bags, index)
+				break
+			end
+		end
+		Mod.UpdateNow(false)
+		assert(#charMacros[1].body <= 255 and charMacros[1].body:find(" item:16896;", 1, true),
+			"Alt Soulstone also fits with only one instant heal")
+		bags = allBags
+		Mod.db.suggestSpecialBuffs = true
+	end)()
 
 	-- Once Soulstone buff is active, missing Troll's Blood becomes the suggested out-of-combat buff.
 	activeAuras = { { spellId = 20765, name = "Soulstone Resurrection" } }
@@ -345,11 +381,11 @@
 	Mod.UpdateNow(false)
 	assert(charMacros[1].body:find("; item:8952", 1, true), "Food returns as main out-of-combat action when buffs are up: " .. charMacros[1].body)
 
-	-- Prefer healing potion over healthstone flips primary/shift combat slots.
+	-- Disabling the healthstone preference flips the primary and Alt combat slots.
 	Mod.db.preferHealthstone = false
 	Mod.UpdateNow(false)
 	assert(charMacros[1].body:find("[combat] item:13446", 1, true), "Potion primary when preferHealthstone=false")
-	assert(charMacros[1].body:find("[mod:shift,combat] item:9421", 1, true), "Healthstone on shift+combat when preferHealthstone=false")
+	assert(charMacros[1].body:find("[mod:alt,combat] item:9421", 1, true), "Healthstone on Alt in combat when preferHealthstone=false")
 	Mod.db.preferHealthstone = true
 
 	-- MP macro: Mana Ruby primary in combat, Dark Rune on shift+combat (never treated as HP heal!),
@@ -473,8 +509,9 @@
 	Mod.UpdateNow(false)
 	assert(charMacros[1].body:find("item:4542", 1, true), "German Punkt(e) food recognized: " .. charMacros[1].body)
 	assert(charMacros[1].body:find("[combat] item:999002", 1, true), "Shared Mana+Health Punkt(e) potion recognized for HP combat: " .. charMacros[1].body)
-	assert(charMacros[1].body:find("[mod:shift,nocombat,@target,help,nodead][mod:shift,nocombat,@player] item:1251", 1, true),
-		"Bandage stays outside combat on shift so it never overrides combat healing potion: " .. charMacros[1].body)
+	local shiftLinen = "[mod:shift,@target,help,nodead][mod:shift,@player] item:1251"
+	assert(charMacros[1].body:find(shiftLinen, 1, true),
+		"Shift always selects the bandage when it also occupies the out-of-combat Shift slot: " .. charMacros[1].body)
 	assert(charMacros[2].body:find("[combat] item:999002", 1, true), "Shared Mana+Health Punkt(e) potion recognized for MP combat: " .. charMacros[2].body)
 	assert(charMacros[2].body:find("item:1205", 1, true), "German insgesamt Mana drink recognized: " .. charMacros[2].body)
 
@@ -548,6 +585,7 @@
 	Mod.UpdateNow(false)
 	assert(charMacros[1].body == "#showtooltip\n/use [combat] item:287967; item:4542",
 		"useModifiers=false builds clean combat/nocombat macro: " .. charMacros[1].body)
+
 	Mod.db.useModifiers = true
 
 	-- Tooltip analysis is cached: repeated scans in the same context read no tooltip,
@@ -615,6 +653,38 @@
 		assert(tooltipReads == #bags, "skill change rereads every tooltip: " .. tooltipReads)
 		C_TooltipInfo.GetBagItem = realGetBagItem
 	end)()
+
+	-- Losing the last healing potion in combat leaves the macro protected until combat ends.
+	table.remove(bags, #bags) -- Remove the percentage food added by the cache test.
+	Mod.db.useModifiers = false
+	Mod.UpdateNow(false)
+	inCombat = true
+	table.remove(bags, 2)
+	Mod.UpdateNow(false)
+	assert(charMacros[1].body:find("[combat] item:287967", 1, true), "Last potion remains configured during combat lockdown")
+	inCombat = false
+	for _, fn in ipairs(ns.CorePrivate.regenQueue) do fn() end
+	ns.CorePrivate.regenQueue = {}
+	assert(charMacros[1].body == "#showtooltip\n/use [combat,@player] item:1251; item:4542",
+		"Bandage self-heal takes over after combat even without modifiers: " .. charMacros[1].body)
+
+	Mod.db.useModifiers = true
+	Mod.UpdateNow(false)
+	assert(charMacros[1].body == "#showtooltip\n/use " .. shiftLinen .. "; [combat,@player] item:1251; item:4542",
+		"Shift keeps friendly targeting while automatic bandage targets self and food works out of combat")
+	AddItem({ id = 11951, name = "Whipper Root Tuber", subclassID = 8, lines = {
+		{ leftText = "Use: Restores 700 to 900 health." },
+	} })
+	Mod.UpdateNow(false)
+	assert(charMacros[1].body:find("[combat] item:11951", 1, true), "Non-potion combat heals also take priority over the automatic bandage")
+	AddItem({ id = 5512, name = "Minor Healthstone", subclassID = 8, lines = {
+		{ leftText = "Use: Instantly restores 100 health." },
+	} })
+	Mod.UpdateNow(false)
+	assert(charMacros[1].body:find("[combat] item:5512", 1, true), "Healthstone preference applies even to a stronger non-potion heal")
+	table.remove(bags, 2)
+	Mod.UpdateNow(false)
+	assert(charMacros[1].body:find("[mod:shift,combat] item:11951", 1, true), "Without a bandage the second combat heal stays on Shift")
 
 	-- Forever "nutritious" food whose Well Fed buff is fishing skill (Stoppelfühlerwels, item 4593)
 	-- is never the rest food while other food is there, even with more health; alone it is a last resort.

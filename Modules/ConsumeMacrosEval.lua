@@ -726,8 +726,6 @@ local function Select(items, opts, buffs)
 				break
 			end
 		end
-	else
-		bestAltCombatHeal = nil
 	end
 
 	local mpSuggestedBuff = opts.suggestSpecialBuffs and missingMageblood or nil
@@ -751,8 +749,10 @@ local function Select(items, opts, buffs)
 	return {
 		buffRelevant = buffRelevant,
 		hp = {
-			mainOut = hpMainOut, combat = bestCombatHeal,
-			shiftCombat = bestAltCombatHeal, shiftOut = hpShiftOut, alt = hpAlt, food = bestFood,
+			mainOut = hpMainOut, combat = bestCombatHeal or bestBandage,
+			shiftCombat = useMods and (bestBandage or bestAltCombatHeal) or nil,
+			altCombat = useMods and bestBandage and bestAltCombatHeal or nil,
+			shiftOut = hpShiftOut, alt = hpAlt, food = bestFood,
 		},
 		mp = {
 			mainOut = mpMainOut, combat = bestCombatMana,
@@ -776,20 +776,38 @@ local function FormatClause(cond, item)
 end
 
 local function BuildMacroBody(slot)
-	local function Build(includeAlt, includeShift)
+	local function Build(includeAltOut, includeModifiers)
 		local clauses = {}
-		if includeAlt and slot.alt then
+		local shiftCombat = includeModifiers and slot.shiftCombat
+		local shiftOut = includeModifiers and slot.shiftOut
+		local altCombat = includeModifiers and slot.altCombat
+		-- When Shift in combat uses the out-of-combat default, let it fall through
+		-- to that clause. This keeps the friendly/self targeting within the length limit.
+		local combatCondition = "combat"
+		if shiftCombat and shiftCombat == slot.mainOut and slot.combat and slot.combat ~= shiftCombat then
+			shiftCombat = nil
+			combatCondition = "nomod:shift,combat"
+		end
+		if includeAltOut and slot.alt then
 			clauses[#clauses + 1] = FormatClause("mod:alt,nocombat", slot.alt)
 		end
-		if includeShift then
-			if slot.shiftCombat and slot.shiftOut and slot.shiftCombat.itemID == slot.shiftOut.itemID then
-				clauses[#clauses + 1] = FormatClause("mod:shift", slot.shiftCombat)
+		if shiftCombat and shiftOut and shiftCombat.itemID == shiftOut.itemID then
+			clauses[#clauses + 1] = FormatClause("mod:shift", shiftCombat)
+		else
+			if shiftCombat then clauses[#clauses + 1] = FormatClause("mod:shift,combat", shiftCombat) end
+			if shiftOut then clauses[#clauses + 1] = FormatClause("mod:shift,nocombat", shiftOut) end
+		end
+		if altCombat then
+			clauses[#clauses + 1] = FormatClause("mod:alt," .. combatCondition, altCombat)
+		end
+		if slot.combat then
+			-- An unmodified combat heal is for the player, even with a friendly target selected.
+			if slot.combat.kind == "bandage" then
+				clauses[#clauses + 1] = "[combat,@player] item:" .. slot.combat.itemID
 			else
-				if slot.shiftCombat then clauses[#clauses + 1] = FormatClause("mod:shift,combat", slot.shiftCombat) end
-				if slot.shiftOut then clauses[#clauses + 1] = FormatClause("mod:shift,nocombat", slot.shiftOut) end
+				clauses[#clauses + 1] = FormatClause(combatCondition, slot.combat)
 			end
 		end
-		if slot.combat then clauses[#clauses + 1] = FormatClause("combat", slot.combat) end
 		if slot.mainOut then clauses[#clauses + 1] = FormatClause(nil, slot.mainOut) end
 		if #clauses == 0 then return "#showtooltip" end
 		return "#showtooltip\n/use " .. table.concat(clauses, "; ")

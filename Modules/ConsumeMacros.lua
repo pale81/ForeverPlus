@@ -494,6 +494,7 @@ local function CollectCurrentItems()
 		Add(slot.mainOut)
 		Add(slot.combat)
 		Add(slot.shiftCombat)
+		Add(slot.altCombat)
 		Add(slot.shiftOut)
 		Add(slot.alt)
 	end

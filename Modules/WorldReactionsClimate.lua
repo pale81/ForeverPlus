@@ -8,7 +8,7 @@ local Clamp, TEXTURE, TWO_PI, UV_EMBERS, UV_GLOW = P.Clamp, P.TEXTURE, P.TWO_PI,
 local mabs, mmax, mmin, mrandom, msin = P.mabs, P.mmax, P.mmin, P.mrandom, P.msin
 
 local FROST_TEXTURE = [[Interface\AddOns\ForeverPlus\Media\WorldReactionsFrost]]
-local FROST_PIXEL = 1 / 512
+local FROST_PIXEL = 1 / 1024
 local UV_FROST_CORNER_A = { FROST_PIXEL, 0.5 - FROST_PIXEL, FROST_PIXEL, 0.5 - FROST_PIXEL }
 local UV_FROST_CORNER_B = { 0.5 + FROST_PIXEL, 1 - FROST_PIXEL, FROST_PIXEL, 0.5 - FROST_PIXEL }
 local UV_FROST_EDGE     = { FROST_PIXEL, 0.5 - FROST_PIXEL, 0.5 + FROST_PIXEL, 1 - FROST_PIXEL }

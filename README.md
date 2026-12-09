@@ -396,6 +396,7 @@ Bei der Gesprächsblase bestimmt der Dialogmodus automatisch die Position. Die B
 
 ## Technik / CPU
 
+- Nach einem automatischen Bildschirmfoto stellt „Besondere Momente“ zuerst die Oberfläche wieder her. Die Minimap folgt im nächsten Bild oder nach Ende des Kampfes, falls der Client sie schützt. Beide Schritte sind in der Laufzeitmessung einzeln erkennbar.
 - Die Reagenzien-Symbole für Berufsaufstiege lesen Rezepte in 0,5-ms-Scheiben. Der letzte vollständige Stand bleibt währenddessen verfügbar. Beim Berufstrainer laufen weitere Namensabfragen nach dem Zurücksetzen der Filter verteilt über mehrere Frames. Die Krieger-Empfehlung verwendet bei Wert- oder Haltungswechseln die gelesenen Talentränge erneut. Kamera-Übergänge überspringen Schreibzugriffe, wenn der Client denselben Wert mit leicht anderer Rundung meldet.
 - Nur offizielle API des Forever-Clients (geprüft gegen den Blizzard-UI-Quellcode, Branch `forever`, Build 1.60.1.70291).
 - Einmalige Durchläufe laufen in Scheiben (bei unter 40 Bildern pro Sekunde mit halbem Budget); Questvorschau-Modelle werden bis zur nächsten Änderung des Questlogs gemerkt; Nameplate-CVar wird nur gesetzt, wenn sie sich ändert.

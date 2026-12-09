@@ -615,6 +615,7 @@ end)()
 	local moments = ns:GetModule("Moments")
 	assert(moments.ShotDue(1000) == true and moments.ShotDue(1002) == false and moments.ShotDue(1010) == true, "one picture per boss")
 	local saved = { Screenshot, PlaySound, ns.After, GetTime, moments.db.shotBoss, moments.db.shotLevel, moments.db.levelSound, moments.db.shotCaption }
+	local savedNextFrame = ns.NextFrame
 	moments.db.shotCaption = false -- the caption has its own test below
 	local shots, sounds, now = 0, 0, 2000
 	Screenshot = function() shots = shots + 1 end
@@ -625,6 +626,7 @@ end)()
 	PlaySound = function(given) if given == "fanfare" then kit = given end end
 	moments.PlayLevelSound = function() sounds = sounds + 1 savedLevelSound() end
 	ns.After = function(_, _, fn) fn() end
+	ns.NextFrame = function(_, fn) fn() end
 	GetTime = function() return now end
 	local eventFrame = uv(ns.RegisterEvent, "eventFrame")
 	local function Fire(event, ...)
@@ -679,10 +681,14 @@ end)()
 	now = 2300
 	Fire("PLAYER_LEVEL_UP", 23)
 	assert(seen and seen[1] == 0.9 and seen[2] == false, "option off: picture with the interface")
+	seen, now = nil, 2400
+	Fire("BOSS_KILL", 1, "Boss without encounter")
+	assert(seen and seen[1] == 0.9, "BOSS_KILL alone takes an uncaptioned picture")
 	UIParent, EventToastManagerFrame, BossBanner, moments.db.shotHideUI = savedFrames[1], savedFrames[2], savedFrames[3], savedFrames[4]
 	SOUNDKIT.UI_RAID_BOSS_DEFEATED = nil
 	moments.PlayLevelSound = savedLevelSound
 	Screenshot, PlaySound, ns.After, GetTime = saved[1], saved[2], saved[3], saved[4]
+	ns.NextFrame = savedNextFrame
 	moments.db.shotBoss, moments.db.shotLevel, moments.db.levelSound = saved[5], saved[6], saved[7]
 	moments.db.shotCaption = saved[8]
 	moments:Apply()
@@ -714,12 +720,15 @@ end)()
 	assert(select(3, moments.CaptionTexts(23, nil, "")) == "" and select(3, moments.CaptionTexts(23, 0)) == "", "no time, no place: empty")
 	assert(select(3, moments.CaptionTexts(23, nil, "Dun Morogh", "Dun Morogh")) == "Dun Morogh", "the zone once when it is the subzone")
 	local queue = {}
+	local savedNextFrame = ns.NextFrame
 	ns.After = function(_, delay, fn) queue[#queue + 1] = { delay, fn } end
-	local function Run(delay) -- runs the timers of this delay that are due, in order
+	ns.NextFrame = function(_, fn) queue[#queue + 1] = { "next frame", fn } end
+	local function Run(delay, firstOnly) -- runs the timers of this delay that are due, in order
 		local i = 1
 		while queue[i] do
 			if queue[i][1] == delay then
 				table.remove(queue, i)[2]()
+				if firstOnly then return end
 			else
 				i = i + 1
 			end
@@ -770,8 +779,10 @@ end)()
 	Run(4)
 	Run(3)
 	local frame = uv(moments.ShowUI, "caption")
-	assert(Minimap.shown and UIParent.alpha == 1 and not frame:IsShown() and EventToastManagerFrame.alpha == 0.8,
-		"everything back, caption gone")
+	assert(not Minimap.shown and UIParent.alpha == 1 and not frame:IsShown() and EventToastManagerFrame.alpha == 0.8,
+		"the timeout restores the interface immediately and queues the minimap")
+	Run("next frame")
+	assert(Minimap.shown, "the minimap is restored in the next frame")
 	-- no time after 4 seconds: the picture without the time line
 	seen, now = nil, 9100
 	Fire("PLAYER_LEVEL_UP", 24)
@@ -780,7 +791,9 @@ end)()
 	Run(4)
 	Run(0)
 	assert(seen and seen.caption and seen.time == "Dun Morogh", "timeout: caption without time")
-	Run(3)
+	Fire("SCREENSHOT_SUCCEEDED")
+	assert(not Minimap.shown and UIParent.alpha == 1, "success restores the interface before the minimap")
+	Run("next frame")
 	-- the time before the delay: the picture right at the delay
 	seen, now = nil, 9200
 	Fire("PLAYER_LEVEL_UP", 25)
@@ -789,12 +802,36 @@ end)()
 	Run(0)
 	assert(seen and seen.time == L.MOMENTS_CAPTION_TIME:format("60s", 24) .. "  ·  Dun Morogh", "time first, picture at the delay")
 	Run(4)
+	Run(3, true)
+	assert(UIParent.alpha == 0 and not Minimap.shown, "a previous shot's timeout leaves the current shot alone")
 	Run(3)
+	Run("next frame")
 	-- a hidden minimap stays hidden
 	Minimap.shown = false
 	moments.HideUI()
 	moments.ShowUI()
+	Run("next frame")
 	assert(Minimap.shown == false, "a minimap hidden before stays hidden")
+	local combat, afterCombat = false, nil
+	Minimap.shown, Minimap.IsProtected = true, function() return true end
+	WithMocks({
+		{ _G, "InCombatLockdown", function() return combat end },
+		{ ns, "RunOutOfCombat", function(fn) afterCombat = fn end },
+	}, function()
+		moments.HideUI()
+		Fire("SCREENSHOT_FAILED")
+		combat = true
+		Run("next frame")
+		assert(UIParent.alpha == 1 and not Minimap.shown and afterCombat, "the protected minimap waits for combat to end")
+		combat = false
+		moments.HideUI()
+		afterCombat()
+		Run("next frame")
+		assert(not Minimap.shown, "an old restore cannot show the minimap during another shot")
+		Fire("SCREENSHOT_SUCCEEDED")
+		Run("next frame")
+		assert(Minimap.shown, "the latest shot restores the protected minimap")
+	end)
 	moments.db.shotCaption = false
 	moments:Apply()
 	assert(ns.levelTimeListener == nil, "caption off: no listener")
@@ -803,6 +840,7 @@ end)()
 		table.remove(queue, 1)[2]()
 	end
 	Screenshot, ns.After, GetTime, UIParent, Minimap, UnitLevel, SecondsToTime, info.db.levelTime, UnitName, UnitClass = unpack(saved, 1, 10)
+	ns.NextFrame = savedNextFrame
 	EventToastManagerFrame, GetZoneText, GetSubZoneText = saved[11], saved[12], saved[13]
 	moments.db.shotBoss, moments.db.shotLevel, moments.db.levelSound, moments.db.shotHideUI, moments.db.shotCaption = unpack(savedDB, 1, 5)
 	moments:Apply()

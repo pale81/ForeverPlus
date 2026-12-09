@@ -53,37 +53,76 @@ end
 -- The interface is only see-through for the picture (alpha, allowed in combat; hiding UIParent is not), the
 -- messages of the game stay: the level-up toast and the boss banner.
 local RESTORE_AFTER = 3 -- seconds: the interface comes back even when the game reports no picture
-local hidden -- while the interface is hidden: { alpha = previous alpha, kept = { [frame] = previous ignore }, minimap }
+local hidden, restoringMinimap
+
+local function MinimapForbidden(minimap)
+	local forbidden = minimap:IsForbidden()
+	return ns.Secret(forbidden) or forbidden
+end
+
+local function MinimapCombatLocked(minimap)
+	if not InCombatLockdown() then return false end
+	local protected = minimap:IsProtected()
+	return ns.Secret(protected) or protected
+end
 
 -- The blips of the minimap (player arrow, quests, nodes) ignore alpha: the Minimap widget itself is hidden.
-local function MinimapHideable()
-	if not Minimap or Minimap:IsForbidden() or (Minimap:IsProtected() and InCombatLockdown()) then
-		return false
+local function VisibleMinimap()
+	if not Minimap or MinimapForbidden(Minimap) or MinimapCombatLocked(Minimap) then
+		return
 	end
 	local shown = Minimap:IsShown()
-	return not ns.Secret(shown) and shown == true
+	if not ns.Secret(shown) and shown == true then return Minimap end
 end
 
 function Moments.HideUI()
 	if hidden then
 		return
 	end
-	hidden = { alpha = UIParent:GetAlpha(), kept = {}, minimap = MinimapHideable() }
+	local minimap = VisibleMinimap()
+	hidden = { alpha = UIParent:GetAlpha(), kept = {}, minimap = minimap or (restoringMinimap and restoringMinimap.minimap) }
+	restoringMinimap = nil
 	for _, frame in pairs({ EventToastManagerFrame, BossBanner }) do -- pairs: a frame the client lacks is nil
 		hidden.kept[frame] = frame:IsIgnoringParentAlpha()
 		frame:SetIgnoreParentAlpha(true)
 	end
 	UIParent:SetAlpha(0)
-	if hidden.minimap then
-		Minimap:Hide()
+	if minimap then
+		minimap:Hide()
 	end
 end
 
 local caption -- the level-up caption frame, built on first use
 local toastAlpha -- while the caption is shown: the alpha of the game's level-up message (it says the same)
+local restoreToken
+
+local RestoreInterface = ns.Measured("Moments: restore interface", function(shot)
+	UIParent:SetAlpha(shot.alpha)
+	for frame, ignore in pairs(shot.kept) do
+		frame:SetIgnoreParentAlpha(ignore)
+	end
+end)
+
+local function RestoreMinimap(shot)
+	if restoringMinimap ~= shot then return end
+	local minimap = shot.minimap
+	if MinimapForbidden(minimap) then
+		restoringMinimap = nil
+		return
+	end
+	if MinimapCombatLocked(minimap) then
+		ns.RunOutOfCombat(function()
+			ns.NextFrame("Moments: restore minimap", function() RestoreMinimap(shot) end)
+		end)
+		return
+	end
+	restoringMinimap = nil
+	minimap:Show()
+end
 
 function Moments.ShowUI()
-	if caption then
+	restoreToken = nil
+	if caption and caption:IsShown() then
 		caption:Hide()
 	end
 	if toastAlpha then
@@ -93,18 +132,13 @@ function Moments.ShowUI()
 	if not hidden then
 		return
 	end
-	UIParent:SetAlpha(hidden.alpha)
-	for frame, ignore in pairs(hidden.kept) do
-		frame:SetIgnoreParentAlpha(ignore)
-	end
-	if hidden.minimap and Minimap then
-		if Minimap:IsProtected() and InCombatLockdown() then
-			ns.RunOutOfCombat(function() Minimap:Show() end)
-		else
-			Minimap:Show()
-		end
-	end
+	local shot = hidden
+	RestoreInterface(shot)
 	hidden = nil
+	if shot.minimap then
+		restoringMinimap = shot
+		ns.NextFrame("Moments: restore minimap", function() RestoreMinimap(shot) end)
+	end
 end
 
 local REFLECTIONS = 12 -- L.MOMENTS_REFLECT_1 … _12: one short thought per level, in turn
@@ -212,9 +246,13 @@ local function TakeShot(shot)
 	if shot then
 		Moments.ShowCaption(shot)
 	end
+	local token = {}
+	restoreToken = token
 	-- one frame later: the picture shows the frame drawn without the interface and with the caption
 	ns.After("Moments: screenshot without interface", 0, Screenshot)
-	ns.After("Moments: show interface", RESTORE_AFTER, Moments.ShowUI)
+	ns.After("Moments: show interface", RESTORE_AFTER, function()
+		if restoreToken == token then Moments.ShowUI() end
+	end)
 end
 
 -- Info asks the server for the played time one second after a level-up; the picture waits for it this long at most.
@@ -290,7 +328,7 @@ function Moments:Apply()
 			Shoot()
 		end
 	end)
-	self:ToggleEvent("BOSS_KILL", db.shotBoss, Shoot)
+	self:ToggleEvent("BOSS_KILL", db.shotBoss, function() Shoot() end)
 	local restore = db.shotHideUI and (db.shotBoss or db.shotLevel) or withCaption
 	self:ToggleEvent("SCREENSHOT_SUCCEEDED", restore, Moments.ShowUI)
 	self:ToggleEvent("SCREENSHOT_FAILED", restore, Moments.ShowUI)

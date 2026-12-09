@@ -155,6 +155,7 @@ for _, part in ipairs({
 	"84_wind_sense_auto_sheath.lua",
 	"chat_quest_links.lua",
 	"85_tooltip_aura_source.lua",
+	"spellbook_trainer_ranks.lua",
 }) do
 	local chunk = assert(loadfile("suite/" .. part))
 	setfenv(chunk, env)

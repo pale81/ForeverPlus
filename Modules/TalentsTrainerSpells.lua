@@ -185,6 +185,29 @@ local function TrainerSpellsForCategory(book, category, playerSpells, petSpells)
 	return combined
 end
 
+-- Blizzard's own rule for learned spells: without "Show all spell ranks" only one rank per spell.
+-- For previews that is the next rank to learn, the first one of its name (the list is sorted by level).
+local function NextRanksOnly(items)
+	local result, seen = {}, {}
+	for _, entry in ipairs(items) do
+		local key = (entry.pet and "pet|" or "") .. entry.name
+		if not seen[key] then
+			seen[key] = true
+			result[#result + 1] = entry
+		end
+	end
+	return result
+end
+P.NextRanksOnly = NextRanksOnly
+
+-- Blizzard's category tabs reach below the top of the paged area (tabs at y -26 and 32 high,
+-- the pager starts at y -50). The continuation cover starts where the spell views begin.
+local function ViewsOffset(layer, view)
+	local top = ns.Number(layer.GetTop and layer:GetTop(), nil)
+	local viewTop = ns.Number(view and view.GetTop and view:GetTop(), nil)
+	return top and viewTop and math.max(0, top - viewTop) or 0
+end
+
 local function CreateContinuationCover(parent, book)
 	local cover = CreateFrame("Frame", nil, parent)
 	cover:SetAllPoints()
@@ -270,6 +293,9 @@ local function SetupSpellsBook(book)
 		end
 		petSpells = petSpells or CollectPetTrainerSpells()
 		local items = TrainerSpellsForCategory(book, category, playerSpells, petSpells)
+		if book.IsHidingLowRank and book:IsHidingLowRank() then
+			items = NextRanksOnly(items)
+		end
 		if #items == 0 then
 			layer:Hide()
 			return
@@ -296,7 +322,8 @@ local function SetupSpellsBook(book)
 				coveringPage = continuation
 				cover:ClearAllPoints()
 				if continuation then
-					cover:SetAllPoints(layer)
+					cover:SetPoint("TOPLEFT", layer, "TOPLEFT", 0, -ViewsOffset(layer, pager.ViewFrames[1]))
+					cover:SetPoint("BOTTOMRIGHT", layer)
 				else
 					cover:SetPoint("TOPLEFT", nativeControls.PageText, "TOPLEFT", -1, 1)
 					cover:SetPoint("BOTTOMRIGHT", nativeControls.PageText, "BOTTOMRIGHT", 1, -1)

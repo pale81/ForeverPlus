@@ -172,9 +172,9 @@ class Canvas:
 
 class Branch:
     __slots__ = ("x", "y", "ang", "curv", "length", "travel", "width", "bright",
-                 "gen", "bid", "parent", "next_spawn", "stop", "start")
+                 "gen", "bid", "parent", "next_spawn", "stop", "start", "side")
 
-    def __init__(self, x, y, ang, length, gen, width, bright, curv, stop, parent, start=0):
+    def __init__(self, x, y, ang, length, gen, width, bright, curv, stop, parent, start=0, side=1.0):
         self.x = x
         self.y = y
         self.ang = ang
@@ -186,17 +186,25 @@ class Branch:
         self.stop = stop
         self.parent = parent
         self.start = start
+        self.side = side
         self.travel = 0.0
         self.next_spawn = 0.0
         self.bid = 0
 
 
-# Per generation: barb spacing range, barb length as share of the parent length,
-# chance that a side gets a barb at a spawn point.
-SPACING = ((3.6, 5.6), (3.8, 6.4), (4.5, 7.5))
-BARB_FRAC = (0.24, 0.30, 0.30)
-SIDE_CHANCE = (0.88, 0.80, 0.62)
-MAX_GEN = 3
+# Window frost reads as ice (not as plant leaves) when the feathers are small, many,
+# nearly straight and crystalline: barbs at the hexagonal ~60 degrees with a second level
+# of sub-barbs, growing from many nucleation spots in all directions and overlapping.
+# Per generation: barb spacing range, barb length as share of the parent length, chance
+# of a barb on the dominant / the other side, angle range in degrees, width and
+# brightness factors.
+SPACING = ((2.0, 3.2), (2.4, 3.8))
+BARB_FRAC = (0.38, 0.40)
+SIDE_CHANCE = ((0.95, 0.75), (0.85, 0.60))
+BARB_ANGLE = ((54.0, 66.0), (54.0, 66.0))
+BARB_WIDTH = (0.62, 0.72)
+BARB_BRIGHT = (0.82, 0.82)
+MAX_GEN = 2
 
 
 class Grower:
@@ -212,8 +220,11 @@ class Grower:
 
     def add_stem(self, x, y, ang, length, width=1.35, bright=1.0, start=0):
         rng = self.rng
-        b = Branch(x, y, ang, length, 0, width, bright,
-                   (rng.random() - 0.5) * 0.012, 0.04 + rng.random() * 0.16, 0, start)
+        turn = -1.0 if rng.random() < 0.5 else 1.0
+        curv = turn * (0.0005 + rng.random() * 0.0030)
+        # Barbs sit on the convex side, opposite to the turning direction.
+        b = Branch(x, y, ang, length, 0, width * 0.72, bright,
+                   curv, 0.04 + rng.random() * 0.16, 0, start, -turn)
         self.pending.append(b)
 
     def _cell(self, x, y):
@@ -269,8 +280,8 @@ class Grower:
                 return False
         t = b.travel / b.length
         taper = 1.0 - 0.55 * t
-        r0 = max(0.42, b.width * taper)
-        r1 = max(0.42, b.width * (1.0 - 0.55 * min(1.0, t + STEP / b.length)))
+        r0 = max(0.3, b.width * taper)
+        r1 = max(0.3, b.width * (1.0 - 0.55 * min(1.0, t + STEP / b.length)))
         fade = 0.55 + 0.45 * smoothstep(b.stop, b.stop + 0.3, f)
         cv.stamp(b.x, b.y, nx, ny, r0, r1, b.bright * fade)
         self._mark(b, nx, ny)
@@ -281,26 +292,32 @@ class Grower:
         if b.gen < MAX_GEN and b.travel >= b.next_spawn:
             lo, hi = SPACING[b.gen]
             b.next_spawn = b.travel + lo + rng.random() * (hi - lo)
-            env = smoothstep(0.0, 0.07, t) * (1.0 - t) ** 0.6
-            for side in (-1.0, 1.0):
-                if rng.random() > SIDE_CHANCE[b.gen]:
+            env = smoothstep(0.0, 0.08, t) * (1.0 - t) ** 0.5
+            gen = b.gen
+            for side in (b.side, -b.side):
+                dominant = side == b.side
+                if rng.random() > SIDE_CHANCE[gen][0 if dominant else 1]:
                     continue
-                clen = b.length * BARB_FRAC[b.gen] * env * (0.55 + 0.75 * rng.random())
+                clen = b.length * BARB_FRAC[gen] * env * (0.6 + 0.6 * rng.random())
+                if not dominant:
+                    clen *= 0.8
                 if clen < 3.0:
                     continue
-                ang = b.ang + side * (52.0 + 16.0 * rng.random()) * DEG
+                lo_a, hi_a = BARB_ANGLE[gen]
+                ang = b.ang + side * (lo_a + (hi_a - lo_a) * rng.random()) * DEG
+                # Crystal barbs stay nearly straight.
+                curl = (rng.random() - 0.5) * 0.002
                 born.append(Branch(
-                    nx, ny, ang, clen, b.gen + 1,
-                    b.width * 0.62, b.bright * 0.86,
-                    b.curv * 0.4 + side * rng.random() * 0.004,
-                    b.stop + rng.random() * 0.05, b.bid))
+                    nx, ny, ang, clen, gen + 1,
+                    b.width * BARB_WIDTH[gen], b.bright * BARB_BRIGHT[gen] * (0.8 + 0.2 * rng.random()),
+                    curl, b.stop + rng.random() * 0.05, b.bid, 0, side))
             # Occasional fork of a main stem into a second feather (fan-shaped growth).
             if b.gen == 0 and 0.12 < t < 0.7 and rng.random() < 0.05:
                 side = -1.0 if rng.random() < 0.5 else 1.0
                 rest = (b.length - b.travel) * (0.6 + 0.35 * rng.random())
                 fork = Branch(nx, ny, b.ang + side * (18.0 + 20.0 * rng.random()) * DEG,
                               rest, 0, b.width * 0.85, b.bright * 0.95,
-                              (rng.random() - 0.5) * 0.006, b.stop, b.bid)
+                              b.curv * (0.6 + 0.8 * rng.random()), b.stop, b.bid, 0, b.side)
                 born.append(fork)
         return True
 
@@ -360,54 +377,65 @@ def edge_field(depth, center_weight):
     return fn
 
 
-def seed_corner(g, rng, reach):
+def seed_spots(g, rng, cv, count, min_field, arm_len, start_lo, start_hi):
+    """Nucleation spots on the glass (dust, scratches): small stars of frost feathers."""
+    placed = 0
+    tries = 0
+    while placed < count and tries < count * 40:
+        tries += 1
+        x = rng.uniform(0.0, cv.w)
+        y = rng.uniform(0.0, cv.h)
+        if cv.field(x, y) < min_field:
+            continue
+        placed += 1
+        arms = rng.randint(3, 6)
+        base = rng.uniform(0.0, 2.0 * pi)
+        start = int(rng.uniform(start_lo, start_hi))
+        for i in range(arms):
+            ang = base + 2.0 * pi * i / arms + rng.uniform(-0.35, 0.35)
+            g.add_stem(x, y, ang, arm_len * rng.uniform(0.45, 1.0), width=rng.uniform(0.9, 1.2),
+                       bright=rng.uniform(0.65, 1.0), start=start + int(rng.uniform(0, 12)))
+
+
+def seed_corner(g, rng, cv, reach):
     span = TILE * reach
-    # Long stems from the very corner
+    # Stems from the very corner
     for _ in range(3):
-        ang = (45.0 + rng.uniform(-16.0, 16.0)) * DEG
-        g.add_stem(-2.0, -2.0, ang, span * rng.uniform(0.75, 1.0), width=1.5)
+        ang = (45.0 + rng.uniform(-30.0, 30.0)) * DEG
+        g.add_stem(-2.0, -2.0, ang, span * rng.uniform(0.45, 0.7), width=1.4)
     # Stems from the top and left border, leaning away from the corner
     for horizontal in (True, False):
         pos = rng.uniform(10.0, 30.0)
         while pos < span * 0.95:
             k = pos / span
             # Near the corner stems lean diagonally inward, further out they point straight in.
-            lean = (45.0 - 45.0 * k) * 0.6 + rng.uniform(-28.0, 28.0)
+            lean = (45.0 - 45.0 * k) * 0.6 + rng.uniform(-40.0, 40.0)
             if horizontal:
                 x, y = pos, -2.0
                 ang = (90.0 - lean) * DEG
             else:
                 x, y = -2.0, pos
                 ang = lean * DEG
-            length = span * (1.0 - 0.55 * k) * rng.uniform(0.45, 0.95)
-            g.add_stem(x, y, ang, length, width=rng.uniform(1.0, 1.4), bright=rng.uniform(0.7, 1.0),
+            length = span * (1.0 - 0.5 * k) * rng.uniform(0.22, 0.55)
+            g.add_stem(x, y, ang, length, width=rng.uniform(1.0, 1.35), bright=rng.uniform(0.7, 1.0),
                        start=int(rng.uniform(0, 25)))
-            pos += rng.uniform(26.0, 58.0)
-    # A few nucleation spots on the glass (dust, scratches) that start later
-    for _ in range(4):
-        r = span * rng.uniform(0.22, 0.55)
-        a = rng.uniform(15.0, 75.0) * DEG
-        cx = cos(a) * r
-        cy = sin(a) * r
-        arms = rng.randint(3, 5)
-        base = rng.uniform(0.0, 2.0 * pi)
-        for i in range(arms):
-            ang = base + 2.0 * pi * i / arms + rng.uniform(-0.3, 0.3)
-            g.add_stem(cx, cy, ang, span * rng.uniform(0.18, 0.36), width=1.0,
-                       bright=0.9, start=int(rng.uniform(40, 110)))
+            pos += rng.uniform(14.0, 30.0)
+    seed_spots(g, rng, cv, 14, 0.35, span * 0.28, 10, 140)
 
 
-def seed_edge(g, rng, w, reach_px, count_scale, start_spread):
+def seed_edge(g, rng, cv, reach_px, count_scale, start_spread, spots):
+    w = cv.w
     x = rng.uniform(0.05, 0.10) * w
     while x < w * 0.95:
         u = x / w
         weight = smoothstep(0.02, 0.22, u) * smoothstep(0.98, 0.78, u)
         if weight > 0.05:
-            ang = (90.0 + rng.uniform(-58.0, 58.0)) * DEG
-            g.add_stem(x, -2.0, ang, reach_px * rng.uniform(0.45, 1.0) * (0.5 + 0.5 * weight),
-                       width=rng.uniform(1.0, 1.45), bright=rng.uniform(0.7, 1.0),
+            ang = (90.0 + rng.uniform(-72.0, 72.0)) * DEG
+            g.add_stem(x, -2.0, ang, reach_px * rng.uniform(0.25, 0.6) * (0.5 + 0.5 * weight),
+                       width=rng.uniform(1.0, 1.35), bright=rng.uniform(0.7, 1.0),
                        start=int(rng.uniform(0, start_spread)))
-        x += rng.uniform(30.0, 64.0) / count_scale
+        x += rng.uniform(16.0, 34.0) / count_scale
+    seed_spots(g, rng, cv, spots, 0.35, reach_px * 0.3, 10, 120)
 
 
 def add_hoar(cv, edge_dist_fn, seed):
@@ -457,15 +485,17 @@ def box_blur(src, w, h, r):
 
 
 def composite(cv, haze):
-    """Premultiplied RGBA per canvas pixel: hoar, then fringe, then crystal core."""
+    """Premultiplied RGBA per canvas pixel: hoar, milky veil, fringe, crystal core."""
     n = cv.w * cv.h
     out = [None] * n
+    # Fine crystals scatter light: a soft milky veil over the feathers, not dark gaps.
+    veil = box_blur(box_blur(cv.core, cv.w, cv.h, 2), cv.w, cv.h, 2)
     hr, hg, hb = COLOR_HAZE
     fr, fg, fb = COLOR_FRINGE
     cr, cg, cb = COLOR_CORE
     for i in range(n):
         c = cv.core[i]
-        a_h = haze[i]
+        a_h = min(1.0, haze[i] + clamp(veil[i] * 1.3) * 0.30)
         a_f = cv.fringe[i] * 0.32 * (1.0 - c)
         a_c = c * 0.92
         r = hr * a_h
@@ -525,19 +555,19 @@ def build_tile(aspect, field_fn, seed, seeder, edge_dist_fn):
 def build_tiles():
     corner_a = build_tile(
         ASPECT_CORNER, corner_field(0.98), 101,
-        lambda g, rng, cv: seed_corner(g, rng, 0.98),
+        lambda g, rng, cv: seed_corner(g, rng, cv, 0.98),
         lambda x, y: min(x, y))
     corner_b = build_tile(
         ASPECT_CORNER, corner_field(0.92), 211,
-        lambda g, rng, cv: seed_corner(g, rng, 0.92),
+        lambda g, rng, cv: seed_corner(g, rng, cv, 0.92),
         lambda x, y: min(x, y))
     edge = build_tile(
         ASPECT_EDGE, edge_field(0.62, 0.35), 401,
-        lambda g, rng, cv: seed_edge(g, rng, cv.w, TILE * 0.6, 1.0, 30),
+        lambda g, rng, cv: seed_edge(g, rng, cv, TILE * 0.6, 1.0, 30, 8),
         lambda x, y: y)
     tendril = build_tile(
         ASPECT_TENDRIL, edge_field(0.92, 0.75), 601,
-        lambda g, rng, cv: seed_edge(g, rng, cv.w, TILE * 0.9, 0.85, 20),
+        lambda g, rng, cv: seed_edge(g, rng, cv, TILE * 0.9, 0.85, 20, 7),
         lambda x, y: y)
     return ((0, 0, corner_a), (1, 0, corner_b), (0, 1, edge), (1, 1, tendril))
 

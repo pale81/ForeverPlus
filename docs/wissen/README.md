@@ -16,7 +16,7 @@ Belegte Spielregeln (Klassen, Völker, Zauber, Forever-Abweichungen), damit sie 
 | Was ein Lehrer lehrt, ab welcher Stufe | `Data/TrainerSpells.lua` (bisher nur Schamane) |
 | Welche Menge einer Zutat ein Handwerksrezept direkt verbraucht | `SpellReagents` und `SkillLineAbility`, Forever-Build `1.60.1.71037` (geprüft am 30.11.2026), Quellen und Grenzen unter „Reagent uses“ in `DATA-SOURCES.md` |
 | Wie viele Stück eine Herstellung mindestens ergibt | `CraftingRecipeSchematic.quantityMin` in `Blizzard_APIDocumentationGenerated/TradeSkillUITypesDocumentation.lua`, Forever-Build `1.60.1.71037` (geprüft am 04.12.2026) |
-| Quests mit Klassen-, Volks-, Stufenbedingungen | `Data/Database.lua` (`requiredRaces`, `requiredClasses`, `requiredLevel`), `Data/QuestsEG.lua` |
+| Quests mit Klassen-, Volks-, Stufenbedingungen | `Data/Database.lua` (`startGate`), `Data/QuestsEG.lua`. Die alten Fraktionsmasken in `startGate` sind 77 für die Allianz und 178 für die Horde. Der [EG-Link-Questcache für Build 1.60.1.70938](https://github.com/JIVESCORP/eg-link-output-wowf/blob/30c3bb9c8e792208feab362357471603dc51e12e/data/wowf/1.60.1.70938/quests.enUS.json) belegt für Quest 92596 das Allianz-Bit des Hohen Ordens (32) und für Quest 92595 das Horde-Bit der Windformer (33). Geprüft am 09.12.2026. |
 | Beute von Gegnern, Händlerwaren | `Data/LootEG.lua`, `Data/VendorItemsEG.lua` |
 | Dungeons, Bosse, Stufen | `Data/Instances.lua`, `Data/DungeonJournal*.lua`, `Data/ZoneLevels.lua` |
 | Einstieg und Abschluss von Karten-Geheimnissen | `Data/MapDiscoveries.lua` und „Map discoveries“ in `DATA-SOURCES.md`. Belegt für WoW Forever, Stand 04.12.2026. Quest- und Gegenstands-IDs sind mit den dort verlinkten Forever-Datensätzen und `Data/QuestRewardsEG.lua` abgeglichen. |

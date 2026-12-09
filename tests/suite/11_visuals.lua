@@ -795,11 +795,87 @@ end)()
 	assert(not available(quest({ gate = 30 * 100000000000 }), lib), "level too low")
 	assert(not available(quest({ id = 7 }), lib), "completed quests are hidden")
 	assert(not available(quest({ id = 8 }), lib), "active quests are hidden")
+	assert(available(quest({ gate = 1 * 10000 }), lib) and not available(quest({ gate = 4 * 10000 }), lib),
+		"quest starts with specific race restrictions still filter by race")
 	assert(available(quest({ all = { 7 } }), lib) and not available(quest({ all = { 9 } }), lib), "all prerequisites needed")
 	assert(not available(quest({ any = { 9 } }), lib) and available(quest({ any = { 9, 7 } }), lib), "one of the alternatives")
 	assert(not available(quest({ excluded = { 8 } }), lib), "an active exclusive quest hides it")
 	assert(not available(quest({ parent = 5 }), lib), "needs the parent quest in the log")
 	print("quest starts OK")
+end)()
+;(function()
+	local symbols, private = ns.MapSymbols, ns.MapSymbolsPrivate
+	local worldMap = ns:GetModule("WorldMap")
+	local draw = uv(symbols.Refresh, "Draw")
+	local build = private.BuildQuestStarts
+	local savedFrames, savedBuilding = uv(draw, "frames"), uv(build, "questStartsBuilding")
+	local frames, jobs = {}, {}
+	local map, canvas = NewFrame("Frame"), NewFrame("Frame")
+	local faction, raceID, active, missingIndex = "Alliance", 95, nil, nil
+	map.GetCanvas = function() return canvas end
+	map.GetCanvasScale = function() return 1 end
+	map.GetMapID = function() return 2521 end
+	setuv(draw, "frames", frames)
+	setuv(build, "questStartsBuilding", false)
+
+	local function Flush()
+		while #jobs > 0 do table.remove(jobs, 1)() end
+	end
+	local function HasPin(id)
+		for _, frame in ipairs(frames) do
+			if frame:IsShown() and frame.symbol.kind == "questStart" then
+				for _, quest in ipairs(frame.symbol.data) do
+					if quest.id == id then return true end
+				end
+			end
+		end
+		return false
+	end
+	WithMocks({
+		{ _G, "WorldMapFrame", map }, { _G, "LibQuestieDB", MOCK_NIL },
+		{ _G, "UnitRace", function() return "Skyborne", "Skyborne", raceID end },
+		{ _G, "UnitFactionGroup", function() return faction end },
+		{ _G, "UnitLevel", function() return 6 end },
+		{ C_QuestLog, "IsQuestFlaggedCompleted", function(id) return id == 92472 end },
+		{ C_QuestLog, "GetLogIndexForQuestID", function(id) return id == active and 1 or missingIndex end },
+		{ C_Map, "GetMapInfo", function() return { mapType = Enum.UIMapType.Zone } end },
+		{ worldMap, "db", {} }, { private, "layer", MOCK_NIL }, { private, "used", 0 },
+		{ private, "questStarts", MOCK_NIL }, { private, "currentMap", MOCK_NIL },
+		{ ns.MapQuestAreas, "Apply", function() end }, { ns.MapGroupFocus, "Apply", function() end },
+		{ ns, "RunSliced", function(_, count, step, done)
+			local job = { Cancel = function(self) self.cancelled = true end }
+			jobs[#jobs + 1] = function()
+				for i = 1, count do
+					if job.cancelled then return end
+					step(i)
+				end
+				if not job.cancelled and done then done() end
+			end
+			return job
+		end },
+	}, function()
+		ns.SetOption("WorldMap", "questStarts", true)
+		Flush()
+		assert(HasPin(92596) and not HasPin(92595), "the Skyborne Alliance character sees the High Order start on Zephras Isle")
+		faction, raceID = "Horde", 96
+		symbols.Refresh()
+		Flush()
+		assert(HasPin(92595) and not HasPin(92596), "the Skyborne Horde character sees the Windshapers start on Zephras Isle")
+		active = 92595
+		symbols.Refresh()
+		Flush()
+		assert(not HasPin(92595), "an active quest does not have a start pin")
+		active, missingIndex = nil, 0
+		symbols.Refresh()
+		Flush()
+		assert(HasPin(92595), "a zero log index does not hide a quest that can be started")
+		ns.SetOption("WorldMap", "questStarts", false)
+		Flush()
+		assert(not HasPin(92595) and not HasPin(92596), "disabling quest starts removes the markers")
+	end)
+	setuv(build, "questStartsBuilding", savedBuilding)
+	setuv(draw, "frames", savedFrames)
+	print("world map quest start option with bundled Skyborne quest data OK")
 end)()
 -- Zeppelin and boat rides
 ;(function()

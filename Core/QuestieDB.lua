@@ -66,6 +66,18 @@ function QDB.Bundled()
 	return type(ns.BundledDatabaseAPI) == "table" and ns.BundledDatabaseAPI or nil
 end
 
+-- The bundled start gates encode faction-wide quests with the original
+-- Alliance and Horde race masks. Match those gates by faction, including Skyborne.
+local questStartFactions = { [77] = "Alliance", [178] = "Horde" }
+
+function QDB.MatchesQuestStartRace(requiredMask, raceMask, faction)
+	local requiredFaction = questStartFactions[requiredMask]
+	if requiredFaction and (faction == "Alliance" or faction == "Horde") then
+		return faction == requiredFaction
+	end
+	return requiredMask == 0 or not raceMask or math.floor(requiredMask / raceMask) % 2 == 1
+end
+
 -- Quest name in the client's language where the client knows the quest,
 -- otherwise QuestieDB's name.
 function QDB.QuestName(lib, questID)

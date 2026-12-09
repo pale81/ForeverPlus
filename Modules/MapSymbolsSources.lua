@@ -120,8 +120,17 @@ local function HasMaskBit(mask, bitValue)
 	return type(mask) == "number" and mask > 0 and math.floor(mask / bitValue) % 2 == 1
 end
 
+local function QuestCompleted(questID)
+	local completed = C_QuestLog.IsQuestFlaggedCompleted(questID)
+	return not ns.Secret(completed) and completed
+end
+
+local function QuestActive(questID)
+	return ns.Number(C_QuestLog.GetLogIndexForQuestID(questID), 0) > 0
+end
+
 local function CompletedOrActive(questID)
-	return C_QuestLog.IsQuestFlaggedCompleted(questID) or C_QuestLog.GetLogIndexForQuestID(questID) ~= nil
+	return QuestCompleted(questID) or QuestActive(questID)
 end
 
 local function CollectSkills(skills, ...)
@@ -139,25 +148,28 @@ local function CollectSkills(skills, ...)
 end
 
 local function PlayerQuestCriteria(lib)
-	local level = UnitLevel("player")
+	local level = ns.Number(UnitLevel("player"), 1)
 	local _, _, classID = UnitClass("player")
 	local _, _, raceID = UnitRace("player")
+	classID, raceID = ns.Number(classID), ns.Number(raceID)
+	local faction = UnitFactionGroup("player")
+	if ns.Secret(faction) then faction = nil end
 	local enum = type(lib) == "table" and lib.Enum
 	local raceMask = type(enum) == "table" and type(enum.raceMaskById) == "table" and enum.raceMaskById[raceID]
 	if not raceMask and raceID then raceMask = 2 ^ (raceID - 1) end
 	local classMask = classID and 2 ^ (classID - 1)
 	local skills = type(GetProfessions) == "function" and type(GetProfessionInfo) == "function"
 		and CollectSkills({}, GetProfessions()) or nil
-	return level, raceMask, classMask, skills
+	return level, raceMask, classMask, skills, faction
 end
 
-local function QuestStartAvailable(entry, lib, playerLevel, playerRaceMask, playerClassMask, playerSkills)
+local function QuestStartAvailable(entry, lib, playerLevel, playerRaceMask, playerClassMask, playerSkills, faction)
 	local quest = entry.data or entry
 	if CompletedOrActive(quest.id) then
 		return false
 	end
 	if playerLevel == nil then
-		playerLevel, playerRaceMask, playerClassMask, playerSkills = PlayerQuestCriteria(lib)
+		playerLevel, playerRaceMask, playerClassMask, playerSkills, faction = PlayerQuestCriteria(lib)
 	end
 	local gate = type(quest.gate) == "number" and quest.gate or 0
 	local requiredLevel = math.floor(gate / 100000000000)
@@ -169,7 +181,7 @@ local function QuestStartAvailable(entry, lib, playerLevel, playerRaceMask, play
 	end
 	local raceMask = math.floor((gate % 100000000) / 10000)
 	local classMask = gate % 10000
-	if raceMask ~= 0 and playerRaceMask and not HasMaskBit(raceMask, playerRaceMask) then
+	if not ns.QuestieDB.MatchesQuestStartRace(raceMask, playerRaceMask, faction) then
 		return false
 	end
 	if classMask ~= 0 and playerClassMask and not HasMaskBit(classMask, playerClassMask) then
@@ -186,7 +198,7 @@ local function QuestStartAvailable(entry, lib, playerLevel, playerRaceMask, play
 		local anyFound, anyCompleted = false, false
 		for _, id in ipairs(quest.any) do
 			anyFound = true
-			if C_QuestLog.IsQuestFlaggedCompleted(id) then
+			if QuestCompleted(id) then
 				anyCompleted = true
 				break
 			end
@@ -195,7 +207,7 @@ local function QuestStartAvailable(entry, lib, playerLevel, playerRaceMask, play
 	end
 	if quest.all then
 		for _, id in ipairs(quest.all) do
-			if not C_QuestLog.IsQuestFlaggedCompleted(id) then return false end
+			if not QuestCompleted(id) then return false end
 		end
 	end
 	if quest.excluded then
@@ -204,7 +216,7 @@ local function QuestStartAvailable(entry, lib, playerLevel, playerRaceMask, play
 		end
 	end
 	if quest.blockedBy and CompletedOrActive(quest.blockedBy) then return false end
-	if quest.parent and not C_QuestLog.GetLogIndexForQuestID(quest.parent) then return false end
+	if quest.parent and not QuestActive(quest.parent) then return false end
 	return true
 end
 
@@ -243,12 +255,11 @@ Symbols.AddSource(function(mapID, add)
 	local lib = ns.QuestieDB.Get()
 	if not lib then return end
 	local calendar = QuestCalendar.Read()
-	local playerLevel, playerRaceMask, playerClassMask, playerSkills = PlayerQuestCriteria(lib)
+	local playerLevel, playerRaceMask, playerClassMask, playerSkills, faction = PlayerQuestCriteria(lib)
 	local availability = {}
 	-- The discovery marker already shows these quest starts on the zone map.
 	local discoveries = db.discoveries and ns.MapDiscoveries[mapID]
 	if discoveries then
-		local faction = UnitFactionGroup("player")
 		for _, discovery in ipairs(discoveries) do
 			if discovery.replacesQuestStart and (not discovery.faction or discovery.faction == faction) then
 				for _, questID in ipairs(discovery.quests or {}) do
@@ -263,7 +274,7 @@ Symbols.AddSource(function(mapID, add)
 			local id = entry.data.id
 			local isAvailable = availability[id]
 			if isAvailable == nil then
-				isAvailable = QuestStartAvailable(entry, lib, playerLevel, playerRaceMask, playerClassMask, playerSkills)
+				isAvailable = QuestStartAvailable(entry, lib, playerLevel, playerRaceMask, playerClassMask, playerSkills, faction)
 				availability[id] = isAvailable
 			end
 			if isAvailable and QuestCalendar.Allows(calendar, id, zoneMapID) then

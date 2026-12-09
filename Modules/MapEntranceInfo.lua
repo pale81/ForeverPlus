@@ -163,6 +163,7 @@ local function PlayerCriteria(lib)
 	local _, _, raceID = UnitRace("player")
 	classID, raceID = ns.Number(classID), ns.Number(raceID)
 	local faction = UnitFactionGroup("player")
+	if ns.Secret(faction) then faction = nil end
 	local enum = type(lib) == "table" and lib.Enum
 	local raceMask = type(enum) == "table" and type(enum.raceMaskById) == "table" and raceID and enum.raceMaskById[raceID]
 	if not raceMask and raceID then
@@ -174,7 +175,7 @@ local function PlayerCriteria(lib)
 	return level, faction, classID, raceMask, classMask, skills
 end
 
-local function IsQuestAvailable(quest, bundled, calendar, playerLevel, raceMask, classMask, skills)
+local function IsQuestAvailable(quest, bundled, calendar, playerLevel, raceMask, classMask, skills, faction)
 	local id = quest[1]
 	if CompletedOrActive(id) then
 		return false
@@ -192,7 +193,7 @@ local function IsQuestAvailable(quest, bundled, calendar, playerLevel, raceMask,
 			end
 			local reqRace = math.floor((gate % 100000000) / 10000)
 			local reqClass = gate % 10000
-			if reqRace ~= 0 and raceMask and not HasMaskBit(reqRace, raceMask) then
+			if not ns.QuestieDB.MatchesQuestStartRace(reqRace, raceMask, faction) then
 				return false
 			end
 			if reqClass ~= 0 and classMask and not HasMaskBit(reqClass, classMask) then
@@ -305,7 +306,7 @@ function Info.QuestCounts(instanceID)
 			local logIndex = ns.Number(C_QuestLog.GetLogIndexForQuestID(questID), 0)
 			if logIndex > 0 then
 				inLog = inLog + 1
-			elseif IsQuestAvailable(quest, bundled, calendar, playerLevel, raceMask, classMask, skills) then
+			elseif IsQuestAvailable(quest, bundled, calendar, playerLevel, raceMask, classMask, skills, faction) then
 				available = available + 1
 			end
 		end
@@ -324,7 +325,7 @@ function Info.AvailableQuests(instanceID)
 	local unique = CharacterQuests(instanceID, entry, faction, classID)
 	local list = {}
 	for questID, quest in pairs(unique) do
-		if IsQuestAvailable(quest, bundled, calendar, playerLevel, raceMask, classMask, skills) then
+		if IsQuestAvailable(quest, bundled, calendar, playerLevel, raceMask, classMask, skills, faction) then
 			list[#list + 1] = {
 				id = questID,
 				level = quest[3],

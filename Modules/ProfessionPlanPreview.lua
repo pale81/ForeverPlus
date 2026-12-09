@@ -72,29 +72,26 @@ function ns.TryOnRecipe(link)
 	return dressUp and dressUp(link) and true or (dressUp ~= nil)
 end
 
-local recipeArrowColumns = setmetatable({}, { __mode = "k" })
-local RECIPE_ARROW_INSET = 9
-local RECIPE_ARROW_WIDTH = 10
+local RECIPE_ARROW_SIZE = 16
 
+-- Blizzard's recipe rows leave their right end free (only the lock of a disabled recipe sits there), so the
+-- comparison arrow gets full size there instead of the narrow gutter beside the scrollbar.
 local function CreateNativeRecipeArrow(frame)
-	-- The recipe list leaves a 20-point gutter at its right edge, including the 8-point scrollbar.
-	local scrollBox = frame:GetParent():GetParent()
-	local column = recipeArrowColumns[scrollBox]
-	if not column then
-		column = CreateFrame("Frame", nil, scrollBox:GetParent())
-		column:SetPoint("TOPLEFT", scrollBox, "TOPRIGHT", RECIPE_ARROW_INSET, 0)
-		column:SetPoint("BOTTOMRIGHT", scrollBox, "BOTTOMRIGHT", RECIPE_ARROW_INSET + RECIPE_ARROW_WIDTH, 0)
-		column:SetClipsChildren(true)
-		recipeArrowColumns[scrollBox] = column
-	end
-	local marker = CreateFrame("Frame", nil, column)
-	marker:SetSize(RECIPE_ARROW_WIDTH, 12)
-	-- The row ends at the scroll target's right padding. Keep the marker aligned as the row scrolls.
-	marker:SetPoint("LEFT", frame, "RIGHT", scrollBox:GetRightPadding() + RECIPE_ARROW_INSET, 0)
-	local arrow = marker:CreateTexture(nil, "OVERLAY")
+	local arrow = frame:CreateTexture(nil, "OVERLAY", nil, 3)
 	arrow:SetAtlas("bags-greenarrow")
-	arrow:SetAllPoints()
+	arrow:SetSize(RECIPE_ARROW_SIZE, RECIPE_ARROW_SIZE)
 	return arrow
+end
+
+-- Rows are recycled and the lock comes and goes with the recipe: anchor again on every update.
+local function PlaceNativeRecipeArrow(frame, arrow)
+	local locked = frame.LockedIcon
+	arrow:ClearAllPoints()
+	if locked and locked:IsShown() then
+		arrow:SetPoint("RIGHT", locked, "LEFT", -2, 0)
+	else
+		arrow:SetPoint("RIGHT", frame, "RIGHT", -4, 0)
+	end
 end
 
 local function CreateRecipeArrow(frame, label)
@@ -127,6 +124,9 @@ local function UpdateRecipeArrows(ticker)
 			if state then
 				local arrow = frame.fpArrow or CreateRecipeArrow(frame, label)
 				frame.fpArrow = arrow
+				if frame.fpPreviewRecipeID then
+					PlaceNativeRecipeArrow(frame, arrow)
+				end
 				ns.SetItemComparisonArrow(arrow, state)
 			elseif frame.fpArrow then
 				frame.fpArrow:Hide()
@@ -687,7 +687,7 @@ function ProfessionPlan.HookList()
 	Inject()
 end
 
--- The rows of the profession window's recipe list: a separate comparison column, Ctrl + click tries the
+-- The rows of the profession window's recipe list: a comparison arrow at the row's right end, Ctrl + click tries the
 -- product on (Blizzard's own Ctrl + click only links the recipe).
 local hoveredRow
 local OnRecipeRowShift

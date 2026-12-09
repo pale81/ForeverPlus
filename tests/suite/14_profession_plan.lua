@@ -173,25 +173,22 @@
 		"a recipe frame recycled as padding clears its visuals and tooltip data")
 	if not arrowTicker.cancelled then arrowTicker:Run() end
 
-	-- Native rows share the scrollbar gutter for their comparison markers.
-	local savedCreateFrame, overlays = CreateFrame, {}
-	local recipeList, scrollBox, scrollTarget = NewFrame("Frame"), NewFrame("Frame"), NewFrame("Frame")
-	scrollBox.GetParent = function() return recipeList end
-	scrollBox.GetRightPadding = function() return 5 end
-	scrollTarget.GetParent = function() return scrollBox end
-	CreateFrame = function(kind, _, parent)
-		local overlay = NewFrame(kind)
-		overlay.parent, overlay.points = parent, {}
-		overlay.SetPoint = function(self, ...) self.points[#self.points + 1] = { ... } end
-		overlay.SetSize = function(self, w, h) self.w, self.h = w, h end
-		overlay.SetClipsChildren = function(self, clips) self.clips = clips end
-		overlays[#overlays + 1] = overlay
-		return overlay
-	end
+	-- Native rows draw a full-size comparison arrow at their own right end, left of a lock if there is one.
+	local textures = {}
 	local function NativeRow()
 		local row = NewFrame("Button")
-		row.GetParent = function() return scrollTarget end
 		row.Label = NewFrame("FontString")
+		row.LockedIcon = NewFrame("Button")
+		row.LockedIcon:Hide()
+		row.CreateTexture = function(self, _, layer, _, subLevel)
+			local texture = NewFrame("Texture")
+			texture.owner, texture.layer, texture.subLevel = self, layer, subLevel
+			texture.SetSize = function(t, w, h) t.w, t.h = w, h end
+			texture.ClearAllPoints = function(t) t.points = {} end
+			texture.SetPoint = function(t, ...) t.points[#t.points + 1] = { ... } end
+			textures[#textures + 1] = texture
+			return texture
+		end
 		return setmetatable(row, getmetatable(frame))
 	end
 	local row, secondRow = NativeRow(), NativeRow()
@@ -200,38 +197,36 @@
 	init(row, hammerNode)
 	init(secondRow, hammerNode)
 	arrowTicker:Run()
-	local column, marker = overlays[1], nil
-	assert(#overlays == 3 and column.parent == recipeList and column.clips, "one clipped column for both rows")
-	assert(column.points[1][2] == scrollBox and column.points[1][3] == "TOPRIGHT" and column.points[1][4] == 9
-		and column.points[2][3] == "BOTTOMRIGHT" and column.points[2][4] == 19, "column spans the area beside the scrollbar")
-	for index = 2, 3 do
-		local overlay = overlays[index]
-		assert(overlay.parent == column and overlay.points[1][1] == "LEFT" and overlay.points[1][3] == "RIGHT"
-			and overlay.points[1][4] == scrollBox:GetRightPadding() + 9 and overlay.w == 10, "marker is outside the recipe row")
-		if overlay.points[1][2] == row then marker = overlay end
-	end
-	assert(marker and row.fpArrow:IsShown() and secondRow.fpArrow:IsShown(), "native rows have their own visible arrows")
+	local arrow = row.fpArrow
+	assert(#textures == 2 and arrow.owner == row and secondRow.fpArrow.owner == secondRow, "each row owns its arrow")
+	assert(arrow.w == 16 and arrow.h == 16 and arrow.layer == "OVERLAY" and arrow.subLevel == 3,
+		"the arrow is full size and above the selection overlay")
+	assert(#arrow.points == 1 and arrow.points[1][1] == "RIGHT" and arrow.points[1][2] == row
+		and arrow.points[1][3] == "RIGHT" and arrow.points[1][4] == -4, "the arrow sits at the row's right end")
+	assert(arrow:IsShown() and secondRow.fpArrow:IsShown(), "native rows have their own visible arrows")
 	row:Hide()
 	row:GetScript("OnHide")(row)
-	assert(not row.fpArrow:IsShown() and secondRow.fpArrow:IsShown(), "a hidden row clears only its own marker")
+	assert(not row.fpArrow:IsShown() and secondRow.fpArrow:IsShown(), "a hidden row clears only its own arrow")
 	row:Show()
 	row:GetScript("OnShow")(row)
 	arrowTicker:Run()
-	assert(row.fpArrow:IsShown() and #overlays == 3, "reopening restores the marker without allocating a new frame")
+	assert(row.fpArrow:IsShown() and row.fpArrow == arrow and #textures == 2, "reopening restores the arrow without a new texture")
+	row.LockedIcon:Show()
 	ns.RecipeUpgradeState = function() return "worse" end
 	init(row, hammerNode)
 	arrowTicker:Run()
-	assert(row.fpArrow:IsShown() and row.fpArrow.rotation == math.pi, "downgrades use the same column")
+	assert(row.fpArrow:IsShown() and row.fpArrow.rotation == math.pi, "downgrades use the same arrow")
+	assert(#arrow.points == 1 and arrow.points[1][2] == row.LockedIcon and arrow.points[1][3] == "LEFT",
+		"a recycled row with a lock moves the arrow left of the lock")
 	init(row, Node({ recipeInfo = { recipeID = 2000 } }))
-	assert(not row.fpArrow:IsShown(), "reusing a row clears the old marker immediately")
+	assert(not row.fpArrow:IsShown(), "reusing a row clears the old arrow immediately")
 	arrowTicker:Run()
-	assert(not row.fpArrow:IsShown(), "a recipe without an item leaves the comparison column empty")
+	assert(not row.fpArrow:IsShown(), "a recipe without an item leaves the arrow hidden")
 	init(row, hammerNode)
 	arrowTicker:Run()
 	P.db.preview = false
 	init(row, hammerNode)
-	assert(not row.fpArrow:IsShown(), "disabling recipe preview clears the marker on refresh")
-	CreateFrame = savedCreateFrame
+	assert(not row.fpArrow:IsShown(), "disabling recipe preview clears the arrow on refresh")
 
 	P.db.preview = savedPreview
 	C_Timer.NewTimer, C_Timer.NewTicker, ns.RecipeUpgradeState = savedTimer, savedTicker, savedUpgrade

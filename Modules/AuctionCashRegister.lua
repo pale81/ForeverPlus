@@ -460,6 +460,7 @@ function Auction:OnLogin()
 	self:RegisterEvent("MERCHANT_SHOW", recordMerchant)
 	self:RegisterEvent("MERCHANT_UPDATE", recordMerchant)
 	self:RegisterEvent("TRADE_SKILL_LIST_UPDATE", ns.Measured("Auction: crafted items", ReadCrafted))
+	self:RegisterEvent("MODIFIER_STATE_CHANGED", Auction.OnTrendShiftChanged)
 	if Auction.PrunePriceHistory then
 		ns.After("Auction: prune price history", 5, function()
 			Auction.PrunePriceHistory(ns.db and ns.db.auctionPrices, time())

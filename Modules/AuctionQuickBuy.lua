@@ -464,6 +464,15 @@ function Auction.RefreshTrendPanels()
 	end
 end
 
+function Auction.OnTrendShiftChanged(_, _, key)
+	if key ~= "LSHIFT" and key ~= "RSHIFT" then
+		return
+	end
+	if AuctionHouseFrame and AuctionHouseFrame.IsShown and AuctionHouseFrame:IsShown() then
+		Auction.RefreshTrendPanels()
+	end
+end
+
 local function HookBuyFrames()
 	local frame = AuctionHouseFrame
 	local cb = frame and frame.CommoditiesBuyFrame

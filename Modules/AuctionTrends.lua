@@ -315,9 +315,9 @@ function Auction.TrendTooltipLines(itemID, now)
 	return lines, stats
 end
 
--- Compact multi-line corridor text for the AH sell and buy detail panels.
+-- Compact multi-line corridor text for the AH sell and buy detail panels (Shift-only).
 function Auction.TrendPanelText(itemID, now)
-	if not (Auction.db and Auction.db.priceTrend) then
+	if not (Auction.db and Auction.db.priceTrend) or not IsShiftKeyDown() then
 		return nil
 	end
 	local lines = Auction.TrendTooltipLines(itemID, now or time())

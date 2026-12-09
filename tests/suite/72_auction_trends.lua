@@ -497,10 +497,14 @@
 		auction.RecordPrice(ns.db.auctionPrices, 99300, 150, now)
 		auction.db.priceTrend = true
 
+		local shiftHeld = false
+		IsShiftKeyDown = function() return shiftHeld end
+		assert(auction.TrendPanelText(99300, now) == nil, "TrendPanelText hidden without Shift")
+		shiftHeld = true
 		local panelText = auction.TrendPanelText(99300, now)
 		assert(panelText and panelText:find(ns.L.AUCTION_TREND_7D .. ":", 1, true)
 			and panelText:find(ns.L.AUCTION_CORRIDOR_30D .. ":", 1, true),
-			"TrendPanelText renders 7d trend and 30d corridor")
+			"TrendPanelText renders 7d trend and 30d corridor with Shift")
 		assert(auction.TrendPanelText(99301, now) == nil, "TrendPanelText nil without history")
 
 		local function trackStrings(frame)
@@ -538,6 +542,7 @@
 		iBuy.SetItemKey = function(self, key) self.itemKey = key end
 
 		AuctionHouseFrame = {
+			IsShown = function() return true end,
 			CommoditiesSellFrame = cSell,
 			ItemSellFrame = iSell,
 			CommoditiesBuyFrame = cBuy,
@@ -549,23 +554,40 @@
 		ns.AuctionPrivate.HookSellFrames()
 		ns.AuctionPrivate.HookBuyFrames()
 
+		-- Hidden without Shift
+		shiftHeld = false
 		cSell:SetItem({ id = 99300 })
 		iSell:SetItem({ id = 99300 })
 		cBuy:SetItemIDAndPrice(99300, 150)
 		iBuy:SetItemKey({ itemID = 99300 })
+		assert(lastText(cSell) == nil and lastText(iSell) == nil
+			and lastText(cBuy.BuyDisplay) == nil and lastText(iBuy) == nil,
+			"AH corridor panels stay hidden without Shift")
 
+		-- Live toggle on Shift press / release
+		shiftHeld = true
+		auction.OnTrendShiftChanged(nil, nil, "LSHIFT")
 		local csLabel, isLabel = lastText(cSell), lastText(iSell)
 		local cbLabel, ibLabel = lastText(cBuy.BuyDisplay), lastText(iBuy)
 		assert(csLabel and csLabel:IsShown() and csLabel._text:find(ns.L.AUCTION_TREND_7D, 1, true),
-			"CommoditiesSellFrame shows price corridor")
+			"CommoditiesSellFrame shows price corridor with Shift")
 		assert(isLabel and isLabel:IsShown() and isLabel._text:find(ns.L.AUCTION_CORRIDOR_30D, 1, true),
-			"ItemSellFrame shows price corridor")
+			"ItemSellFrame shows price corridor with Shift")
 		assert(cbLabel and cbLabel:IsShown() and cbLabel._text:find(ns.L.AUCTION_TREND_7D, 1, true),
-			"CommoditiesBuyFrame shows price corridor")
+			"CommoditiesBuyFrame shows price corridor with Shift")
 		assert(ibLabel and ibLabel:IsShown() and ibLabel._text:find(ns.L.AUCTION_CORRIDOR_30D, 1, true),
-			"ItemBuyFrame shows price corridor")
+			"ItemBuyFrame shows price corridor with Shift")
 
-		-- Option toggle hides and restores all 4 AH panels live
+		shiftHeld = false
+		auction.OnTrendShiftChanged(nil, nil, "LALT")
+		assert(csLabel:IsShown(), "non-Shift modifier does not toggle corridor")
+		auction.OnTrendShiftChanged(nil, nil, "RSHIFT")
+		assert(not csLabel:IsShown() and not isLabel:IsShown() and not cbLabel:IsShown() and not ibLabel:IsShown(),
+			"releasing Shift hides all AH corridor panels live")
+		shiftHeld = true
+		auction.OnTrendShiftChanged(nil, nil, "LSHIFT")
+
+		-- Option toggle hides and restores all 4 AH panels live while Shift is held
 		ns.SetOption("Auction", "priceTrend", false)
 		assert(not csLabel:IsShown() and not isLabel:IsShown() and not cbLabel:IsShown() and not ibLabel:IsShown(),
 			"toggling priceTrend off hides all AH corridor panels")

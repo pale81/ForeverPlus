@@ -558,7 +558,7 @@ function Quests:OnOptionChanged(key, value)
 			ns.ShowHiddenEnemyPlates(value, "Quests")
 		end
 		self:RefreshNameplates()
-	elseif key == "nameplateIcons" or key == "dropObjectives" then
+	elseif key == "nameplateIcons" or key == "dropObjectives" or key == "questMobArrowStyle" then
 		self:RefreshNameplates()
 	elseif key == "dungeonOfferIcons" then
 		P.RefreshDungeonOfferMap(false, true)
@@ -647,5 +647,7 @@ Quests.options = {
 	{ key = "nameplateIcons", type = "toggle", name = L.QUESTS_NAMEPLATE_ICONS, desc = L.QUESTS_NAMEPLATE_ICONS_DESC },
 	{ key = "dungeonOfferIcons", type = "toggle", name = L.QUESTS_DUNGEON_OFFER_ICONS, desc = L.QUESTS_DUNGEON_OFFER_ICONS_DESC },
 	{ key = "questMobArrow", type = "toggle", name = L.QUESTS_MOB_ARROW, desc = L.QUESTS_MOB_ARROW_DESC, new = true },
+	{ key = "questMobArrowStyle", type = "dropdown", name = L.QUESTS_MOB_ARROW_STYLE, desc = L.QUESTS_MOB_ARROW_STYLE_DESC,
+		parent = "questMobArrow", values = P.MarkerStyleValues, new = true },
 	{ key = "dropObjectives", type = "toggle", name = L.QUESTS_DROP_OBJECTIVES, desc = L.QUESTS_DROP_OBJECTIVES_DESC, new = true },
 }

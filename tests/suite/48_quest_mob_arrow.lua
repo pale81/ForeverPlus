@@ -17,7 +17,7 @@
 		GetCVar, SetCVar, C_NamePlate, _G.C_NamePlateManager, Enum.NamePlateType,
 		UnitExists, UnitIsFriend, UnitIsPlayer, UnitCanAttack, UnitGUID,
 		C_QuestLog.UnitIsRelatedToActiveQuest, C_TooltipInfo.GetUnit,
-		InCombatLockdown, issecretvalue, quests.db.questMobArrow, quests.db.nameplateIcons,
+		InCombatLockdown, issecretvalue, quests.db.questMobArrow, quests.db.nameplateIcons, quests.db.questMobArrowStyle,
 	}
 
 	local cvars = {
@@ -113,6 +113,60 @@
 	assert(qMarker and qMarker:IsShown() and qMarker.style == "arrow", "quest enemy shows arrow marker")
 	assert(not markers[normalPlate] or not markers[normalPlate]:IsShown(), "non-quest enemy has no marker")
 
+	-- 1b. Marker styles: pin by default, every style from the sheet or the old atlas, motion only where wanted.
+	assert(quests.defaults.questMobArrowStyle == "PIN", "quest pin is the default marker style")
+	assert(qMarker.arrowStyle == "PIN", "arrow mode starts with the default style")
+	local styleOpt
+	for _, opt in ipairs(quests.options) do
+		if opt.key == "questMobArrowStyle" then
+			styleOpt = opt
+			break
+		end
+	end
+	assert(styleOpt and styleOpt.type == "dropdown" and styleOpt.parent == "questMobArrow", "style dropdown sits under the arrow option")
+	local styleValues = styleOpt.values()
+	assert(#styleValues == 6 and styleValues[1][1] == "PIN", "six styles, quest pin first")
+	for _, entry in ipairs(styleValues) do
+		assert(type(entry[2]) == "string" and entry[2] ~= "", "every style has a label: " .. entry[1])
+	end
+
+	local tex, size = {}, {}
+	qMarker.Icon.SetTexture = function(_, file) tex.file, tex.atlas = file, nil end
+	qMarker.Icon.SetTexCoord = function(_, l, r, t, b) tex.coords = { l, r, t, b } end
+	qMarker.Icon.SetAtlas = function(_, atlas) tex.atlas, tex.file = atlas, nil end
+	qMarker.SetSize = function(_, w, h) size.w, size.h = w, h end
+	local function SetStyle(key)
+		quests.db.questMobArrowStyle = key
+		quests:OnOptionChanged("questMobArrowStyle", key)
+	end
+	local function Near(a, b) return math.abs(a - b) < 1e-9 end
+
+	SetStyle("CHEVRON")
+	assert(qMarker.style == "arrow" and qMarker.arrowStyle == "CHEVRON", "switching the option restyles shown markers")
+	assert(tex.file and tex.file:find("QuestMobMarkers", 1, true), "chevron comes from the marker sheet")
+	assert(Near(tex.coords[1], 0.5 + 1 / 512) and Near(tex.coords[2], 0.75 - 1 / 512)
+		and Near(tex.coords[3], 1 / 256) and Near(tex.coords[4], 0.5 - 1 / 256), "chevron uses tile (2, 0) with inset")
+	assert(size.w == 28 and qMarker.Bob, "chevron is 28 px and bobs")
+
+	local bob = { playing = true }
+	qMarker.Bob.IsPlaying = function() return bob.playing end
+	qMarker.Bob.Play = function() bob.playing = true end
+	qMarker.Bob.Stop = function() bob.playing = false end
+	SetStyle("EXCLAMATION")
+	assert(not bob.playing, "leaving the chevron stops the bob")
+	assert(Near(tex.coords[1], 1 / 512) and Near(tex.coords[3], 0.5 + 1 / 256), "exclamation uses tile (0, 1)")
+	assert(qMarker.Halo and qMarker.Halo:IsShown(), "exclamation shows its halo")
+
+	SetStyle("CLASSIC")
+	assert(tex.atlas == "NPE_ArrowDown" and size.w == 22, "classic keeps the previous small atlas arrow")
+	assert(not qMarker.Halo:IsShown(), "classic hides the halo")
+
+	SetStyle("BOGUS")
+	assert(qMarker.arrowStyle == "PIN" and Near(tex.coords[1], 0.25 + 1 / 512), "unknown saved style falls back to the pin")
+
+	SetStyle("EXCLAMATION")
+	qMarker.Icon.SetTexture, qMarker.Icon.SetTexCoord, qMarker.Icon.SetAtlas, qMarker.SetSize = nil, nil, nil, nil
+
 	-- Newly added enemy nameplate where Quests runs NAME_PLATE_UNIT_ADDED before WidgetsBubble hides it:
 	-- must still immediately use arrow mode instead of the offset nameplate icon.
 	local latePlate = MakePlate("nameplate4")
@@ -142,6 +196,8 @@
 	assert(questUF:GetAlpha() == 1 and not ns.IsPlateHidden(questPlate), "enemy UnitFrame is visible again")
 	assert(qMarker:IsShown() and qMarker.style == "icon" and lastMarkerText == "2/6",
 		"visible nameplate uses the standard quest icon and progress text")
+	-- rawget: the frame mock answers unknown keys with a placeholder
+	assert(not qMarker.Halo:IsShown() and rawget(qMarker, "arrowStyle") == nil, "nameplate icon mode drops the halo")
 
 	-- 3. Pressing V again re-enters hidden quest-arrow mode.
 	cvars.nameplateShowEnemies = "0"
@@ -179,5 +235,6 @@
 	GetCVar, SetCVar, C_NamePlate, _G.C_NamePlateManager, Enum.NamePlateType,
 		UnitExists, UnitIsFriend, UnitIsPlayer, UnitCanAttack, UnitGUID,
 		C_QuestLog.UnitIsRelatedToActiveQuest, C_TooltipInfo.GetUnit,
-		InCombatLockdown, issecretvalue, quests.db.questMobArrow, quests.db.nameplateIcons = unpack(saved, 1, 16)
+		InCombatLockdown, issecretvalue, quests.db.questMobArrow, quests.db.nameplateIcons,
+		quests.db.questMobArrowStyle = unpack(saved, 1, 17)
 end)()

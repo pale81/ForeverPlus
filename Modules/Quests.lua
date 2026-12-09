@@ -15,6 +15,7 @@ local Quests = ns:NewModule("Quests", {
 		nameplateIcons = true,
 		dungeonOfferIcons = true,
 		questMobArrow = false,
+		questMobArrowStyle = "PIN",
 		dropObjectives = true,
 		itemButton = true,
 		trackerSort = "default",
@@ -218,6 +219,106 @@ local QUEST_ARROW_ATLAS = "NPE_ArrowDown"
 Quests.unitIconPrefix = "|T" .. QUEST_ICON .. ":0|t "
 local markers = {} -- nameplate -> marker frame
 
+-- Arrow-mode styles: tile (col, row) in the 4x2 sheet from tools/build_quest_mob_markers.py;
+-- bob = gentle up and down, halo = pulsing light behind the symbol.
+local MARKER_SHEET = [[Interface\AddOns\ForeverPlus\Media\QuestMobMarkers.tga]]
+local MARKER_STYLES = {
+	{ key = "PIN", label = "QUESTS_MOB_ARROW_STYLE_PIN", col = 1, row = 0, size = 28 },
+	{ key = "ARROW", label = "QUESTS_MOB_ARROW_STYLE_ARROW", col = 0, row = 0, size = 28 },
+	{ key = "CHEVRON", label = "QUESTS_MOB_ARROW_STYLE_CHEVRON", col = 2, row = 0, size = 28, bob = true },
+	{ key = "DIAMOND", label = "QUESTS_MOB_ARROW_STYLE_DIAMOND", col = 3, row = 0, size = 26 },
+	{ key = "EXCLAMATION", label = "QUESTS_MOB_ARROW_STYLE_EXCLAMATION", col = 0, row = 1, size = 28, halo = true },
+	{ key = "CLASSIC", label = "QUESTS_MOB_ARROW_STYLE_CLASSIC", size = 22 },
+}
+local MARKER_STYLES_BY_KEY = {}
+for _, style in ipairs(MARKER_STYLES) do
+	MARKER_STYLES_BY_KEY[style.key] = style
+end
+local HALO_TILE = { col = 1, row = 1 }
+
+local function MarkerStyle(key)
+	return MARKER_STYLES_BY_KEY[key] or MARKER_STYLES_BY_KEY[Quests.defaults.questMobArrowStyle]
+end
+
+-- Texture coordinates of a sheet tile, inset by one texel against bleeding.
+local function SheetCoords(tile)
+	return tile.col / 4 + 1 / 512, (tile.col + 1) / 4 - 1 / 512, tile.row / 2 + 1 / 256, (tile.row + 1) / 2 - 1 / 256
+end
+
+local function MarkerStyleValues()
+	local values = {}
+	for _, style in ipairs(MARKER_STYLES) do
+		local icon
+		if style.col then
+			icon = ("|T%s:18:18:0:0:512:256:%d:%d:%d:%d|t "):format(MARKER_SHEET,
+				style.col * 128 + 1, (style.col + 1) * 128 - 1, style.row * 128 + 1, (style.row + 1) * 128 - 1)
+		elseif type(CreateAtlasMarkup) == "function" then
+			icon = CreateAtlasMarkup(QUEST_ARROW_ATLAS, 18, 18) .. " "
+		end
+		values[#values + 1] = { style.key, (icon or "") .. L[style.label] }
+	end
+	return values
+end
+P.MarkerStyleValues = MarkerStyleValues
+
+-- Starts the style's motion (bob or halo pulse) and stops the others; style nil stops all.
+local function SetMarkerMotion(marker, style)
+	if style and style.bob then
+		if not marker.Bob then
+			marker.Bob = marker.Icon:CreateAnimationGroup()
+			marker.Bob:SetLooping("BOUNCE")
+			local move = marker.Bob:CreateAnimation("Translation")
+			move:SetOffset(0, 4)
+			move:SetDuration(0.55)
+			move:SetSmoothing("IN_OUT")
+		end
+		if not marker.Bob:IsPlaying() then
+			marker.Bob:Play()
+		end
+	elseif marker.Bob then
+		marker.Bob:Stop()
+	end
+	if style and style.halo then
+		if not marker.Halo then
+			marker.Halo = marker:CreateTexture(nil, "ARTWORK")
+			marker.Halo:SetPoint("CENTER")
+			marker.Halo:SetTexture(MARKER_SHEET, nil, nil, "TRILINEAR")
+			marker.Halo:SetTexCoord(SheetCoords(HALO_TILE))
+			marker.Pulse = marker.Halo:CreateAnimationGroup()
+			marker.Pulse:SetLooping("BOUNCE")
+			local fade = marker.Pulse:CreateAnimation("Alpha")
+			fade:SetFromAlpha(0.35)
+			fade:SetToAlpha(1)
+			fade:SetDuration(0.8)
+			fade:SetSmoothing("IN_OUT")
+		end
+		marker.Halo:SetSize(style.size * 1.6, style.size * 1.6)
+		marker.Halo:Show()
+		if not marker.Pulse:IsPlaying() then
+			marker.Pulse:Play()
+		end
+	elseif marker.Halo then
+		marker.Pulse:Stop()
+		marker.Halo:Hide()
+	end
+end
+
+local function ApplyArrowStyle(marker, style)
+	marker:SetSize(style.size, style.size)
+	local icon = marker.Icon
+	if style.col then
+		icon:SetTexture(MARKER_SHEET, nil, nil, "TRILINEAR")
+		icon:SetTexCoord(SheetCoords(style))
+	elseif icon.SetAtlas then
+		icon:SetAtlas(QUEST_ARROW_ATLAS)
+	else
+		icon:SetTexture(QUEST_ICON)
+		icon:SetTexCoord(0, 1, 0, 1)
+	end
+	marker.arrowStyle = style.key
+	marker.style = "arrow"
+end
+
 local Secret = ns.Secret
 
 -- Whether a QuestPlayer line of the tooltip names the player. In a group the game lists every member's objectives
@@ -374,22 +475,17 @@ local function GetMarker(nameplate)
 end
 
 -- Vertically centred on the health bar, right of the level box if shown;
--- or a small yellow arrow above the unit when in arrow mode.
+-- or the chosen quest enemy symbol above the unit when in arrow mode.
 local function PlaceMarker(marker, nameplate, arrowMode, hiddenPlate)
 	local unitFrame = nameplate.UnitFrame
 	local health = unitFrame and unitFrame.HealthBarsContainer
 	marker:ClearAllPoints()
 	if arrowMode then
-		if marker.style ~= "arrow" then
-			marker:SetSize(22, 22)
-			if marker.Icon.SetAtlas then
-				marker.Icon:SetAtlas(QUEST_ARROW_ATLAS)
-			else
-				marker.Icon:SetTexture(QUEST_ICON)
-				marker.Icon:SetTexCoord(0, 1, 0, 1)
-			end
-			marker.style = "arrow"
+		local style = MarkerStyle(Quests.db.questMobArrowStyle)
+		if marker.style ~= "arrow" or marker.arrowStyle ~= style.key then
+			ApplyArrowStyle(marker, style)
 		end
+		SetMarkerMotion(marker, style)
 		if hiddenPlate or not health then
 			marker:SetPoint("BOTTOM", nameplate, "CENTER", 0, 2)
 		else
@@ -398,10 +494,12 @@ local function PlaceMarker(marker, nameplate, arrowMode, hiddenPlate)
 		return
 	end
 	if marker.style ~= "icon" then
+		SetMarkerMotion(marker, nil)
 		marker:SetSize(16, 16)
 		marker.Icon:SetTexture(QUEST_ICON)
 		marker.Icon:SetTexCoord(0, 1, 0, 1)
 		marker.style = "icon"
+		marker.arrowStyle = nil
 	end
 	if not health then
 		marker:SetPoint("LEFT", nameplate, "RIGHT", -2, 0)

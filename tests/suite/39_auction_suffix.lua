@@ -114,3 +114,47 @@
 	C_Item.IsEquippableItem, C_TooltipInfo.GetItemKey, C_TooltipInfo.GetHyperlink = savedEquippable, savedTipKey, savedTipLink
 	print("auction suffix and scan redraw OK")
 end)()
+-- Auction house: a scan that finds hits in every slice redraws Blizzard's list at most every half second
+;(function()
+	local A = ns:GetModule("Auction")
+	local F = A.Filter
+	local savedRating, savedAPI, savedAfter, savedClock, savedTime = ns.ItemLinkRating, C_AuctionHouse, C_Timer.After, debugprofilestop, GetTime
+	local savedCached = C_Item.IsItemDataCachedByID
+	local queue, clock, now, redraws = {}, 0, 100, 0
+	C_Timer.After = function(_, fn) queue[#queue + 1] = fn end
+	local function Tick() table.remove(queue, 1)() end
+	debugprofilestop = function() return clock end
+	GetTime = function() return now end
+	-- every rating costs 0.3 ms of the 0.5 ms slice: two rows per slice, each an upgrade
+	ns.ItemLinkRating = function(link)
+		clock = clock + 0.3
+		return tonumber(link:match("item:(%d+)")), "ok"
+	end
+	C_AuctionHouse = { HasFullBrowseResults = function() return true end, RequestMoreBrowseResults = function() end,
+		GetItemKeySampleLink = function(key) return "|Hitem:" .. key.itemID .. "|h" end }
+	C_Item.IsItemDataCachedByID = function() return true end
+	local rows, provider = {}, nil
+	for i = 1, 20 do rows[i] = { itemKey = { itemID = i }, minPrice = 10, totalQuantity = 1 } end
+	local frame = { browseResults = rows, IsShown = function() return true end,
+		ItemList = { getNumEntries = function() return 0 end, searchStartedFunc = function() return true end,
+			SetDataProvider = function(_, _, entry, count) provider = { entry = entry, count = count } end,
+			RefreshScrollFrame = function() redraws = redraws + 1 end } }
+	AuctionHouseFrame = { BrowseResultsFrame = frame }
+	A.db.vendorBuyFilter, A.db.scoreSort, A.db.scoreValueSort, A.db.hideVendorItems = false, true, false, false
+	F.Apply()
+	redraws = 0
+	provider.count()
+	for _ = 1, 40 do
+		if #queue > 0 then Tick() end
+	end
+	assert(F.State.judged == 20 and #F.State.list == 20, "the scan goes on while the redraw waits")
+	assert(redraws == 1, "within half a second only the first slice with hits redraws: " .. redraws)
+	now = now + 0.5
+	while #queue > 0 do Tick() end
+	assert(redraws == 2 and provider.count() == 20, "the owed redraw comes after half a second: " .. redraws)
+	A.db.scoreSort = false
+	F.Apply()
+	ns.ItemLinkRating, C_AuctionHouse, C_Timer.After, debugprofilestop, GetTime = savedRating, savedAPI, savedAfter, savedClock, savedTime
+	C_Item.IsItemDataCachedByID = savedCached
+	print("auction redraw throttle OK")
+end)()

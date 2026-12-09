@@ -21,6 +21,7 @@ local FILTER_NEAR_END = 8     -- rows before the end of the view that ask for mo
 local FILTER_RETRY = 2        -- seconds until a request without an answer is repeated
 local FILTER_BATCH = 150      -- rows judged per slice at most; the rest follows on the next frame
 local FILTER_BUDGET = 0.5     -- milliseconds per slice
+local REDRAW_INTERVAL = 0.5   -- seconds between redraws of Blizzard's list while the scan goes on (one costs ~4.5 ms)
 
 local filter = {
 	source = nil,      -- Blizzard's results table the view was built from
@@ -41,6 +42,7 @@ local filter = {
 local originalProvider
 local ownCount -- the view's count function while it is in place
 local refreshQueued, redrawOwed, refreshDelay, refreshGen = false, false, 0, 0
+local lastRedraw -- GetTime() of the last redraw in this search; nil: the first one may come at once
 
 -- The merchant price; 0 for an item that is loaded but has none, nil until its data is there.
 local function KnownVendorPrice(itemID)
@@ -348,7 +350,7 @@ local function ResetFilter()
 	filter.scanPending = false
 	filter.requests, filter.requestedAt, filter.capped = 0, -1, false
 	filter.searchId, filter.timerStarted = (filter.searchId or 0) + 1, false
-	redrawOwed = false
+	redrawOwed, lastRedraw = false, nil
 end
 
 local QueueRefresh -- below, after the paging
@@ -579,9 +581,15 @@ local Redraw = ns.Measured("Auction: list redraw", function(itemList)
 	end
 end)
 
+-- Seconds until the owed redraw may come: the first one of a search at once, then at most one per REDRAW_INTERVAL
+-- (seen in game: a scan finding hits in every slice redrew about 13 times a second, each over 4.5 ms).
+local function RedrawWait()
+	return lastRedraw and max(0, lastRedraw + REDRAW_INTERVAL - GetTime()) or 0
+end
+
 -- Continue the scan independently of Blizzard's redraw. A slice that changed the view redraws Blizzard's list on
--- the next frame, not in the same one (both together cost over 5 ms); a slice with no new hits keeps paging
--- without a redraw.
+-- the next frame, not in the same one (both together cost over 5 ms), and not sooner than RedrawWait allows; the
+-- scan goes on meanwhile. A slice with no new hits keeps paging without a redraw.
 function QueueRefresh(delay, redraw)
 	redrawOwed = redrawOwed or redraw or false
 	if refreshQueued and delay >= refreshDelay then
@@ -603,8 +611,8 @@ function QueueRefresh(delay, redraw)
 			end
 			return
 		end
-		if redrawOwed then
-			redrawOwed = false
+		if redrawOwed and RedrawWait() == 0 then
+			redrawOwed, lastRedraw = false, GetTime()
 			Redraw(browseFrame.ItemList)
 			PageFilter(browseFrame)
 			if filter.scanPending or filter.rerate or #filter.late > 0 then
@@ -618,7 +626,9 @@ function QueueRefresh(delay, redraw)
 		SyncFilter(browseFrame, true)
 		if list ~= filter.list or (#filter.list == 0 and not wasDone and FilterDone()) then
 			redrawOwed = true
-			QueueRefresh(0)
+		end
+		if redrawOwed then
+			QueueRefresh(RedrawWait())
 			return
 		end
 		PageFilter(browseFrame)

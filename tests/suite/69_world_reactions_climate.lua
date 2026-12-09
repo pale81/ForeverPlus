@@ -71,11 +71,23 @@
 	assert(regions and #regions == 8, "8 staggered frost/Eisblumen regions created")
 	assert(regions[1].shown == true, "primary corner Eisblumen visible early")
 	assert(regions[8].shown == false, "late-stage Eisblumen tendrils stay hidden early")
+	-- Crystals keep their full size; a growth mask centred on the corner creeps outward instead
+	local corner = regions[1]
+	assert(corner.mask ~= nil, "corner Eisblumen use a growth mask")
+	assert(math.abs(corner.lastH - 720 * 0.36) < 0.01 and math.abs(corner.lastW - corner.lastH) < 0.01,
+		"corner Eisblumen keep their full size while growing (no zoom)")
+	local cornerFullMask = 2 * math.sqrt(2) * corner.lastH * 0.66 / 0.56
+	local earlyMask = corner.lastMask
+	assert(earlyMask > 1 and earlyMask < cornerFullMask * 0.6, "frost front has only crept part of the way early")
 
 	-- Prolonged exposure (~2 min) grows all Eisblumen layers
 	P.AnimateClimate(110.0, 1280, 720, 1, 0.75)
 	assert(P.coldAlpha >= 0.99, "cold reaches full frost after prolonged snow exposure")
 	assert(regions[8].shown == true, "late-stage Eisblumen tendrils appear after long exposure")
+	assert(math.abs(corner.lastMask - cornerFullMask) < 1, "frost front uncovers the whole corner after long exposure")
+	local edgeH = 720 * 0.20
+	local edgeReach = math.sqrt((edgeH * 1.75 * 0.5) ^ 2 + edgeH ^ 2) * 0.66
+	assert(math.abs(regions[5].lastMask - 2 * edgeReach / 0.56) < 1, "edge frost front grows from the middle of the edge")
 
 	-- Going indoors cancels cold and thaws smoothly; campfire thaws faster than indoors
 	indoors = true

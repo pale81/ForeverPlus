@@ -6,8 +6,16 @@ local P = ns.WorldReactionsPrivate
 
 local Clamp, TEXTURE, TWO_PI, UV_EMBERS, UV_GLOW = P.Clamp, P.TEXTURE, P.TWO_PI, P.UV_EMBERS, P.UV_GLOW
 local mabs, mmax, mmin, mrandom, msin = P.mabs, P.mmax, P.mmin, P.mrandom, P.msin
+local msqrt = math.sqrt
 
 local FROST_TEXTURE = [[Interface\AddOns\ForeverPlus\Media\WorldReactionsFrost]]
+-- Disc with a ragged rim (tools/build_world_reactions_frost.py); centred on the corner/edge a
+-- piece grows from and enlarged over time, so a frost front creeps out and uncovers the crystals.
+local FROST_MASK = [[Interface\AddOns\ForeverPlus\Media\WorldReactionsFrostMask]]
+local FROST_MASK_FULL_RADIUS = 0.56 -- fully opaque inside this share of the mask's half size
+-- Measured on the generated texture: crystals and rime end within 65 % of the distance to the
+-- farthest texture point, so the front only needs to travel that far.
+local FROST_CONTENT_REACH = 0.66
 local FROST_PIXEL = 1 / 1024
 local UV_FROST_CORNER_A = { FROST_PIXEL, 0.5 - FROST_PIXEL, FROST_PIXEL, 0.5 - FROST_PIXEL }
 local UV_FROST_CORNER_B = { 0.5 + FROST_PIXEL, 1 - FROST_PIXEL, FROST_PIXEL, 0.5 - FROST_PIXEL }
@@ -41,18 +49,19 @@ local DUST_PARTICLE_COUNT = 10
 
 -- Staggered frosted-glass & Eisblumen layers: corners creep in first, then mid-edge
 -- rime, and finally delicate tendril sprays after prolonged exposure in the snow.
+-- Each texture keeps its full size; only its growth mask expands.
 local COLD_FROST_SPECS = {
 	-- 4 corners (1:1 aspect anchored to each screen corner so crystals never stretch on ultrawide)
-	{ point = "TOPLEFT",     uv = UV_FROST_CORNER_A, flipX = false, flipY = false, xOff = 0,     startAt = 0.00, fullAt = 0.58, minScale = 0.36, sizeH = 0.36, aspect = 1.00, alpha = 0.68, phase = 0.0 },
-	{ point = "TOPRIGHT",    uv = UV_FROST_CORNER_B, flipX = true,  flipY = false, xOff = 0,     startAt = 0.05, fullAt = 0.64, minScale = 0.34, sizeH = 0.35, aspect = 1.00, alpha = 0.66, phase = 1.6 },
-	{ point = "BOTTOMLEFT",  uv = UV_FROST_CORNER_B, flipX = false, flipY = true,  xOff = 0,     startAt = 0.08, fullAt = 0.68, minScale = 0.34, sizeH = 0.34, aspect = 1.00, alpha = 0.64, phase = 3.1 },
-	{ point = "BOTTOMRIGHT", uv = UV_FROST_CORNER_A, flipX = true,  flipY = true,  xOff = 0,     startAt = 0.03, fullAt = 0.62, minScale = 0.36, sizeH = 0.35, aspect = 1.00, alpha = 0.66, phase = 4.7 },
+	{ point = "TOPLEFT",     uv = UV_FROST_CORNER_A, flipX = false, flipY = false, xOff = 0,     startAt = 0.00, fullAt = 0.58, sizeH = 0.36, aspect = 1.00, alpha = 0.68, phase = 0.0 },
+	{ point = "TOPRIGHT",    uv = UV_FROST_CORNER_B, flipX = true,  flipY = false, xOff = 0,     startAt = 0.05, fullAt = 0.64, sizeH = 0.35, aspect = 1.00, alpha = 0.66, phase = 1.6 },
+	{ point = "BOTTOMLEFT",  uv = UV_FROST_CORNER_B, flipX = false, flipY = true,  xOff = 0,     startAt = 0.08, fullAt = 0.68, sizeH = 0.34, aspect = 1.00, alpha = 0.64, phase = 3.1 },
+	{ point = "BOTTOMRIGHT", uv = UV_FROST_CORNER_A, flipX = true,  flipY = true,  xOff = 0,     startAt = 0.03, fullAt = 0.62, sizeH = 0.35, aspect = 1.00, alpha = 0.66, phase = 4.7 },
 	-- 2 mid-edge frosted rims & ice-fern sprigs
-	{ point = "TOP",         uv = UV_FROST_EDGE,     flipX = false, flipY = false, xOff = -0.14, startAt = 0.24, fullAt = 0.82, minScale = 0.38, sizeH = 0.20, aspect = 1.75, alpha = 0.52, phase = 0.9 },
-	{ point = "BOTTOM",      uv = UV_FROST_EDGE,     flipX = true,  flipY = true,  xOff = 0.14,  startAt = 0.30, fullAt = 0.88, minScale = 0.38, sizeH = 0.19, aspect = 1.75, alpha = 0.48, phase = 2.4 },
+	{ point = "TOP",         uv = UV_FROST_EDGE,     flipX = false, flipY = false, xOff = -0.14, startAt = 0.24, fullAt = 0.82, sizeH = 0.20, aspect = 1.75, alpha = 0.52, phase = 0.9 },
+	{ point = "BOTTOM",      uv = UV_FROST_EDGE,     flipX = true,  flipY = true,  xOff = 0.14,  startAt = 0.30, fullAt = 0.88, sizeH = 0.19, aspect = 1.75, alpha = 0.48, phase = 2.4 },
 	-- 2 late-stage delicate Eisblumen tendril sprays
-	{ point = "TOP",         uv = UV_FROST_TENDRIL,  flipX = false, flipY = false, xOff = 0.18,  startAt = 0.50, fullAt = 1.00, minScale = 0.32, sizeH = 0.24, aspect = 1.15, alpha = 0.56, phase = 3.9 },
-	{ point = "BOTTOM",      uv = UV_FROST_TENDRIL,  flipX = true,  flipY = true,  xOff = -0.18, startAt = 0.56, fullAt = 1.00, minScale = 0.32, sizeH = 0.22, aspect = 1.15, alpha = 0.52, phase = 5.3 },
+	{ point = "TOP",         uv = UV_FROST_TENDRIL,  flipX = false, flipY = false, xOff = 0.18,  startAt = 0.50, fullAt = 1.00, sizeH = 0.24, aspect = 1.15, alpha = 0.56, phase = 3.9 },
+	{ point = "BOTTOM",      uv = UV_FROST_TENDRIL,  flipX = true,  flipY = true,  xOff = -0.18, startAt = 0.56, fullAt = 1.00, sizeH = 0.22, aspect = 1.15, alpha = 0.52, phase = 5.3 },
 }
 
 P.coldDesired = false
@@ -111,13 +120,20 @@ local function EnsureColdRegions()
 		tex:SetBlendMode("BLEND")
 		tex:SetVertexColor(1.0, 1.0, 1.0, 1.0)
 		tex:SetPoint(spec.point, overlay, spec.point, 0, 0)
+		local mask = overlay:CreateMaskTexture()
+		mask:SetTexture(FROST_MASK, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+		mask:SetPoint("CENTER", tex, spec.point, 0, 0)
+		mask:SetSize(1, 1)
+		tex:AddMaskTexture(mask)
 		tex:Hide()
 		coldFrostRegions[i] = {
 			texture = tex,
+			mask = mask,
 			spec = spec,
 			shown = false,
 			lastW = 0,
 			lastH = 0,
+			lastMask = 1,
 			lastOffX = nil,
 		}
 	end
@@ -347,16 +363,27 @@ function P.AnimateClimate(delta, w, h, uiScale, intensity)
 			local span = spec.fullAt - spec.startAt
 			local growth = span > 0 and Clamp((P.coldAlpha - spec.startAt) / span, 0, 1) or 0
 			if growth > 0.002 then
-				-- Ease-out physical growth from corners/edges + smoothstep opacity reveal
-				local sizeEase = growth * (2 - growth)
-				local alphaEase = growth * growth * (3 - 2 * growth)
-				local scale = spec.minScale + (1 - spec.minScale) * sizeEase
-				local targetH = h * spec.sizeH * scale
+				-- Frost front creeps out (ease-out) from the corner/edge; opacity only fades in at the start
+				local frontEase = growth * (2 - growth)
+				local fadeIn = Clamp(growth / 0.12, 0, 1)
+				local alphaEase = fadeIn * fadeIn * (3 - 2 * fadeIn)
+				local targetH = h * spec.sizeH
 				local targetW = targetH * spec.aspect
 				if mabs(targetW - region.lastW) >= 0.5 or mabs(targetH - region.lastH) >= 0.5 then
 					region.lastW = targetW
 					region.lastH = targetH
 					region.texture:SetSize(targetW, targetH)
+				end
+				-- Farthest texture point from the growth origin (corner, or middle of the edge)
+				local reachX = targetW
+				if spec.point == "TOP" or spec.point == "BOTTOM" then
+					reachX = targetW * 0.5
+				end
+				local reach = msqrt(reachX * reachX + targetH * targetH) * FROST_CONTENT_REACH
+				local maskSize = mmax(1, 2 * reach / FROST_MASK_FULL_RADIUS * frontEase)
+				if mabs(maskSize - region.lastMask) >= 0.5 then
+					region.lastMask = maskSize
+					region.mask:SetSize(maskSize, maskSize)
 				end
 				if spec.xOff ~= 0 then
 					local offX = w * spec.xOff

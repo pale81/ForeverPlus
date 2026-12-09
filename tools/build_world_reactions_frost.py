@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Build Media/WorldReactionsFrost.tga: window-frost Eisblumen for the cold climate reaction.
+"""Build Media/WorldReactionsFrost.tga: window-frost Eisblumen for the cold climate reaction,
+and Media/WorldReactionsFrostMask.tga: the growth-front mask that reveals them.
 
 1024x1024 RGBA, RLE-compressed TGA, drawn with BLEND. Four 512x512 tiles:
   (0, 0) u=0.0..0.5, v=0.0..0.5: corner frost anchored at the top-left corner (0, 0).
@@ -18,6 +19,11 @@ How it aims to look like real window frost instead of a sticker:
   - The edge tiles are stretched horizontally in game (aspect in COLD_FROST_SPECS of
     Modules/WorldReactionsClimate.lua); they are drawn on a wider canvas and squeezed so
     the crystals appear undistorted on screen.
+
+Growth mask (512x512, RLE): a disc with a ragged, grainy rim. In game its centre sits on
+the corner/edge a frost piece grows from and it is enlarged over time, so a creeping frost
+front uncovers the crystals instead of the whole picture zooming in. Opaque for radius
+< MASK_FULL_RADIUS (share of the half size), transparent near the border.
 """
 import random
 from math import cos, exp, floor, hypot, pi, sin
@@ -27,6 +33,10 @@ from struct import pack
 SIZE = 1024
 TILE = 512
 TARGET = Path(__file__).resolve().parent.parent / "Media/WorldReactionsFrost.tga"
+MASK_TARGET = Path(__file__).resolve().parent.parent / "Media/WorldReactionsFrostMask.tga"
+MASK_SIZE = 512
+# Must match FROST_MASK_FULL_RADIUS in Modules/WorldReactionsClimate.lua.
+MASK_FULL_RADIUS = 0.56
 
 # Must match the aspect values in COLD_FROST_SPECS (Modules/WorldReactionsClimate.lua).
 ASPECT_CORNER = 1.0
@@ -588,6 +598,40 @@ def write_tga(path):
     path.write_bytes(bytes(data))
 
 
+def mask_value(px, py):
+    half = MASK_SIZE / 2.0
+    dx = (px + 0.5 - half) / half
+    dy = (py + 0.5 - half) / half
+    r = hypot(dx, dy)
+    if r < 1e-6:
+        return 1.0
+    cx = dx / r
+    cy = dy / r
+    # Seamless around the circle: noise sampled on a ring.
+    lobes = fbm(cx * 3.4 + 11.0, cy * 3.4 + 7.0, 3, 901)
+    ripples = fbm(cx * 9.0 + 3.0, cy * 9.0 + 5.0, 2, 907)
+    # Narrow spikes: crystal tips running ahead of the front
+    spikes = smoothstep(0.55, 0.85, fbm(cx * 24.0 + 1.0, cy * 24.0 + 9.0, 2, 919))
+    front = 0.68 + 0.18 * lobes + 0.08 * (ripples - 0.5) + 0.09 * spikes
+    grain = fbm(px / 3.0, py / 3.0, 2, 911)
+    v = smoothstep(front + 0.012, front - 0.05, r + (grain - 0.5) * 0.07)
+    return v if r >= MASK_FULL_RADIUS else 1.0
+
+
+def write_mask(path):
+    data = bytearray(pack("<BBBHHBHHHHBB", 0, 0, 10, 0, 0, 0, 0, 0,
+                          MASK_SIZE, MASK_SIZE, 32, 0x28))
+    for py in range(MASK_SIZE):
+        row = []
+        for px in range(MASK_SIZE):
+            vi = int(round(clamp(mask_value(px, py)) * 255))
+            row.append(bytes((vi, vi, vi, vi)))
+        data += rle_row(row)
+    path.write_bytes(bytes(data))
+
+
 if __name__ == "__main__":
     write_tga(TARGET)
     print(f"Wrote {TARGET} ({TARGET.stat().st_size} bytes)")
+    write_mask(MASK_TARGET)
+    print(f"Wrote {MASK_TARGET} ({MASK_TARGET.stat().st_size} bytes)")

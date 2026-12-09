@@ -659,7 +659,7 @@ function Camera.State()
 	stateCache.mounted = Flag(IsMounted())
 	stateCache.indoors = Flag(IsIndoors())
 	stateCache.resting = Flag(IsResting())
-	stateCache.close = true
+	stateCache.close = not Flag(IsInInstance()) -- only in the open world, not in dungeons, raids or battlegrounds
 	stateCache.moving = ns.Number((GetUnitSpeed("player")), 0) > 0
 	return stateCache
 end

@@ -146,3 +146,17 @@
 	dialog.db.camera = saved[13]
 	print("camera writes spread over frames OK")
 end)()
+;(function()
+	-- "Close the rest of the time" only outside instances and raids.
+	local camera = ns:GetModule("Camera")
+	local savedInstance = rawget(_G, "IsInInstance")
+	local db = { close = true }
+	IsInInstance = function() return false, "none" end
+	assert(camera.Pick(camera.State(), db).key == "close", "close applies in the open world")
+	IsInInstance = function() return true, "raid" end
+	assert(camera.Pick(camera.State(), db).key == "outdoors", "close is off in a raid")
+	IsInInstance = function() return true, "party" end
+	assert(camera.Pick(camera.State(), db).key == "outdoors", "close is off in a dungeon")
+	IsInInstance = savedInstance
+	print("camera close only outside instances OK")
+end)()

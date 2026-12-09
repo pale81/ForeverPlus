@@ -568,14 +568,15 @@ end
 -- could replace, with a second comparison against Humanoids when different.
 -- False if it is unsuitable for comparison, nil while loading.
 -- Tooltips can include the item on its own; the fifth result flags a missing bag partner.
-local function CompareScores(link, showWithoutPartner)
+-- anyArmorType also rates an armor type without arrow (sell list of quest rewards).
+local function CompareScores(link, showWithoutPartner, anyArmorType)
 	partnerDependent, armorGain = false, 0
 	local _, _, _, equipLoc, _, classID, subClassID = C_Item.GetItemInfoInstant(link)
 	local slots = ns.EquipSlots(equipLoc)
 	if not slots or (classID == Enum.ItemClass.Weapon and IGNORED_WEAPONS[subClassID]) then
 		return false
 	end
-	local armorOK = IsBestArmorType(classID, subClassID, equipLoc, slots[1])
+	local armorOK = anyArmorType or IsBestArmorType(classID, subClassID, equipLoc, slots[1])
 	if not armorOK then
 		return armorOK
 	end

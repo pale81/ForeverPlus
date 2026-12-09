@@ -222,6 +222,36 @@ do
 		return block == "ok"
 	end
 
+	-- A lower armor type than the one worn in its slot gets no arrow (IsBestArmorType), but the same
+	-- rating still decides about the sell list. Nil while loading.
+	local function WorseLowerArmor(link)
+		local _, _, _, equipLoc, _, classID, subClassID = C_Item.GetItemInfoInstant(link)
+		local slots = ns.EquipSlots(equipLoc)
+		if not slots or classID ~= Enum.ItemClass.Armor or not subClassID or subClassID < P.ARMOR.Cloth then
+			return false
+		end
+		local worn = GetInventoryItemLink("player", slots[1])
+		if type(worn) ~= "string" or ns.Secret(worn) then
+			return false
+		end
+		local _, _, _, _, _, wornClass, wornSub = C_Item.GetItemInfoInstant(worn)
+		if wornClass ~= Enum.ItemClass.Armor or not wornSub or wornSub > P.ARMOR.Plate or subClassID >= wornSub then
+			return false
+		end
+		local score, equippedScore = CompareScores(link, false, true)
+		if score == nil then
+			return nil
+		end
+		if P.ScoreDirection(score, equippedScore) ~= "worse" then
+			return false
+		end
+		local block = LinkUseBlock(link)
+		if not block then
+			return nil
+		end
+		return block == "ok"
+	end
+
 	local function CheckWorseQuestReward(link, attempt)
 		if not Items.db or not Items.db.markWorseReward or type(link) ~= "string" or ns.Secret(link)
 			or not C_Item.IsEquippableItem(link) then
@@ -246,6 +276,14 @@ do
 			if noPartnerWorse == nil then
 				state = nil
 			elseif noPartnerWorse then
+				state = "worse"
+			end
+		end
+		if state == false then
+			local lowerWorse = WorseLowerArmor(link)
+			if lowerWorse == nil then
+				state = nil
+			elseif lowerWorse then
 				state = "worse"
 			end
 		end

@@ -273,3 +273,61 @@ end)()
 	setuv(getW, "weights", savedProfile)
 	print("tooltip arrows on all tooltips and Shift-only rating OK")
 end)()
+
+-- Worse soulbound quest reward in a lower armor type than the one worn (cloth gloves on a paladin in mail):
+-- no arrow, but the same rating still puts it on the sell list. Stats from the "Bierbefleckte Handschuhe" tooltip.
+;(function()
+	local isBest = upvalue(compare, "IsBestArmorType")
+	local playerClassFn = upvalue(isBest, "PlayerClass")
+	local savedClass, savedProfile = upvalue(playerClassFn, "playerClass"), upvalue(getW, "weights")
+	local savedLevel, savedExists, savedEquipped = UnitLevel, C_Item.DoesItemExist, GetInventoryItemLink
+	local savedEquippable, savedInstant, savedInfo = C_Item.IsEquippableItem, C_Item.GetItemInfoInstant, C_Item.GetItemInfo
+	local savedStats, savedTooltip, savedSpell = C_Item.GetItemStats, C_TooltipInfo.GetHyperlink, C_Item.GetItemSpell
+	local savedOption, savedPerChar, savedMessage = itemsMod.db.markWorseReward, itemsMod.db.junkPerCharacter, itemsMod.db.markMessage
+	local clear = ns.ItemsPrivate.ClearWeighCaches
+	local wornMail = "|cff1eff00|Hitem:90901::::::::24:::::::|h[Bronzene Stulpen mit Versilberung]|h|r"
+	local clothGloves = "|cff1eff00|Hitem:3565::::::::24:1486::11:::::::|h[Bierbefleckte Handschuhe]|h|r"
+	local goodCloth = "|cff1eff00|Hitem:90902::::::::24:::::::|h[Strong Cloth Gloves]|h|r"
+	ITEMS[wornMail] = { "INVTYPE_HAND", 4, 3, { RESISTANCE0_NAME = 118, ITEM_MOD_STRENGTH_SHORT = 4,
+		ITEM_MOD_STAMINA_SHORT = 4, ITEM_MOD_SPIRIT_SHORT = 3 }, 965 }
+	ITEMS[clothGloves] = { "INVTYPE_HAND", 4, 1, { RESISTANCE0_NAME = 21, ITEM_MOD_STRENGTH_SHORT = 3,
+		ITEM_MOD_STAMINA_SHORT = 3 }, 280 }
+	ITEMS[goodCloth] = { "INVTYPE_HAND", 4, 1, { RESISTANCE0_NAME = 30, ITEM_MOD_STRENGTH_SHORT = 40 }, 300 }
+	C_Item.GetItemInfoInstant = function(link)
+		local item = ITEMS[link]
+		return tonumber(link:match("item:(%d+)")), nil, nil, item[1], nil, item[2], item[3]
+	end
+	C_Item.GetItemInfo = function(link)
+		local item = ITEMS[link]
+		return "x", link, 2, 24, 22, nil, nil, 1, item[1], 1, item[5], item[2], item[3], 1
+	end
+	C_Item.GetItemStats = function(link) return ITEMS[link][4] end
+	C_Item.IsEquippableItem = function(link) return ITEMS[link] ~= nil end
+	C_Item.GetItemSpell = function() return nil end
+	C_TooltipInfo.GetHyperlink = function() return { lines = {} } end
+	C_Item.DoesItemExist = function() return true end
+	GetInventoryItemLink = function(_, slot) return slot == 10 and wornMail or nil end
+	UnitLevel = function() return 24 end
+	setuv(playerClassFn, "playerClass", "PALADIN")
+	setuv(getW, "weights", upvalue(getW, "WEIGHTS").PALADIN[3])
+	itemsMod.db.markWorseReward, itemsMod.db.junkPerCharacter, itemsMod.db.markMessage = true, false, false
+	itemsMod.db.junk[3565], itemsMod.db.junk[90902] = nil, nil
+	clear()
+
+	assert(ns.ItemLinkUpgradeState(clothGloves) == false, "cloth gloves get no arrow against worn mail")
+	assert(itemsMod.CheckWorseQuestReward(clothGloves) == true and itemsMod.db.junk[3565] == true,
+		"worse cloth quest reward goes on the sell list although mail is worn")
+	assert(itemsMod.CheckWorseQuestReward(goodCloth) == false and not itemsMod.db.junk[90902],
+		"cloth quest reward with the better rating stays off the sell list")
+
+	clear()
+	itemsMod.db.junk[3565], itemsMod.db.junk[90902] = nil, nil
+	ITEMS[wornMail], ITEMS[clothGloves], ITEMS[goodCloth] = nil, nil, nil
+	setuv(playerClassFn, "playerClass", savedClass)
+	setuv(getW, "weights", savedProfile)
+	UnitLevel, C_Item.DoesItemExist, GetInventoryItemLink = savedLevel, savedExists, savedEquipped
+	C_Item.IsEquippableItem, C_Item.GetItemInfoInstant, C_Item.GetItemInfo = savedEquippable, savedInstant, savedInfo
+	C_Item.GetItemStats, C_TooltipInfo.GetHyperlink, C_Item.GetItemSpell = savedStats, savedTooltip, savedSpell
+	itemsMod.db.markWorseReward, itemsMod.db.junkPerCharacter, itemsMod.db.markMessage = savedOption, savedPerChar, savedMessage
+	print("worse quest reward in a lower armor type goes on the sell list OK")
+end)()

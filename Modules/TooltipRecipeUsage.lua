@@ -115,7 +115,8 @@ local SKILLUP_ATLAS = {
 }
 
 local SKILLUP_TAG_PATTERN = "%s*|A:Professions%-Icon%-Skill%-[^|]+|a$"
-local scanTimer
+local scanTimer, scanTicker
+local SCAN_BUDGET = 0.5 -- ms per frame, plus at most one recipe
 
 local function NormalizeDifficulty(relativeDifficulty)
 	local difficulty = Enum and Enum.TradeskillRelativeDifficulty
@@ -203,54 +204,89 @@ local function IsOwnProfessionWindow()
 	return true
 end
 
-local function ScanSkillUpReagents()
-	if not Tooltip.cdb or not IsOwnProfessionWindow() then
+local function CurrentSkillLine()
+	if not IsOwnProfessionWindow() then
 		return
 	end
 	local profInfo = C_TradeSkillUI.GetBaseProfessionInfo and C_TradeSkillUI.GetBaseProfessionInfo()
-	local skillLineID = type(profInfo) == "table" and not P.IsSecretData(profInfo) and ns.Number(profInfo.professionID)
-	if not skillLineID then
-		return
+	if type(profInfo) == "table" and not P.IsSecretData(profInfo) then
+		return ns.Number(profInfo.professionID)
 	end
-	local saved = Tooltip.cdb.skillUpReagents
-	if type(saved) ~= "table" then
-		saved = {}
-		Tooltip.cdb.skillUpReagents = saved
+end
+
+local function CancelSkillUpScan()
+	if scanTimer then
+		scanTimer:Cancel()
+		scanTimer = nil
 	end
-	local reagents = {}
-	local ids = C_TradeSkillUI.GetAllRecipeIDs() or {}
-	for _, recipeID in ipairs(ids) do
-		local info = C_TradeSkillUI.GetRecipeInfo(recipeID)
-		local diff = type(info) == "table" and not P.IsSecretData(info)
-			and info.learned and info.canSkillUp and info.craftable ~= false
-			and not info.disabled and not info.isRecraft and not info.isGatheringRecipe
-			and NormalizeDifficulty(info.relativeDifficulty)
-		if diff then
-			local schematic = C_TradeSkillUI.GetRecipeSchematic(recipeID, false)
-			local slots = type(schematic) == "table" and not P.IsSecretData(schematic) and schematic.reagentSlotSchematics
-			if type(slots) == "table" then
-				for _, slot in ipairs(slots) do
-					local qty = ns.Number(slot.quantityRequired)
-					if slot.required and qty and qty > 0 and type(slot.reagents) == "table" then
-						for _, reagent in ipairs(slot.reagents) do
-							local itemID = ns.Number(reagent.itemID)
-							if itemID and (reagents[itemID] == nil or diff < reagents[itemID]) then
-								reagents[itemID] = diff
-							end
-						end
-					end
+	if scanTicker then
+		scanTicker:Cancel()
+		scanTicker = nil
+	end
+end
+
+local function ReadSkillUpRecipe(reagents, recipeID)
+	local info = recipeID and C_TradeSkillUI.GetRecipeInfo(recipeID)
+	if type(info) ~= "table" or P.IsSecretData(info) then
+		return false
+	end
+	local diff = info.learned and info.canSkillUp and info.craftable ~= false
+		and not info.disabled and not info.isRecraft and not info.isGatheringRecipe
+		and NormalizeDifficulty(info.relativeDifficulty)
+	if not diff then
+		return true
+	end
+	local schematic = C_TradeSkillUI.GetRecipeSchematic(recipeID, false)
+	local slots = type(schematic) == "table" and not P.IsSecretData(schematic) and schematic.reagentSlotSchematics
+	if type(slots) ~= "table" or P.IsSecretData(slots) then
+		return false
+	end
+	for _, slot in ipairs(slots) do
+		local qty = ns.Number(slot.quantityRequired)
+		if slot.required and qty and qty > 0 and type(slot.reagents) == "table" then
+			for _, reagent in ipairs(slot.reagents) do
+				local itemID = ns.Number(reagent.itemID)
+				if itemID and (reagents[itemID] == nil or diff < reagents[itemID]) then
+					reagents[itemID] = diff
 				end
 			end
 		end
 	end
-	saved[skillLineID] = reagents
+	return true
+end
+
+local function ScanSkillUpReagents()
+	local skillLineID = Tooltip.db.reagentSkillUp and Tooltip.cdb and CurrentSkillLine()
+	if not skillLineID then
+		return
+	end
+	local ids = C_TradeSkillUI.GetAllRecipeIDs()
+	if type(ids) ~= "table" or P.IsSecretData(ids) then
+		return
+	end
+	local reagents = {}
+	local count, completed = #ids, 0
+	scanTicker = ns.RunSliced("Tooltip: skill-up reagents", count, function(index)
+		if ReadSkillUpRecipe(reagents, ns.Number(ids[index])) then
+			completed = completed + 1
+		end
+	end, function()
+		scanTicker = nil
+		if completed ~= count or not Tooltip.db.reagentSkillUp or CurrentSkillLine() ~= skillLineID then
+			return
+		end
+		local saved = Tooltip.cdb.skillUpReagents
+		if type(saved) ~= "table" then
+			saved = {}
+			Tooltip.cdb.skillUpReagents = saved
+		end
+		saved[skillLineID] = reagents
+	end, SCAN_BUDGET)
 end
 
 local function ScheduleSkillUpScan()
-	if scanTimer then
-		scanTimer:Cancel()
-	end
-	scanTimer = ns.NewTimer("Tooltip: skill-up reagents", 0.15, function()
+	CancelSkillUpScan()
+	scanTimer = ns.NewTimer("Tooltip: start skill-up reagent scan", 0.15, function()
 		scanTimer = nil
 		ScanSkillUpReagents()
 	end)
@@ -314,5 +350,6 @@ end
 
 P.ScanSkillUpReagents = ScanSkillUpReagents
 P.ScheduleSkillUpScan = ScheduleSkillUpScan
+P.CancelSkillUpScan = CancelSkillUpScan
 P.PruneSkillUpProfessions = PruneSkillUpProfessions
 P.BestReagentSkillUp = BestReagentSkillUp

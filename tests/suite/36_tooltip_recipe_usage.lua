@@ -177,12 +177,14 @@ end)();
 	}
 
 	module.cdb.skillUpReagents = {}
+	module.db.reagentSkillUp = true
 	linked = true
 	P.ScanSkillUpReagents()
 	assert(module.cdb.skillUpReagents[164] == nil, "linked profession window is ignored")
 
 	linked = false
-	P.ScanSkillUpReagents()
+	WithMocks({ { _G, "RUN_TICKERS", true } }, P.ScanSkillUpReagents)
+	P.CancelSkillUpScan()
 	local bs = module.cdb.skillUpReagents[164]
 	assert(bs and bs[2770] == 1 and bs[2771] == 1 and bs[2772] == 0, "best difficulty per reagent is stored")
 	assert(bs[9999] == nil and bs[3858] == nil and bs[10620] == nil and bs[2775] == nil,

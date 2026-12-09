@@ -915,7 +915,8 @@ end)()
 	local tooltip = ns:GetModule("Tooltip")
 	local eventFrame = uv(ns.RegisterEvent, "eventFrame")
 	local dispatch = eventFrame:GetScript("OnEvent")
-	local tradeSkill, timers = {}, {}
+	local tradeSkill, timers, slices = {}, {}, {}
+	local clock, recipeReads, professionID = 0, 0, 164
 	local savedReagents = { [171] = { [2447] = 1 } }
 	WithMocks({
 		{ _G, "C_TradeSkillUI", tradeSkill },
@@ -923,6 +924,12 @@ end)()
 		{ _G, "ItemRefTooltip", NewFrame("GameTooltip") },
 		{ tooltip.cdb, "skillUpReagents", savedReagents },
 		{ tooltip.db, "reagentSkillUp", true },
+		{ _G, "debugprofilestop", function() return clock end },
+		{ C_Timer, "NewTicker", function(_, callback)
+			local ticker = { run = callback, Cancel = function(self) self.cancelled = true end }
+			slices[#slices + 1] = ticker
+			return ticker
+		end },
 		{ C_Timer, "NewTimer", function(seconds, callback)
 			assert(seconds == 0.15 and type(callback) == "function", "profession scan needs a 0.15-second timer")
 			local timer = { run = callback, Cancel = function(self) self.cancelled = true end }
@@ -937,9 +944,10 @@ end)()
 			"rapid profession events leave only the latest scan pending")
 		assert(not savedReagents[164], "the scan waits for the timer")
 
-		tradeSkill.GetBaseProfessionInfo = function() return { professionID = 164 } end
-		tradeSkill.GetAllRecipeIDs = function() return { 2660 } end
+		tradeSkill.GetBaseProfessionInfo = function() return { professionID = professionID } end
+		tradeSkill.GetAllRecipeIDs = function() return { 2660, 2661 } end
 		tradeSkill.GetRecipeInfo = function()
+			recipeReads, clock = recipeReads + 1, clock + 0.6
 			local difficulty = Enum.TradeskillRelativeDifficulty
 			return { learned = true, canSkillUp = true, relativeDifficulty = difficulty and difficulty.Optimal or 0 }
 		end
@@ -947,18 +955,44 @@ end)()
 			return { reagentSlotSchematics = { { required = true, quantityRequired = 1, reagents = { { itemID = 2835 } } } } }
 		end
 		timers[3].run()
+		slices[1]:run()
+		assert(recipeReads == 1 and not savedReagents[164], "a slow recipe yields without saving partial results")
+		professionID = 171
+		dispatch(eventFrame, "TRADE_SKILL_DATA_SOURCE_CHANGED")
+		assert(slices[1].cancelled and savedReagents[171][2447] == 1, "profession switch cancels the old scan")
+		professionID = 164
+		timers[4].run()
+		while not slices[2].cancelled do slices[2]:run() end
 		assert(savedReagents[164] and savedReagents[164][2835] == 0 and savedReagents[171][2447] == 1,
-			"the timer scans the current profession and preserves the previous profession")
+			"the completed scan replaces only the current profession")
+		dispatch(eventFrame, "TRADE_SKILL_LIST_UPDATE")
+		timers[5].run()
+		local closingSlice = slices[#slices]
+		closingSlice:run()
+		dispatch(eventFrame, "TRADE_SKILL_CLOSE")
+		assert(closingSlice.cancelled, "closing cancels the in-flight scan")
+		assert(savedReagents[164][2835] == 0, "closing keeps the last completed scan")
+		local fullScan, readRecipe = savedReagents[164], tradeSkill.GetRecipeInfo
+		for _, failure in ipairs({ function() end, function() error("recipe unavailable") end }) do
+			tradeSkill.GetRecipeInfo = function(id) if id == 2660 then return readRecipe() end return failure() end
+			dispatch(eventFrame, "TRADE_SKILL_SHOW")
+			timers[#timers].run()
+			local incompleteSlice = slices[#slices]
+			while not incompleteSlice.cancelled do pcall(incompleteSlice.run, incompleteSlice) end
+			assert(savedReagents[164] == fullScan, "missing recipe data keeps the completed reagent list")
+		end
 
+		dispatch(eventFrame, "TRADE_SKILL_SHOW")
 		tooltip.db.reagentSkillUp = false
 		tooltip:OnOptionChanged("reagentSkillUp")
+		assert(timers[8].cancelled, "disabling cancels a pending scan")
 		wipe(tradeSkill)
 		dispatch(eventFrame, "TRADE_SKILL_LIST_UPDATE")
-		assert(#timers == 3, "the disabled option stops scheduling scans")
+		assert(#timers == 8, "the disabled option stops scheduling scans")
 		tooltip.db.reagentSkillUp = true
 		tooltip:OnOptionChanged("reagentSkillUp")
-		assert(#timers == 4 and not timers[3].cancelled, "re-enabling schedules a fresh scan")
-		timers[4].run()
+		assert(#timers == 9, "re-enabling schedules a fresh scan")
+		timers[9].run()
 	end)
 	print("Profession tooltip scan timer OK")
 end)()

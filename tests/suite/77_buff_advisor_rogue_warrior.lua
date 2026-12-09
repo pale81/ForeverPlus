@@ -416,6 +416,13 @@
 	local realCUnitAuras = C_UnitAuras
 	local realCSpellBook = C_SpellBook
 	MockGlobals({ StanceBar = { actionButtons = { btnBattle, btnDef, btnZerk } } })
+	local reads = 0
+	local readNodes = C_Traits.GetTreeNodes
+	C_Traits.GetTreeNodes = function(treeID)
+		reads = reads + 1
+		return readNodes(treeID)
+	end
+	talents = { [12319] = 1 }
 	visuals.db.warriorRecommendations = true
 	activeStance, resting, inCombat = 2457, false, false -- in Battle, Fury wants Berserker
 	advisor.Invalidate()
@@ -424,6 +431,25 @@
 		"Fury Warrior in Battle Stance highlights Berserker Stance on StanceBar")
 	assert(not (advisor.WarriorGlows[btnBattle] and advisor.WarriorGlows[btnBattle]:IsShown()),
 		"non-recommended stance button does not glow")
+	local watch = uv(advisor.UpdateWarriorWatch, "warriorWatch")
+	local handler = watch:GetScript("OnEvent")
+	WithMocks({ { ns, "After", function(_, _, callback) callback() end } }, function()
+		local before = reads
+		handler(watch, "UNIT_STATS")
+		handler(watch, "UPDATE_SHAPESHIFT_FORM")
+		assert(reads == before, "stat and stance updates reuse talent ranks")
+		talents[12319] = 2
+		handler(watch, "TRAIT_CONFIG_UPDATED")
+		assert(reads == before + 1, "a talent change refreshes cached talent ranks")
+		local readNode = C_Traits.GetNodeInfo
+		WithMocks({ { C_Traits, "GetNodeInfo", function() return nil end } }, function()
+			handler(watch, "TRAIT_CONFIG_UPDATED")
+		end)
+		assert(C_Traits.GetNodeInfo == readNode)
+		handler(watch, "ACTIONBAR_SLOT_CHANGED")
+		assert(reads == before + 3, "recovered talent data is read even after a bar-only update")
+	end)
+	C_Traits.GetTreeNodes = readNodes
 	activeStance = 2458
 	advisor.UpdateWarriorWatch()
 	assert(not advisor.WarriorGlows[btnZerk]:IsShown(), "switching into recommended stance clears glow")

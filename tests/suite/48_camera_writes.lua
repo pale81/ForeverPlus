@@ -23,8 +23,12 @@
 	GetCVar = function(k) return cvars[k] end
 	SetCVar = function(k, v)
 		writes = writes + 1
-		if cvars[k] == tostring(v) then sameValue[#sameValue + 1] = k end
-		cvars[k] = tostring(v)
+		if math.abs(tonumber(cvars[k]) - tonumber(v)) < 0.000001 then sameValue[#sameValue + 1] = k end
+		if k == "test_cameraDynamicPitchBaseFovPad" and tonumber(v) == 0.08 then
+			cvars[k] = "0.079999998"
+		else
+			cvars[k] = tostring(v)
+		end
 	end
 	GetCameraZoom = function() return zoom end
 	CameraZoomOut = function(d) zoom = zoom + d end
@@ -57,8 +61,9 @@
 	camera.OnDialogChanged()
 	assert(writes <= 1, "opening the bubble writes one setting at once, the rest in the next frames: " .. writes)
 	assert(Pump(0.1) <= 1, "the blend towards the bubble writes at most one setting per frame")
-	assert(cvars.test_cameraOverShoulder == "1" and cvars.test_cameraDynamicPitchBaseFovPad == "0.08",
+	assert(cvars.test_cameraOverShoulder == "1" and cvars.test_cameraDynamicPitchBaseFovPad == "0.079999998",
 		"the bubble framing is reached")
+	assert(#sameValue == 0, "client rounding does not repeatedly write the same camera setting")
 
 	-- One long frame: the blend is due to end at once, shoulder and pad both still have to move.
 	activeKind = nil
@@ -96,7 +101,7 @@
 	assert(cvars.CameraKeepCharacterCentered == "0" and cvars.test_cameraDynamicPitch == "1",
 		"a bubble during the restore turns the action camera back on")
 	Pump(0.1)
-	assert(cvars.test_cameraOverShoulder == "1" and cvars.test_cameraDynamicPitchBaseFovPad == "0.08",
+	assert(cvars.test_cameraOverShoulder == "1" and cvars.test_cameraDynamicPitchBaseFovPad == "0.079999998",
 		"and reaches its framing")
 	activeKind = nil
 	camera.OnDialogChanged()

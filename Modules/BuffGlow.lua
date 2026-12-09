@@ -372,8 +372,26 @@ end
 -- Warrior stance recommendation on the stance and action bars (BuffAdvisor).
 ---------------------------------------------------------------------------
 local warriorWatch, warriorPending, warriorDirty
+local warriorTalentConfig, warriorTalentRanks
 local warriorButtons = {}
 local warriorGlows = setmetatable({}, { __mode = "k" })
+
+local WARRIOR_TALENT_EVENTS = {
+	PLAYER_ENTERING_WORLD = true, SPELLS_CHANGED = true,
+	ACTIVE_TALENT_GROUP_CHANGED = true, PLAYER_SPECIALIZATION_CHANGED = true,
+	ACTIVE_PLAYER_SPECIALIZATION_CHANGED = true,
+	TRAIT_CONFIG_UPDATED = true, TRAIT_TREE_CURRENCY_INFO_UPDATED = true,
+}
+
+local function WarriorTalentRanks()
+	local configID = C_ClassTalents and C_ClassTalents.GetActiveConfigID and ns.Number(C_ClassTalents.GetActiveConfigID())
+	if configID and configID == warriorTalentConfig and warriorTalentRanks then
+		return warriorTalentRanks
+	end
+	local ranks, complete = Advisor.Helpers.ReadTalentRanks(configID)
+	warriorTalentConfig, warriorTalentRanks = configID, complete and ranks or nil
+	return ranks
+end
 
 local function ClearWarriorGlows()
 	for button in pairs(warriorButtons) do
@@ -393,16 +411,18 @@ local function UpdateWarriorHighlights()
 		ClearWarriorGlows()
 		return
 	end
-	if warriorDirty then
+	if warriorDirty or not warriorTalentRanks then
 		warriorDirty = false
 		Advisor.Invalidate()
 	end
-	local best = Advisor.Best("stances", nil, nil, true)
-	ClearWarriorGlows()
+	local best = Advisor.Best("stances", nil, nil, true, WarriorTalentRanks)
 	if not (best and not best.active and best.families) then
+		ClearWarriorGlows()
 		return
 	end
 	local families = best.families
+	-- Mark the current buttons so unchanged recommendations keep their running animation.
+	for button in pairs(warriorButtons) do warriorButtons[button] = false end
 	for _, button in pairs(ActionBarButtonEventsFrame and ActionBarButtonEventsFrame.frames or {}) do
 		local slot = ns.Number(button.action)
 		local spellID = slot and ActionSpellID(slot)
@@ -423,16 +443,23 @@ local function UpdateWarriorHighlights()
 			end
 		end
 	end
+	for button, active in pairs(warriorButtons) do
+		if not active then
+			ns.HideRecommendationGlow(warriorGlows[button])
+			warriorButtons[button] = nil
+		end
+	end
 end
 
 local WARRIOR_EVENTS = {
-	"PLAYER_ENTERING_WORLD", "PLAYER_UPDATE_RESTING", "PLAYER_EQUIPMENT_CHANGED",
-	"SPELLS_CHANGED", "ACTIVE_TALENT_GROUP_CHANGED", "PLAYER_SPECIALIZATION_CHANGED",
-	"TRAIT_CONFIG_UPDATED", "TRAIT_TREE_CURRENCY_INFO_UPDATED",
+	"PLAYER_UPDATE_RESTING", "PLAYER_EQUIPMENT_CHANGED",
 	"ACTIONBAR_SLOT_CHANGED", "ACTIONBAR_PAGE_CHANGED", "UPDATE_BONUS_ACTIONBAR", "UPDATE_MACROS",
 	"UPDATE_SHAPESHIFT_FORMS", "UPDATE_SHAPESHIFT_FORM", "GROUP_ROSTER_UPDATE",
 	"PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
 }
+for event in pairs(WARRIOR_TALENT_EVENTS) do
+	WARRIOR_EVENTS[#WARRIOR_EVENTS + 1] = event
+end
 
 function Advisor.UpdateWarriorWatch()
 	local visuals = ns:GetModule("Visuals")
@@ -446,6 +473,7 @@ function Advisor.UpdateWarriorWatch()
 					ClearWarriorGlows()
 					return
 				end
+				if WARRIOR_TALENT_EVENTS[event] then warriorTalentRanks = nil end
 				if not BAR_ONLY_EVENTS[event] then warriorDirty = true end
 				if InCombatLockdown() then return end
 				if not warriorPending then
@@ -458,6 +486,7 @@ function Advisor.UpdateWarriorWatch()
 	elseif warriorWatch then
 		warriorWatch:UnregisterAllEvents()
 	end
+	warriorTalentRanks = nil
 	warriorDirty = true
 	UpdateWarriorHighlights()
 end

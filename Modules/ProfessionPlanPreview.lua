@@ -5,7 +5,7 @@ local ProfessionPlan = ns:GetModule("ProfessionPlan")
 local P = ns.ProfessionPlanPrivate
 local AddSkillUpRows, FilterMaterialRows, LearnedRecipes = P.AddSkillUpRows, P.FilterMaterialRows, P.LearnedRecipes
 local MaterialScan, MaterialsFilterAvailable, Plain = P.MaterialScan, P.MaterialsFilterAvailable, P.Plain
-local SkillUpFilterOn, SkillUpScan, TRAINER_FILTERS = P.SkillUpFilterOn, P.SkillUpScan, P.TRAINER_FILTERS
+local SkillUpFilterOn, SkillUpScan = P.SkillUpFilterOn, P.SkillUpScan
 
 ---------------------------------------------------------------------------
 -- Recipe preview: what a recipe makes can be tried on with Ctrl + click (trainer, profession window, the list of
@@ -38,21 +38,9 @@ local function RecipeOutputLink(recipeID)
 	return link
 end
 
--- Old trainer lists have only the name. Check the spell's profession before using a name match.
-local function RecipeID(entry, profession)
-	if entry.recipeID then
-		return entry.recipeID
-	end
-	local spellID = C_Spell.GetSpellIDForSpellIdentifier and ns.Number(C_Spell.GetSpellIDForSpellIdentifier(entry.name))
-	local info = spellID and C_TradeSkillUI.GetProfessionInfoByRecipeID and C_TradeSkillUI.GetProfessionInfoByRecipeID(spellID)
-	if info and (Plain(info.professionName) == profession or Plain(info.parentProfessionName) == profession) then
-		return spellID
-	end
-end
-
 local function UpcomingRecipeLink(data)
 	local entry = data.entry
-	data.fpRecipeID = data.fpRecipeID or RecipeID(entry, data.profession)
+	data.fpRecipeID = data.fpRecipeID or entry.recipeID or P.RecipeID(entry.name, data.profession)
 	return RecipeOutputLink(data.fpRecipeID) or ns.RecipeLink(entry.link), data.fpRecipeID
 end
 
@@ -144,85 +132,6 @@ local function QueueRecipeArrow(frame, label)
 	previewQueue[frame] = source and label or nil
 	if source then
 		previewTicker = previewTicker or ns.NewTicker("ProfessionPlan: recipe arrows", 0, UpdateRecipeArrows)
-	end
-end
-
--- Reads the whole list of a profession trainer (all filters on for the moment), per profession.
-local TRAINER_TOOLTIP_BUDGET = 1.5 -- ms; uncached recipes without a direct link/ID resolve lazily on hover
-
-local function SavedTrainerLookup()
-	local byProfession = {}
-	for profession, list in pairs(ProfessionPlan.cdb.trainers or {}) do
-		local map = {}
-		for _, entry in ipairs(list) do
-			if entry.name and (entry.recipeID or entry.link) then
-				map[entry.name] = entry
-			end
-		end
-		byProfession[profession] = map
-	end
-	return byProfession
-end
-
-local function ScanTrainer()
-	local trainerType = C_Trainer and C_Trainer.GetTrainerType and C_Trainer.GetTrainerType()
-	if trainerType ~= Enum.TrainerType.Tradeskills then
-		return
-	end
-	local saved = {}
-	for _, filter in ipairs(TRAINER_FILTERS) do
-		saved[filter] = GetTrainerServiceTypeFilter(filter)
-		if not saved[filter] then
-			SetTrainerServiceTypeFilter(filter, true)
-		end
-	end
-	local cachedByProfession = SavedTrainerLookup()
-	local tooltipBudgetStart = debugprofilestop()
-	local found = {}
-	for index = 1, GetNumTrainerServices() do
-		local name, serviceType, icon = GetTrainerServiceInfo(index)
-		if Plain(name) and serviceType ~= "header" then
-			local skillName, skillRank = GetTrainerServiceSkillReq(index)
-			local line = GetTrainerServiceSkillLine and Plain(GetTrainerServiceSkillLine(index))
-			local profession = line or Plain(skillName)
-			if profession then
-				local known = serviceType == "used" or nil
-				local cached = cachedByProfession[profession] and cachedByProfession[profession][name]
-				local recipeID, link = cached and cached.recipeID or nil, cached and cached.link or nil
-				if not known and not (recipeID or link) then
-					link = GetTrainerServiceItemLink and ns.RecipeLink(GetTrainerServiceItemLink(index))
-					recipeID = RecipeID({ name = name }, profession)
-					if not (recipeID or link) and C_TooltipInfo.GetTrainerService
-						and debugprofilestop() - tooltipBudgetStart < TRAINER_TOOLTIP_BUDGET then
-						local tooltip = C_TooltipInfo.GetTrainerService(index)
-						local serviceID = tooltip and ns.Number(tooltip.id)
-						if serviceID then
-							if Plain(tooltip.type) == Enum.TooltipDataType.Item then
-								link = "item:" .. serviceID
-							else
-								recipeID = serviceID
-							end
-						end
-					end
-				end
-				found[profession] = found[profession] or {}
-				table.insert(found[profession], {
-					name = name, icon = icon, skill = Plain(skillRank) or 0,
-					level = GetTrainerServiceLevelReq and Plain(GetTrainerServiceLevelReq(index)) or 0,
-					cost = GetTrainerServiceCost and Plain((GetTrainerServiceCost(index))) or 0,
-					known = known,
-					recipeID = recipeID, link = link,
-				})
-			end
-		end
-	end
-	for _, filter in ipairs(TRAINER_FILTERS) do
-		if not saved[filter] then
-			SetTrainerServiceTypeFilter(filter, false)
-		end
-	end
-	for profession, list in pairs(found) do
-		ProfessionPlan.cdb.trainers[profession] = list
 	end
 end
 
@@ -936,9 +845,7 @@ local function RefreshProfessionTabs()
 end
 
 function ProfessionPlan:OnLogin()
-	self:RegisterEvent("TRAINER_SHOW", function()
-		ns.After("ProfessionPlan: ScanTrainer", 0.3, ScanTrainer)
-	end)
+	P.WatchTrainer(self)
 	UpdateMaterialEvents()
 	-- The switch in the filter menu of the profession window (as the retail filter for unlearned recipes).
 	if Menu and Menu.ModifyMenu then

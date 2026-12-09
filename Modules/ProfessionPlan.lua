@@ -8,7 +8,7 @@ ns.ProfessionPlanPrivate = P
 local L = ns.L
 local BankView = ns:GetModule("BankView")
 
-ns:NewModule("ProfessionPlan", {
+local ProfessionPlan = ns:NewModule("ProfessionPlan", {
 	title = L.PROFPLAN_TITLE,
 	order = 6.1,
 	defaults = {
@@ -265,6 +265,170 @@ local function FilterMaterialRows(provider, matches)
 	return removed
 end
 
+-- Old trainer lists have only the name. Check the spell's profession before using a name match.
+local function RecipeID(name, profession)
+	local spellID = C_Spell.GetSpellIDForSpellIdentifier and ns.Number(C_Spell.GetSpellIDForSpellIdentifier(name))
+	local info = spellID and C_TradeSkillUI.GetProfessionInfoByRecipeID and C_TradeSkillUI.GetProfessionInfoByRecipeID(spellID)
+	if info and (Plain(info.professionName) == profession or Plain(info.parentProfessionName) == profession) then
+		return spellID
+	end
+end
+
+local function SavedTrainerLookup()
+	local byProfession = {}
+	for profession, list in pairs(ProfessionPlan.cdb.trainers or {}) do
+		local map = {}
+		for _, entry in ipairs(list) do
+			if entry.name and (entry.recipeID or entry.link) then
+				map[entry.name] = entry
+			end
+		end
+		byProfession[profession] = map
+	end
+	return byProfession
+end
+
+local TRAINER_TOOLTIP_BUDGET = 1.5 -- ms before leaving optional lookups for later
+local trainerScanTimer
+local trainerTooltipMisses = {}
+local trainerAttempt = 0
+
+local function ReadTrainerRecipe(entry, profession, index)
+	entry.recipeID = RecipeID(entry.name, profession)
+	if entry.recipeID or not C_TooltipInfo.GetTrainerService then
+		return
+	end
+	local tooltip = C_TooltipInfo.GetTrainerService(index)
+	local id = tooltip and ns.Number(tooltip.id)
+	if id and Plain(tooltip.type) == Enum.TooltipDataType.Item then
+		entry.link = "item:" .. id
+	else
+		entry.recipeID = id
+	end
+end
+
+local function ResolveTrainerTooltips(unresolved)
+	local hasMisses = false
+	for _, row in ipairs(unresolved) do
+		local misses = trainerTooltipMisses[row.profession]
+		row.lastAttempt = misses and misses[row.entry.name] or 0
+		hasMisses = hasMisses or row.lastAttempt > 0
+	end
+	-- Try untouched rows first and rotate retries across visits when a tooltip has no ID.
+	if hasMisses then
+		table.sort(unresolved, function(a, b)
+			if a.lastAttempt == b.lastAttempt then return a.index < b.index end
+			return a.lastAttempt < b.lastAttempt
+		end)
+	end
+	local started = debugprofilestop()
+	for _, row in ipairs(unresolved) do
+		if debugprofilestop() - started >= TRAINER_TOOLTIP_BUDGET then return end
+		row.attempted = true
+		local entry = row.entry
+		ReadTrainerRecipe(entry, row.profession, row.index)
+		local misses = trainerTooltipMisses[row.profession]
+		if not (entry.recipeID or entry.link) then
+			trainerAttempt = trainerAttempt + 1
+			misses = misses or {}
+			misses[entry.name] = trainerAttempt
+			trainerTooltipMisses[row.profession] = misses
+		elseif misses then
+			misses[entry.name] = nil
+		end
+	end
+end
+
+local function CaptureTrainerRows(cachedByProfession, changedFilters)
+	for _, filter in ipairs(TRAINER_FILTERS) do
+		if not GetTrainerServiceTypeFilter(filter) then
+			changedFilters[#changedFilters + 1] = filter
+			SetTrainerServiceTypeFilter(filter, true)
+		end
+	end
+	local found, unresolved = {}, {}
+	for index = 1, GetNumTrainerServices() do
+		local name, serviceType, icon = GetTrainerServiceInfo(index)
+		name, serviceType = Plain(name), Plain(serviceType)
+		if name and serviceType ~= "header" then
+			local skillName, skillRank = GetTrainerServiceSkillReq(index)
+			local line = GetTrainerServiceSkillLine and Plain(GetTrainerServiceSkillLine(index))
+			local profession = line or Plain(skillName)
+			if profession then
+				local cached = cachedByProfession[profession] and cachedByProfession[profession][name]
+				local entry = {
+					name = name, icon = Plain(icon), skill = Plain(skillRank) or 0,
+					level = GetTrainerServiceLevelReq and Plain(GetTrainerServiceLevelReq(index)) or 0,
+					cost = GetTrainerServiceCost and Plain((GetTrainerServiceCost(index))) or 0,
+					known = serviceType == "used" or nil,
+					recipeID = cached and cached.recipeID, link = cached and cached.link,
+				}
+				if not entry.known and not (entry.recipeID or entry.link) then
+					entry.link = GetTrainerServiceItemLink and ns.RecipeLink(GetTrainerServiceItemLink(index))
+					if not entry.link then
+						unresolved[#unresolved + 1] = { entry = entry, profession = profession, index = index }
+					end
+				end
+				found[profession] = found[profession] or {}
+				table.insert(found[profession], entry)
+			end
+		end
+	end
+	ResolveTrainerTooltips(unresolved)
+	return found, unresolved
+end
+
+local function ScanTrainer()
+	local trainerType = C_Trainer and C_Trainer.GetTrainerType and Plain(C_Trainer.GetTrainerType())
+	if trainerType ~= Enum.TrainerType.Tradeskills then
+		return
+	end
+	local cachedByProfession = SavedTrainerLookup()
+	local changedFilters = {}
+	-- Service indices depend on the current native filters. Restore them before yielding or saving.
+	local ok, found, unresolved = pcall(CaptureTrainerRows, cachedByProfession, changedFilters)
+	for _, filter in ipairs(changedFilters) do
+		SetTrainerServiceTypeFilter(filter, false)
+	end
+	if not ok then
+		error(found, 0)
+	end
+	local trainers = ProfessionPlan.cdb.trainers
+	for profession, list in pairs(found) do
+		trainers[profession] = list
+	end
+	local deferred = {}
+	for _, row in ipairs(unresolved) do
+		if not row.attempted then deferred[#deferred + 1] = row end
+	end
+	if #deferred > 0 then
+		ns.RunSliced("ProfessionPlan: resolve trainer recipes", #deferred, function(index)
+			local row = deferred[index]
+			if trainers[row.profession] == found[row.profession] then
+				row.entry.recipeID = RecipeID(row.entry.name, row.profession)
+			end
+		end)
+	end
+end
+
+local function CancelTrainerScan()
+	if trainerScanTimer then
+		trainerScanTimer:Cancel()
+		trainerScanTimer = nil
+	end
+end
+
+function P.WatchTrainer(module)
+	module:RegisterEvent("TRAINER_SHOW", function()
+		CancelTrainerScan()
+		trainerScanTimer = ns.NewTimer("ProfessionPlan: ScanTrainer", 0.3, function()
+			trainerScanTimer = nil
+			ScanTrainer()
+		end)
+	end)
+	module:RegisterEvent("TRAINER_CLOSED", CancelTrainerScan)
+end
+
 -- For the ProfessionPlan*.lua files loaded after this one.
 P.AddSkillUpRows = AddSkillUpRows
 P.BANK_REAGENT = BANK_REAGENT
@@ -276,4 +440,5 @@ P.NewMaterialCheck = NewMaterialCheck
 P.Plain = Plain
 P.SkillUpFilterOn = SkillUpFilterOn
 P.SkillUpScan = SkillUpScan
-P.TRAINER_FILTERS = TRAINER_FILTERS
+P.RecipeID = RecipeID
+P.ScanTrainer = ScanTrainer

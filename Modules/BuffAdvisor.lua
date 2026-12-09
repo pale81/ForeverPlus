@@ -159,28 +159,45 @@ local function FamilyNames(list, extra)
 	return names
 end
 
-local function ReadTalentRanks()
+local function SecretTable(value)
+	return type(value) ~= "table" or ns.Secret(value) or (issecrettable and issecrettable(value)) or false
+end
+
+local function ReadTalentRanks(configID)
 	local ranks = {}
 	if not (C_ClassTalents and type(C_ClassTalents.GetActiveConfigID) == "function" and C_Traits) then
 		return ranks
 	end
-	local configID = ns.Number(C_ClassTalents.GetActiveConfigID())
+	configID = configID or ns.Number(C_ClassTalents.GetActiveConfigID())
 	local config = configID and type(C_Traits.GetConfigInfo) == "function" and C_Traits.GetConfigInfo(configID)
-	for _, treeID in ipairs(config and config.treeIDs or {}) do
-		for _, nodeID in ipairs(C_Traits.GetTreeNodes(treeID) or {}) do
+	local treeIDs = not SecretTable(config) and config.treeIDs
+	if SecretTable(treeIDs) or #treeIDs == 0 then
+		return ranks
+	end
+	local complete = true
+	for _, treeID in ipairs(treeIDs) do
+		local nodes = C_Traits.GetTreeNodes(treeID)
+		if SecretTable(nodes) or #nodes == 0 then
+			complete = false
+			nodes = {}
+		end
+		for _, nodeID in ipairs(nodes) do
 			local node = C_Traits.GetNodeInfo(configID, nodeID)
-			local active = node and node.activeEntry
-			local rank = node and ns.Number(node.activeRank, 0) or 0
-			if active and rank > 0 and not ns.Secret(active.entryID) then
-				local entry = C_Traits.GetEntryInfo(configID, active.entryID)
-				local defID = entry and entry.definitionID
-				local def = defID and not ns.Secret(defID) and C_Traits.GetDefinitionInfo(defID)
-				local spellID = def and ns.Number(def.spellID)
-				if spellID then ranks[spellID] = rank end
+			local rank = not SecretTable(node) and ns.Number(node.activeRank)
+			if not rank then
+				complete = false
+			elseif rank > 0 then
+				local active = node.activeEntry
+				local entryID = not SecretTable(active) and ns.Number(active.entryID)
+				local entry = entryID and C_Traits.GetEntryInfo(configID, entryID)
+				local defID = not SecretTable(entry) and ns.Number(entry.definitionID)
+				local def = defID and C_Traits.GetDefinitionInfo(defID)
+				local spellID = not SecretTable(def) and ns.Number(def.spellID)
+				if spellID then ranks[spellID] = rank else complete = false end
 			end
 		end
 	end
-	return ranks
+	return ranks, complete
 end
 
 local function ResolveContext(mode)
@@ -190,10 +207,6 @@ local function ResolveContext(mode)
 		if ok and not ns.Secret(inGroup) and inGroup then return "group" end
 	end
 	return "solo"
-end
-
-local function SecretTable(value)
-	return type(value) ~= "table" or ns.Secret(value) or (issecrettable and issecrettable(value)) or false
 end
 
 function Advisor.ReadWeaponEnchant(slot, imbueOnly)
@@ -283,7 +296,7 @@ end
 
 local SUPPORTED_CLASSES = { PALADIN = true, SHAMAN = true, ROGUE = true, WARRIOR = true, HUNTER = true, DRUID = true }
 
-local function ReadState(armorPct, contextMode)
+local function ReadState(armorPct, contextMode, readTalents)
 	if InCombatLockdown() then return nil, "combat" end
 	local _, class = UnitClass("player")
 	if not SUPPORTED_CLASSES[class] then return nil, "unsupported" end
@@ -362,7 +375,7 @@ local function ReadState(armorPct, contextMode)
 		avgDamage = avgDamage, speed = speed, baseSpeed = baseSpeed, dmgMult = mult or 1,
 		offAvgDamage = offAvgDamage, offSpeed = offSpeed, offBaseSpeed = offBaseSpeed,
 		maxMana = maxMana, armorFactor = 1 - (ns.Number(armorPct, 30) / 100),
-		context = ResolveContext(contextMode), talents = ReadTalentRanks(),
+		context = ResolveContext(contextMode), talents = (readTalents or ReadTalentRanks)(),
 		activeIDs = activeIDs, activeNames = activeNames,
 		activeStance = (class == "WARRIOR" or class == "DRUID") and ReadActiveStance(activeIDs) or nil,
 		mainEnchant = Advisor.ReadMainHandEnchant(),
@@ -875,13 +888,13 @@ local function EvaluateClass(state)
 	end
 end
 
-function Advisor.Evaluate(armorPct, contextMode, force)
+function Advisor.Evaluate(armorPct, contextMode, force, readTalents)
 	local resolved = ResolveContext(contextMode or "auto")
 	local key = tostring(armorPct or 30) .. ":" .. resolved
 	if not force and cachedResult and cachedKey == key then
 		return cachedResult
 	end
-	local state, err = ReadState(armorPct, resolved)
+	local state, err = ReadState(armorPct, resolved, readTalents)
 	if not state then
 		if err == "combat" and cachedResult then
 			return cachedResult, "cached"
@@ -906,15 +919,15 @@ Advisor.Helpers = {
 	ReadTalentRanks = ReadTalentRanks,
 }
 
-function Advisor.EvaluateConfigured(armorPct, contextMode, force)
+function Advisor.EvaluateConfigured(armorPct, contextMode, force, readTalents)
 	local sim = ns:GetModule("DPSSim")
 	local armor = armorPct or (sim and sim.cdb and sim.cdb.armor) or 30
 	local mode = contextMode or (sim and sim.cdb and sim.cdb.context) or "auto"
-	return Advisor.Evaluate(armor, mode, force)
+	return Advisor.Evaluate(armor, mode, force, readTalents)
 end
 
-function Advisor.Best(groupID, armorPct, contextMode, requireReliable)
-	local result = Advisor.EvaluateConfigured(armorPct, contextMode)
+function Advisor.Best(groupID, armorPct, contextMode, requireReliable, readTalents)
+	local result = Advisor.EvaluateConfigured(armorPct, contextMode, nil, readTalents)
 	if not result then return nil end
 	for _, group in ipairs(result.groups) do
 		if group.id == groupID and group.entries[1] then

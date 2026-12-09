@@ -262,20 +262,27 @@ local function OnShiftChanged(_, _, key)
 	end
 end
 
+local function UpdateReagentSkillUpEvents(self)
+	local enabled = self.db.reagentSkillUp
+	self:ToggleEvent("TRADE_SKILL_SHOW", enabled, P.ScheduleSkillUpScan)
+	self:ToggleEvent("TRADE_SKILL_LIST_UPDATE", enabled, P.ScheduleSkillUpScan)
+	self:ToggleEvent("TRADE_SKILL_DATA_SOURCE_CHANGED", enabled, P.ScheduleSkillUpScan)
+	self:ToggleEvent("TRADE_SKILL_CLOSE", enabled, P.CancelSkillUpScan)
+	self:ToggleEvent("SKILL_LINES_CHANGED", enabled, P.PruneSkillUpProfessions)
+	if enabled then
+		P.PruneSkillUpProfessions()
+	else
+		P.CancelSkillUpScan()
+	end
+end
+
 function Tooltip:OnLogin()
 	self:RegisterEvent("UPDATE_MOUSEOVER_UNIT", ShowHoverName)
 	self:RegisterEvent("MODIFIER_STATE_CHANGED", OnShiftChanged)
 	EventRegistry:RegisterCallback("ChatFrame.OnHyperlinkEnter", ns.Measured("Tooltip: chat item enter", OnChatItemLinkEnter), self)
 	EventRegistry:RegisterCallback("ChatFrame.OnHyperlinkLeave", ns.Measured("Tooltip: chat item leave", OnChatItemLinkLeave), self)
 	self:ToggleEvent("INSPECT_READY", self.db.talentTree or self.db.hoverTalentIcon, OnInspectReady)
-	local skillUp = self.db.reagentSkillUp
-	self:ToggleEvent("TRADE_SKILL_SHOW", skillUp, P.ScheduleSkillUpScan)
-	self:ToggleEvent("TRADE_SKILL_LIST_UPDATE", skillUp, P.ScheduleSkillUpScan)
-	self:ToggleEvent("TRADE_SKILL_DATA_SOURCE_CHANGED", skillUp, P.ScheduleSkillUpScan)
-	self:ToggleEvent("SKILL_LINES_CHANGED", skillUp, P.PruneSkillUpProfessions)
-	if skillUp then
-		P.PruneSkillUpProfessions()
-	end
+	UpdateReagentSkillUpEvents(self)
 end
 
 function Tooltip:OnOptionChanged(key)
@@ -315,13 +322,8 @@ function Tooltip:OnOptionChanged(key)
 		end
 	end
 	if key == "reagentSkillUp" then
-		local on = self.db.reagentSkillUp
-		self:ToggleEvent("TRADE_SKILL_SHOW", on, P.ScheduleSkillUpScan)
-		self:ToggleEvent("TRADE_SKILL_LIST_UPDATE", on, P.ScheduleSkillUpScan)
-		self:ToggleEvent("TRADE_SKILL_DATA_SOURCE_CHANGED", on, P.ScheduleSkillUpScan)
-		self:ToggleEvent("SKILL_LINES_CHANGED", on, P.PruneSkillUpProfessions)
-		if on then
-			P.PruneSkillUpProfessions()
+		UpdateReagentSkillUpEvents(self)
+		if self.db.reagentSkillUp then
 			P.ScheduleSkillUpScan()
 		end
 		ns.RefreshGameTooltip()

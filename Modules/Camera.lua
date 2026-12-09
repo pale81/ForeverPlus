@@ -218,6 +218,13 @@ local function Unqueue(cvar)
 	end
 end
 
+-- The client can return a float with more digits than the value sent to SetCVar.
+local function SameCVar(currentValue, requestedValue)
+	if currentValue == requestedValue then return true end
+	local actual, requested = tonumber(currentValue), tonumber(requestedValue)
+	return actual and requested and math.abs(actual - requested) < 0.000001
+end
+
 local function Set(cvar, value)
 	Unqueue(cvar)
 	local saved = Camera.db.saved
@@ -227,12 +234,15 @@ local function Set(cvar, value)
 		saved[cvar] = state
 	end
 	value = tostring(value)
-	if state.applied == value then
+	if SameCVar(state.applied, value) then
 		return false
 	end
-	if GetCVar(cvar) ~= value then
-		WriteCVar(cvar, value)
+	local actual = GetCVar(cvar)
+	if SameCVar(actual, value) then
+		state.applied = actual
+		return false
 	end
+	WriteCVar(cvar, value)
 	state.applied = GetCVar(cvar)
 	return true
 end
@@ -260,7 +270,7 @@ end
 -- Sets a setting now if nothing was written in this frame yet, else in one of the next frames (see BlendStep).
 local function SetSoon(cvar, value)
 	local state = Camera.db.saved[cvar]
-	if state and state.applied == tostring(value) then
+	if state and SameCVar(state.applied, tostring(value)) then
 		Unqueue(cvar)
 		return
 	end

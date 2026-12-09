@@ -839,6 +839,39 @@ end)()
 	equippable, plan.db.preview = true, false
 	Hover()
 	assert(not shown and not rated, "the recipe preview option switches the rating off")
+	-- Pressing or releasing Shift while the mouse is over the row rebuilds its tooltip.
+	plan.db.preview, shift = true, false
+	local truncated, other = false, {}
+	button.IsVisible = function() return true end
+	button.IsMouseOver = function() return true end
+	label.IsTruncated = function() return truncated end
+	GameTooltip.Hide = function() shown, owner = false, nil end
+	local listeners = uv(ns.RegisterEvent, "listeners")
+	local function Press(down, key)
+		shift, rated = down, nil
+		local set = listeners.MODIFIER_STATE_CHANGED
+		local fn = set and set[plan]
+		if fn then fn(plan, "MODIFIER_STATE_CHANGED", key or "LSHIFT", down and 1 or 0) end
+	end
+	Hover()
+	Press(true)
+	assert(shown and owner == button and title == "Bronze Gauntlets" and rated == "item:12345",
+		"pressing Shift over the row adds the rating")
+	Press(false)
+	assert(not shown and not rated, "releasing Shift removes the rating again")
+	truncated = true
+	Press(true)
+	Press(false)
+	assert(shown and owner == label and title == "Bronze Gauntlets" and not rated,
+		"a truncated name keeps its name tooltip after Shift is released")
+	Press(true, "LCTRL")
+	assert(not rated, "other modifier keys leave the tooltip alone")
+	owner, shown = other, true
+	Press(true)
+	assert(owner == other and not rated, "a tooltip of another part of the row stays")
+	uv(plan.HookRecipeRows, "OnRecipeRowLeave")(button)
+	assert(not (listeners.MODIFIER_STATE_CHANGED and listeners.MODIFIER_STATE_CHANGED[plan]),
+		"leaving the row stops watching Shift")
 	GameTooltip, GameTooltip_SetTitle, GameTooltip_AddNormalLine, IsShiftKeyDown, C_Item.IsEquippableItem,
 		ns.AddRecipeScoreLine, C_TradeSkillUI.GetRecipeSchematic, plan.db.preview = unpack(saved, 1, 8)
 	print("profession recipe row rating OK")

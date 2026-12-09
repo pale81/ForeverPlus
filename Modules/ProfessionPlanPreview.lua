@@ -689,7 +689,14 @@ end
 
 -- The rows of the profession window's recipe list: a separate comparison column, Ctrl + click tries the
 -- product on (Blizzard's own Ctrl + click only links the recipe).
+local hoveredRow
+local OnRecipeRowShift
+
 local function OnRecipeRowEnter(button)
+	hoveredRow = button
+	if ns.RecipePreviewOn() then
+		ProfessionPlan:RegisterEvent("MODIFIER_STATE_CHANGED", OnRecipeRowShift)
+	end
 	local node = button.GetElementData and button:GetElementData()
 	local data = node and node:GetData()
 	local recipe = data and data.recipeInfo
@@ -723,6 +730,37 @@ local function OnRecipeRowEnter(button)
 	GameTooltip:Show()
 end
 
+local function OnRecipeRowLeave(button)
+	if hoveredRow == button then
+		hoveredRow = nil
+		ProfessionPlan:UnregisterEvent("MODIFIER_STATE_CHANGED")
+	end
+end
+
+-- Pressing or releasing Shift over a row rebuilds its tooltip, with or without the rating.
+OnRecipeRowShift = ns.Measured("ProfessionPlan: recipe tooltip Shift", function(_, _, key)
+	local button = hoveredRow
+	if key ~= "LSHIFT" and key ~= "RSHIFT" or not button then
+		return
+	end
+	if not (button:IsVisible() and button:IsMouseOver()) then
+		OnRecipeRowLeave(button)
+		return
+	end
+	local label = button.Label
+	if GameTooltip:IsShown() and not (GameTooltip:IsOwned(button) or GameTooltip:IsOwned(label)) then
+		return
+	end
+	GameTooltip:Hide()
+	OnRecipeRowEnter(button)
+	-- Blizzard shows a truncated name in a tooltip of its own; keep it when nothing else is left.
+	if not GameTooltip:IsShown() and label:IsTruncated() then
+		GameTooltip:SetOwner(label, "ANCHOR_RIGHT")
+		GameTooltip_SetTitle(GameTooltip, label:GetText())
+		GameTooltip:Show()
+	end
+end)
+
 local function OnRecipeRowInit(button, node)
 	local data = node and node.GetData and node:GetData()
 	local recipe = data and data.recipeInfo
@@ -752,6 +790,7 @@ function ProfessionPlan.HookRecipeRows()
 		ProfessionPlan.rowsHooked = true
 		hooksecurefunc(mixin, "Init", ns.Measured("ProfessionPlan: recipe row", OnRecipeRowInit))
 		hooksecurefunc(mixin, "OnEnter", ns.Measured("ProfessionPlan: recipe tooltip", OnRecipeRowEnter))
+		hooksecurefunc(mixin, "OnLeave", ns.Measured("ProfessionPlan: leave recipe row", OnRecipeRowLeave))
 	end
 end
 

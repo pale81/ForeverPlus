@@ -390,10 +390,18 @@ end)()
 	local score, equippedScore = compare(better)
 	assert(score == 0 and equippedScore == 0, "an Affliction warlock rates both plain daggers at 0")
 	assert(ns.ItemLinkUpgradeState(better) == true, "the dagger with more DPS is an upgrade")
-	assert(ns.CompareWinner(better, { worn }) == "hovered", "the comparison tooltip follows the weapon DPS")
+	local savedPercent = itemsMod.db.upgradePercent
+	itemsMod.db.upgradePercent = true
+	local side, _, percent = ns.CompareWinner(better, { worn })
+	assert(side == "hovered" and percent == 111, "the comparison tooltip follows the weapon DPS with +111 %")
+	local state, arrowPercent = ns.TooltipItemArrow(better)
+	assert(state == true and arrowPercent == 111, "the standalone tooltip shows the same DPS percentage")
 	equipped = better
 	clear()
 	assert(ns.ItemLinkUpgradeState(worn) == "worse", "the dagger with less DPS is worse")
+	side, _, percent = ns.CompareWinner(worn, { better })
+	assert(side == "worn" and percent == -111, "swapping the daggers only changes the percentage sign")
+	itemsMod.db.upgradePercent = savedPercent
 	assert(ns.ItemLinkUpgradeState(better) == false, "the same dagger stays level")
 
 	-- DPS from the item stats.

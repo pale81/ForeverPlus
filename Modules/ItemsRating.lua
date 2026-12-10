@@ -500,6 +500,8 @@ local armorGain = 0
 -- Set by CompareScores: the weapon DPS the item adds over what it replaces, which decides a tie of the ratings
 -- with the same armor (weapons without bonuses for a class that does not rate weapon DPS).
 local dpsGain = 0
+-- Set by CompareScores: the weapon DPS of what the item replaces (basis of the arrow percentage in such a tie).
+local dpsBase = 0
 
 -- The usable items in the bags for one hand (main true: the main hand) in bag order, with their score and
 -- bonus against Humanoids; first[link] is the entry of the first slot holding that link (false: not usable).
@@ -575,7 +577,7 @@ end
 -- Tooltips can include the item on its own; the fifth result flags a missing bag partner.
 -- anyArmorType also rates an armor type without arrow (sell list of quest rewards).
 local function CompareScores(link, showWithoutPartner, anyArmorType)
-	partnerDependent, armorGain, dpsGain = false, 0, 0
+	partnerDependent, armorGain, dpsGain, dpsBase = false, 0, 0, 0
 	local _, _, _, equipLoc, _, classID, subClassID = C_Item.GetItemInfoInstant(link)
 	local slots = ns.EquipSlots(equipLoc)
 	if not slots or (classID == Enum.ItemClass.Weapon and IGNORED_WEAPONS[subClassID]) then
@@ -603,7 +605,7 @@ local function CompareScores(link, showWithoutPartner, anyArmorType)
 		local armor, dps
 		score, bonus, _, _, _, armor, dps = Score(link, ranged)
 		humanoidScore = score + bonus
-		armorGain, dpsGain = armor - mainArmor - offArmor, dps - mainDPS - offDPS
+		armorGain, dpsGain, dpsBase = armor - mainArmor - offArmor, dps - mainDPS - offDPS, mainDPS + offDPS
 	elseif (FitsHand(equipLoc, true) or FitsHand(equipLoc, false)) and HasEquippedTwoHand() then
 		-- Against a worn two-hand weapon: together with the best partner for the other hand from the bags.
 		-- Bag and upgrade decisions only count an item without a partner if it is better on its own.
@@ -643,7 +645,7 @@ local function CompareScores(link, showWithoutPartner, anyArmorType)
 			local own, ownBonus, _, _, _, ownArmor, ownDPS = Score(link, ranged, invSlot == INVSLOT_OFFHAND)
 			if not score or own - value > score - equippedScore then
 				score, bonus, equippedScore = own, ownBonus, value
-				armorGain, dpsGain = ownArmor - equippedArmor, ownDPS - equippedDPS
+				armorGain, dpsGain, dpsBase = ownArmor - equippedArmor, ownDPS - equippedDPS, equippedDPS
 			end
 			local humanoidValue = value + equippedBonus
 			if not humanoidScore or own + ownBonus - humanoidValue > humanoidScore - equippedHumanoidScore then
@@ -768,6 +770,14 @@ function ns.ComparisonPercent(score, equippedScore)
 	return score > equippedScore and magnitude or -magnitude
 end
 
+-- The arrow percentage of the last CompareScores call: of the ratings, or of the weapon DPS when that decided a tie.
+local function ArrowPercent(score, equippedScore)
+	if math.abs(score - equippedScore) <= 0.01 and armorGain == 0 and dpsGain ~= 0 then
+		return ns.ComparisonPercent(dpsBase + dpsGain, dpsBase)
+	end
+	return ns.ComparisonPercent(score, equippedScore)
+end
+
 function ns.FormatItemRatingGain(gain, percent)
 	local text = ("%+.1f"):format(gain)
 	if percent then
@@ -818,7 +828,7 @@ function ns.TooltipItemArrow(link)
 		return nil
 	end
 	local state = direction == true and (block == "level" and "later" or true) or "worse"
-	local percent = Items.db.upgradePercent and ns.ComparisonPercent(score, equippedScore) or nil
+	local percent = Items.db.upgradePercent and ArrowPercent(score, equippedScore) or nil
 	return state, percent
 end
 
@@ -839,7 +849,7 @@ function ns.CompareWinner(link, worn)
 	if direction == true then
 		local state = LinkUpgradeState(link)
 		if state then
-			return "hovered", state, Items.db.upgradePercent and ns.ComparisonPercent(score, equippedScore) or nil
+			return "hovered", state, Items.db.upgradePercent and ArrowPercent(score, equippedScore) or nil
 		end
 		return nil
 	end
@@ -863,7 +873,7 @@ function ns.CompareWinner(link, worn)
 		if best then
 			local block = LinkUseBlock(link)
 			local showWorse = block == "ok" or block == "level"
-			local percent = showWorse and Items.db.upgradePercent and ns.ComparisonPercent(score, equippedScore) or nil
+			local percent = showWorse and Items.db.upgradePercent and ArrowPercent(score, equippedScore) or nil
 			return "worn", best, percent, showWorse
 		end
 	end

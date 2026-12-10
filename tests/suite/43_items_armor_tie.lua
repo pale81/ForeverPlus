@@ -353,3 +353,62 @@ end)()
 	itemsMod.db.markWorseReward, itemsMod.db.junkPerCharacter, itemsMod.db.markMessage = savedOption, savedPerChar, savedMessage
 	print("worse quest reward in a lower armor type goes on the sell list OK")
 end)()
+-- Weapons without bonuses for a class that does not rate weapon DPS (Affliction warlock, reported with
+-- "Abgenutzter Dolch" 0.9 DPS worn against "Anvilmar-Messer" 1.9 DPS): the higher weapon DPS decides the tie.
+;(function()
+	local savedProfile = upvalue(getW, "weights")
+	local savedEquipped, savedEquippable, savedInvCount = GetInventoryItemLink, C_Item.IsEquippableItem, GetInventoryItemCount
+	local savedInfo, savedStats, savedTooltip = C_Item.GetItemInfoInstant, C_Item.GetItemStats, C_TooltipInfo.GetHyperlink
+	local savedDual, savedCached = rawget(_G, "CanDualWield"), C_Item.IsItemDataCachedByID
+	local scoreFn = upvalue(upvalue(compare, "EquippedScore"), "Score")
+	local savedPattern = upvalue(scoreFn, "DPS_PATTERN")
+	local TOOLTIP_DPS = { wornDagger = "0,9", anvilmarKnife = "1,9" }
+	C_TooltipInfo.GetHyperlink = function(link)
+		local dps = TOOLTIP_DPS[link]
+		return { lines = dps and { { leftText = "(" .. dps .. " Schaden pro Sekunde)" } } or {} }
+	end
+	C_Item.GetItemInfoInstant = function(link)
+		local item = ITEMS[link]
+		return 1, nil, nil, item[1], nil, item[2], item[3]
+	end
+	C_Item.GetItemStats = function(link) return ITEMS[link][4] end
+	C_Item.IsItemDataCachedByID = function() return true end
+	CanDualWield = function() return false end
+	local clear = uv(uv(itemsMod.OnOptionChanged, "QueueWeighRefresh"), "ClearWeighCaches")
+	local worn, better = "wornDagger", "anvilmarKnife"
+	ITEMS[worn] = { "INVTYPE_WEAPON", Enum.ItemClass.Weapon, 15, {} }
+	ITEMS[better] = { "INVTYPE_WEAPON", Enum.ItemClass.Weapon, 15, {} }
+	local equipped = worn
+	GetInventoryItemLink = function(_, slot) return slot == INVSLOT_MAINHAND and equipped or nil end
+	GetInventoryItemCount = function() return 1 end
+	C_Item.IsEquippableItem = function() return true end
+	setuv(getW, "weights", upvalue(getW, "WEIGHTS").WARLOCK[1])
+
+	-- DPS read from the tooltip line (client without the DPS item stat).
+	setuv(scoreFn, "DPS_PATTERN", "^%(([%d%.,]+) Schaden pro Sekunde%)$")
+	clear()
+	local score, equippedScore = compare(better)
+	assert(score == 0 and equippedScore == 0, "an Affliction warlock rates both plain daggers at 0")
+	assert(ns.ItemLinkUpgradeState(better) == true, "the dagger with more DPS is an upgrade")
+	assert(ns.CompareWinner(better, { worn }) == "hovered", "the comparison tooltip follows the weapon DPS")
+	equipped = better
+	clear()
+	assert(ns.ItemLinkUpgradeState(worn) == "worse", "the dagger with less DPS is worse")
+	assert(ns.ItemLinkUpgradeState(better) == false, "the same dagger stays level")
+
+	-- DPS from the item stats.
+	setuv(scoreFn, "DPS_PATTERN", false)
+	ITEMS[worn][4], ITEMS[better][4] = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 0.9 }, { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 1.9 }
+	equipped = worn
+	clear()
+	assert(ns.ItemLinkUpgradeState(better) == true, "the DPS item stat also decides the tie")
+
+	setuv(scoreFn, "DPS_PATTERN", savedPattern)
+	clear()
+	ITEMS[worn], ITEMS[better] = nil, nil
+	GetInventoryItemLink, C_Item.IsEquippableItem, GetInventoryItemCount = savedEquipped, savedEquippable, savedInvCount
+	C_Item.GetItemInfoInstant, C_Item.GetItemStats, C_TooltipInfo.GetHyperlink = savedInfo, savedStats, savedTooltip
+	CanDualWield, C_Item.IsItemDataCachedByID = savedDual, savedCached
+	setuv(getW, "weights", savedProfile)
+	print("weapon DPS decides between plain weapons OK")
+end)()

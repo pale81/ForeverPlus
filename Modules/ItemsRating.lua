@@ -290,7 +290,7 @@ local function Score(link, ranged, offhand)
 	local cacheKey = link .. (ranged and "#r" or "") .. (offhand and "#o" or "") .. "#" .. mainEnchant .. ":" .. offEnchant
 	local cached = scoreCache[cacheKey]
 	if cached then
-		return cached[1], cached[2], cached[3], cached[4], cached[5], cached[6]
+		return cached[1], cached[2], cached[3], cached[4], cached[5], cached[6], cached[7]
 	end
 	local w, _, tree = GetWeights()
 	local score, humanoidBonus, hasDPS, hasAP, weaponDPS, armor = 0, 0, false, false, nil, 0
@@ -322,7 +322,8 @@ local function Score(link, ranged, offhand)
 		end
 	end
 	local dpsWeight = w[ranged and "RDPS" or "DPS"]
-	local readDPS = not hasDPS and DPS_PATTERN and dpsWeight
+	-- Also read without a DPS weight: the weapon DPS decides a tie of the ratings (casters).
+	local readDPS = not hasDPS and DPS_PATTERN
 		and select(6, C_Item.GetItemInfoInstant(link)) == Enum.ItemClass.Weapon
 	local readAP = w.AP and w.AP > 0
 	local procWeight = w[ranged and "RAP" or "AP"]
@@ -330,10 +331,11 @@ local function Score(link, ranged, offhand)
 	local procPoints, speedPoints, creatures = 0, 0, nil
 	if readDPS or readAP or readProc then
 		local info = TooltipStats(link, readDPS, readAP, readProc)
-		if info.dps then
+		if info.dps and dpsWeight then
 			score = score + dpsWeight * info.dps
 		end
 		info.dps = weaponDPS or info.dps
+		weaponDPS = info.dps
 		if readAP then
 			if not hasAP then
 				score = score + w.AP * info.ap
@@ -346,8 +348,8 @@ local function Score(link, ranged, offhand)
 			score = score + procPoints + speedPoints
 		end
 	end
-	scoreCache[cacheKey] = { score, humanoidBonus, procPoints, speedPoints, creatures, armor }
-	return score, humanoidBonus, procPoints, speedPoints, creatures, armor
+	scoreCache[cacheKey] = { score, humanoidBonus, procPoints, speedPoints, creatures, armor, weaponDPS or 0 }
+	return score, humanoidBonus, procPoints, speedPoints, creatures, armor, weaponDPS or 0
 end
 
 -- Red lines in the item tooltip mean the player cannot use it (class, armor type, level): "ok", "level" when the
@@ -441,19 +443,19 @@ end
 local function EquippedScore(invSlot)
 	local cached = equippedCache[invSlot]
 	if cached then
-		return cached[1], cached[2], cached[3]
+		return cached[1], cached[2], cached[3], cached[4]
 	end
 	local link = EquippedLink(invSlot)
 	if link == false then
 		return false
 	end
-	local value, bonus, armor = 0, 0, 0
+	local value, bonus, armor, dps = 0, 0, 0, 0
 	if link then
 		local _
-		value, bonus, _, _, _, armor = Score(link, invSlot == INVSLOT_RANGED, invSlot == INVSLOT_OFFHAND)
+		value, bonus, _, _, _, armor, dps = Score(link, invSlot == INVSLOT_RANGED, invSlot == INVSLOT_OFFHAND)
 	end
-	equippedCache[invSlot] = { value, bonus, armor }
-	return value, bonus, armor
+	equippedCache[invSlot] = { value, bonus, armor, dps }
+	return value, bonus, armor, dps
 end
 
 -- Results that depend on the bag partner, kept while the bag frames weigh (P.weighActive) until the next full bag
@@ -495,6 +497,9 @@ local partnerDependent = false
 -- Set by CompareScores: the armor the item adds over what it replaces, which decides a tie of the ratings
 -- (items without bonuses, whose small armor weight leaves them level).
 local armorGain = 0
+-- Set by CompareScores: the weapon DPS the item adds over what it replaces, which decides a tie of the ratings
+-- with the same armor (weapons without bonuses for a class that does not rate weapon DPS).
+local dpsGain = 0
 
 -- The usable items in the bags for one hand (main true: the main hand) in bag order, with their score and
 -- bonus against Humanoids; first[link] is the entry of the first slot holding that link (false: not usable).
@@ -570,7 +575,7 @@ end
 -- Tooltips can include the item on its own; the fifth result flags a missing bag partner.
 -- anyArmorType also rates an armor type without arrow (sell list of quest rewards).
 local function CompareScores(link, showWithoutPartner, anyArmorType)
-	partnerDependent, armorGain = false, 0
+	partnerDependent, armorGain, dpsGain = false, 0, 0
 	local _, _, _, equipLoc, _, classID, subClassID = C_Item.GetItemInfoInstant(link)
 	local slots = ns.EquipSlots(equipLoc)
 	if not slots or (classID == Enum.ItemClass.Weapon and IGNORED_WEAPONS[subClassID]) then
@@ -588,17 +593,17 @@ local function CompareScores(link, showWithoutPartner, anyArmorType)
 	local score, bonus, equippedScore, equippedHumanoidScore, humanoidScore, noPartner
 	if equipLoc == "INVTYPE_2HWEAPON" then
 		-- Replaces main and off hand together.
-		local mainScore, mainBonus, mainArmor = EquippedScore(INVSLOT_MAINHAND)
-		local offScore, offBonus, offArmor = EquippedScore(INVSLOT_OFFHAND)
+		local mainScore, mainBonus, mainArmor, mainDPS = EquippedScore(INVSLOT_MAINHAND)
+		local offScore, offBonus, offArmor, offDPS = EquippedScore(INVSLOT_OFFHAND)
 		if mainScore == false or offScore == false then
 			return nil
 		end
 		equippedScore = mainScore + offScore
 		equippedHumanoidScore = equippedScore + mainBonus + offBonus
-		local armor
-		score, bonus, _, _, _, armor = Score(link, ranged)
+		local armor, dps
+		score, bonus, _, _, _, armor, dps = Score(link, ranged)
 		humanoidScore = score + bonus
-		armorGain = armor - mainArmor - offArmor
+		armorGain, dpsGain = armor - mainArmor - offArmor, dps - mainDPS - offDPS
 	elseif (FitsHand(equipLoc, true) or FitsHand(equipLoc, false)) and HasEquippedTwoHand() then
 		-- Against a worn two-hand weapon: together with the best partner for the other hand from the bags.
 		-- Bag and upgrade decisions only count an item without a partner if it is better on its own.
@@ -631,13 +636,14 @@ local function CompareScores(link, showWithoutPartner, anyArmorType)
 	else
 		-- The slot with the largest gain; an off-hand weapon has no weapon speed rating.
 		for _, invSlot in ipairs(slots) do
-			local value, equippedBonus, equippedArmor = EquippedScore(invSlot)
+			local value, equippedBonus, equippedArmor, equippedDPS = EquippedScore(invSlot)
 			if value == false then
 				return nil
 			end
-			local own, ownBonus, _, _, _, ownArmor = Score(link, ranged, invSlot == INVSLOT_OFFHAND)
+			local own, ownBonus, _, _, _, ownArmor, ownDPS = Score(link, ranged, invSlot == INVSLOT_OFFHAND)
 			if not score or own - value > score - equippedScore then
-				score, bonus, equippedScore, armorGain = own, ownBonus, value, ownArmor - equippedArmor
+				score, bonus, equippedScore = own, ownBonus, value
+				armorGain, dpsGain = ownArmor - equippedArmor, ownDPS - equippedDPS
 			end
 			local humanoidValue = value + equippedBonus
 			if not humanoidScore or own + ownBonus - humanoidValue > humanoidScore - equippedHumanoidScore then
@@ -653,13 +659,14 @@ end
 
 -- Arrow states: true for an upgrade, "later" for a level-gated upgrade, "worse"
 -- for an equippable downgrade, false for a tie or unsuitable gear. A tie of the ratings goes to the
--- higher armor (armorGain of the CompareScores call that gave the scores).
+-- higher armor, then to the higher weapon DPS (armorGain and dpsGain of the CompareScores call that gave the scores).
 local function ScoreDirection(score, equippedScore)
 	if score then
 		local gain = score - equippedScore
-		if gain > 0.01 or (gain >= -0.01 and armorGain > 0) then
+		local tie = armorGain ~= 0 and armorGain or dpsGain
+		if gain > 0.01 or (gain >= -0.01 and tie > 0) then
 			return true
-		elseif gain < -0.01 or armorGain < 0 then
+		elseif gain < -0.01 or tie < 0 then
 			return "worse"
 		end
 	end

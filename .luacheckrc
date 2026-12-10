@@ -436,4 +436,5 @@ read_globals = {
 	"IsGuildMember", "WillAcceptInviteRemoveQueues", "AcceptGroup", "CancelDuel",
 	"Dismount",
 	"HasPetUI",
+	"MovieFrame", "CinematicFrame", "StopCinematic",
 }

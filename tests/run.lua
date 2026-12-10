@@ -162,6 +162,7 @@ for _, part in ipairs({
 	"79_buff_advisor_hunter_druid.lua",
 	"80_qol_learned_batch.lua",
 	"81_auto_accept.lua",
+	"movie_cancel.lua",
 	"free_bag_slots.lua",
 	"teleport_cooldowns.lua",
 	"82_auto_emotes.lua",

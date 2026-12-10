@@ -360,6 +360,7 @@ local PAGES = {
 		{ "Companion", header = L.COMPANION_TITLE },
 		{ "Wanderlust" },
 		{ "MovieMode", header = L.MOVIE_TITLE },
+		{ "MovieCancel", header = L.MOVIECANCEL_TITLE },
 	},
 	{ group = 1, title = L.FONTS_TITLE, { "Fonts" } },
 	{ group = 2, title = L.WIND_TITLE, { "GuidingWind" } },

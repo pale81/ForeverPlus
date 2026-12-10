@@ -253,6 +253,7 @@ Modules\PortraitModesWindow.lua
 Modules\PortraitModesWheel.lua
 Modules\Camera.lua
 Modules\MovieMode.lua
+Modules\MovieCancel.lua
 Modules\XPBar.lua
 Modules\MeterReset.lua
 Modules\DPSSim.lua

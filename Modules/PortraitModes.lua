@@ -176,6 +176,7 @@ local FEATURES = {
 	{
 		key = "rpProfiles",
 		defaultMode = "rp",
+		expandedByDefault = true,
 		name = L.RP_ENABLE,
 		desc = L.RP_ENABLE_DESC,
 		modules = { Roleplay = true },

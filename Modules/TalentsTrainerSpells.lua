@@ -463,6 +463,7 @@ function Talents:OnLogin()
 			end
 		end
 	end)
+	P.SetupLegacyPlanner()
 	self:RegisterEvent("PLAYER_LEVEL_UP", self.Update)
 	self:RegisterEvent("TRAINER_SHOW", function()
 		ns.After("Talents: trainer visit (timer)", 0.3, function()
@@ -627,6 +628,7 @@ function Talents:OnOptionChanged()
 		P.ResetPreviewClass()
 	end
 	QueuePlanUpdate()
+	P.QueueLegacyUpdate()
 end
 
 Talents.options = {
@@ -634,5 +636,6 @@ Talents.options = {
 	{ key = "planner", type = "toggle", name = L.TALENTS_PLANNER, desc = L.TALENTS_PLANNER_DESC },
 	{ key = "classSwitch", type = "toggle", name = L.TALENTS_CLASS_SWITCH, desc = L.TALENTS_CLASS_SWITCH_DESC, new = true },
 	{ key = "planNext", type = "toggle", name = L.TALENTS_PLAN_ORDER, desc = L.TALENTS_PLAN_ORDER_DESC },
+	{ key = "legacyPlanner", type = "toggle", name = L.LEGACY_PLANNER, desc = L.LEGACY_PLANNER_DESC, new = true },
 	{ key = "unspentBadge", type = "toggle", name = L.TALENTS_UNSPENT, desc = L.TALENTS_UNSPENT_DESC },
 }

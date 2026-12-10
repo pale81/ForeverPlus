@@ -173,6 +173,7 @@ for _, part in ipairs({
 	"84_wind_sense_auto_sheath.lua",
 	"chat_quest_links.lua",
 	"85_tooltip_aura_source.lua",
+	"legacy_plan.lua",
 	"spellbook_trainer_ranks.lua",
 	"talents_trainer_read.lua",
 	"rp_quest_plate_icons.lua",

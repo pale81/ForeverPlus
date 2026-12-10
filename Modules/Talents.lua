@@ -14,6 +14,8 @@ local Talents = ns:NewModule("Talents", {
 		classSwitch = true,
 		unspentBadge = true,
 		planNext = true,
+		legacyPlanner = true,
+		legacyBuilds = {}, -- Legacy plans: { { id =, name =, ranks = { [nodeID] = rank }, order = { nodeID, … } }, … }
 		-- "classFile:specID" -> { { id =, name =, ranks = { [nodeID] = planned rank }, order = { nodeID, … } }, … }:
 		-- the plans by name; order holds the points not learned yet, one talent per point, in the order to learn
 		-- them. Before that: plans (one per key), planOrder and templates (per class), taken over by BuildList.
@@ -26,6 +28,7 @@ local Talents = ns:NewModule("Talents", {
 	charDefaults = {
 		seenSpells = {}, -- learnable spells already shown to the player
 		activeBuild = {}, -- "classFile:specID" -> id of the plan this character works with
+		legacyBuild = 0, -- id of the Legacy plan this character works with
 	},
 })
 

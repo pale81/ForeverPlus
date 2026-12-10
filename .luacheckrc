@@ -118,6 +118,7 @@ read_globals = {
 	"PlayerSpellsFrame",
 	"ExportUtil",
 	"PlayerUtil",
+	"LegacySystemFrame", "LegacyTreeData",
 	"C_Traits",
 	"GetMaxLevelForPlayerExpansion",
 	"IsPlayerSpell",

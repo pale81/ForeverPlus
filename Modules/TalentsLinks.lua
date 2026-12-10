@@ -443,6 +443,10 @@ local function OnTalentClick(_, button, mouseButton)
 		return
 	end
 	local frame = TalentsFrame()
+	-- Buttons of other talent windows (the Legacy trees) have planners of their own.
+	if button.GetTalentFrame and frame and button:GetTalentFrame() ~= frame then
+		return
+	end
 	local nodeID = button.GetNodeID and button:GetNodeID()
 	local configID = frame and frame:GetConfigID()
 	local node = nodeID and configID and C_Traits.GetNodeInfo(configID, nodeID)

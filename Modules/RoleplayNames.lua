@@ -63,6 +63,22 @@ local function RaceLabel(unit, npcID)
 	end
 end
 
+local function InnkeeperLabel(unit, npcID)
+	local sex = ns.Number(UnitSex(unit))
+	local index = (sex == 2 or sex == 3) and sex - 1
+	if not index then
+		local appearance = ns.RoleplayNpcRaces[npcID]
+		index = appearance and appearance % 10
+	end
+	return L.RP_UNKNOWN_INNKEEPER[index] or L.RP_UNKNOWN_INNKEEPER[1]
+end
+
+-- Shipped innkeepers plus those the player found (Modules/Innkeepers.lua).
+local function IsInnkeeper(id)
+	local found = ns.db.innkeepers
+	return ns.RoleplayInnkeeperNPCs[id] or (type(found) == "table" and found[id] ~= nil)
+end
+
 local function IsOwnCompanion(unit, guid, owner)
 	local player = Text(UnitGUID("player"))
 	return (owner and owner == player) or (guid and guid == Text(UnitGUID("pet"))) or (unit and Yes(UnitIsUnit(unit, "pet")))
@@ -96,6 +112,7 @@ function Names.GetLabel(unit)
 		return nil, true
 	end
 	if ns.RoleplayGuardNPCs[id] then return L.RP_UNKNOWN_GUARD end
+	if IsInnkeeper(id) then return InnkeeperLabel(unit, id) end
 	local hostile = UnitCanAttack("player", unit)
 	if ns.Secret(hostile) then return end
 	if not hostile then

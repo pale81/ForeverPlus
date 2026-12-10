@@ -151,6 +151,7 @@ Modules\RoleplayMSP.lua
 Modules\Roleplay.lua
 Data\RoleplayNpcRaces.lua
 Data\RoleplayGuardNPCs.lua
+Data\RoleplayInnkeeperNPCs.lua
 Modules\RoleplayNames.lua
 Modules\AutoSheath.lua
 Modules\PlayerNotes.lua

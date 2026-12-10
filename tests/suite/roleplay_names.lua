@@ -134,6 +134,7 @@
 		{ roleplay.db, "enabled", true },
 		{ roleplay.db, "unknownNames", false },
 		{ roleplay.db, "revealNpcNamesOnTalk", false },
+		{ ns.db, "innkeepers", {} },
 	}, function()
 		local function Flush()
 			local callback = pending
@@ -289,6 +290,30 @@
 		assert(names.GetLabel("target") == guardLabel)
 		guid.target = enemyGrunt
 		assert(names.GetLabel("target") == types[7])
+
+		local innkeeper = ns.L.RP_UNKNOWN_INNKEEPER
+		for _, id in ipairs({ 295, 1247, 5688, 6740, 14731, 254089 }) do
+			guid.target = Creature(id)
+			assert(names.GetLabel("target") == innkeeper[2], ("innkeeper %d"):format(id))
+		end
+		local sex = UnitSex
+		UnitSex = function() return 2 end
+		assert(names.GetLabel("target") == innkeeper[1])
+		UnitSex = function() end
+		assert(names.GetLabel("target") == innkeeper[1])
+		UnitSex = sex
+		guid.target = Creature(6778)
+		assert(names.GetLabel("target") ~= innkeeper[2], "assistant innkeepers keep their race")
+		guid.target = Creature(424242)
+		assert(names.GetLabel("target") ~= innkeeper[2])
+		ns.db.innkeepers[424242] = { "Gastwirtin Probe", 1453, 50, 50, "A" }
+		assert(names.GetLabel("target") == innkeeper[2], "innkeepers found by the player")
+		ns.db.innkeepers[424242] = nil
+		Fire("PARTY_KILL", playerGuid, Creature(6740))
+		Flush()
+		guid.target = Creature(6740)
+		assert(names.GetLabel("target") == nil, "defeated innkeepers show their names")
+		roleplay.cdb.defeatedNpcs[6740] = nil
 
 		guid.target, guid.npc, guid.nameplate1 = mountaineer, mountaineer, mountaineer
 		Fire("PLAYER_TARGET_CHANGED")

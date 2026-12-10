@@ -35,6 +35,18 @@
 	local wolf, secondWolf, dwarf, gnome, newcomer = Creature(323), Creature(323, "1"), Creature(167), Creature(6328), "Player-1-000ABCD"
 	local playerGuid, petGuid = "Player-1-0001234", "Pet-0-0-0-0-23-0"
 	local guid = { player = playerGuid, pet = petGuid, target = wolf, nameplate1 = secondWolf, npc = dwarf, questnpc = gnome }
+	local foreignPet, summon = "Pet-0-0-0-0-23-1", Creature(167, "1")
+	local owner = { [foreignPet] = newcomer, [summon] = newcomer, [petGuid] = playerGuid }
+	local lineFilters = {}
+	local lineTypes = { None = 0, UnitOwner = 16, UnitType = 48 }
+	local tooltipTypes = { Item = 0, Unit = 2 }
+	local tooltip = NewFrame("GameTooltip")
+	local unitData = { type = tooltipTypes.Unit }
+	local tooltipLines, noToken = 1, false
+	tooltip.GetProcessingTooltipInfo = function() return { tooltipData = unitData } end
+	tooltip.NumLines = function() return tooltipLines end
+	local cvars = { UnitNamePlayerGuild = "1", UnitNameGuildTitle = "0", UnitNameFriendlyMinionName = "1" }
+	local overrides = {}
 	local characterFriend, recent, battleNetFriend = false, false, false
 	local pending, plateHook, interacting
 	local savedCharacter = roleplay.cdb
@@ -44,6 +56,26 @@
 
 	WithMocks({
 		{ _G, "TargetFrame", target },
+		{ _G, "GameTooltip", tooltip },
+		{ Enum, "TooltipDataLineType", lineTypes },
+		{ Enum, "TooltipDataType", tooltipTypes },
+		{ TooltipDataProcessor, "AddLinePreCall", function(kind, fn) lineFilters[kind] = fn end },
+		{ _G, "UnitOwnerGUID", function(unit) return owner[guid[unit]] end },
+		{ _G, "UnitIsOtherPlayersPet", function(unit) return guid[unit] == foreignPet end },
+		{ _G, "UnitTokenFromGUID", function(id) if not noToken and guid.target == id then return "target" end end },
+		{ _G, "GetGuildInfo", function() return "Prima Maestra" end },
+		{ _G, "GetCVar", function(key) return cvars[key] end },
+		{ _G, "C_CVar", {
+			SetTempCVar = function(key, value)
+				assert(cvars[key] ~= nil, "attempt to override an unsupported CVar")
+				overrides[key] = value
+			end,
+			RemoveTempCVar = function(key)
+				assert(overrides[key] ~= nil, "attempt to remove an unowned override")
+				overrides[key] = nil
+			end,
+		} },
+		{ _G, "InCombatLockdown", function() return true end },
 		{ _G, "C_NamePlate", { GetNamePlates = function() return { { UnitFrame = plate, IsForbidden = function() return false end }, forbiddenPlate } end } },
 		{ _G, "hooksecurefunc", function(name, callback) assert(name == "CompactUnitFrame_UpdateName"); plateHook = callback end },
 		{ _G, "C_FriendList", { IsFriend = function(id) return id == newcomer and characterFriend end } },
@@ -58,11 +90,17 @@
 		{ _G, "UnitSex", function() return 3 end },
 		{ _G, "UnitCanAttack", function(_, unit) return guid[unit] == wolf or guid[unit] == secondWolf end },
 		{ _G, "UnitIsEnemy", function() return false end },
-		{ _G, "UnitCreatureType", function(unit) return "", (guid[unit] == wolf or guid[unit] == secondWolf) and 1 or 7 end },
+		{ _G, "UnitCreatureType", function(unit)
+			local id = guid[unit]
+			if id == wolf or id == secondWolf then return "", 1 end
+			if id == foreignPet then return "", 3 end
+			return "", 7
+		end },
 		{ _G, "UnitFullName", function() return "Mila", "Funkenflug" end },
 		{ _G, "RegionalUniqueNamesEnabled", function() return true end },
 		{ _G, "GetRealmName", function() return "Forever" end },
 		{ _G, "issecretvalue", function(value) return value == "secret" end },
+		{ _G, "issecrettable", function() return false end },
 		{ ns, "NextFrame", function(_, callback) assert(not pending); pending = callback end },
 		{ ns, "RefreshGameTooltip", function() end },
 		{ notes, "RefreshSocialTab", function() end },
@@ -79,6 +117,8 @@
 		assert(names.GetLabel("target") == nil and target.name:GetAlpha() == 0.65)
 		roleplay.db.unknownNames = true
 		roleplay:OnOptionChanged("unknownNames")
+		assert(overrides.UnitNamePlayerGuild == "0" and overrides.UnitNameFriendlyMinionName == "0")
+		assert(cvars.UnitNamePlayerGuild == "1" and cvars.UnitNameGuildTitle == "0")
 		assert(targetName.text == types[1] and target.name:GetAlpha() == 0)
 		assert(plateName.text == types[1] and plate.name:GetAlpha() == 0 and plateName.point == "BOTTOM")
 		assert(names.GetLabel("npc") == labels[3][1] and names.GetLabel("questnpc") == labels[7][2])
@@ -141,6 +181,34 @@
 		assert(names.GetLabel("target") == labels[7][2])
 		Flush()
 
+		local hideOwner = lineFilters[lineTypes.UnitOwner]
+		local hideGuild = lineFilters[lineTypes.None]
+		guid.target, unitData.guid = newcomer, newcomer
+		assert(hideGuild(tooltip, { leftText = "Prima Maestra" }))
+		assert(hideGuild(tooltip, { leftText = "|cff00ff00<Prima Maestra>|r" }))
+		noToken = true
+		assert(hideGuild(tooltip, { leftText = "<Prima Maestra>" }))
+		noToken = false
+		assert(not hideGuild(tooltip, { leftText = "Level 7" }))
+		assert(not hideGuild(tooltip, { leftText = "secret" }))
+		tooltipLines = 2
+		assert(not hideGuild(tooltip, { leftText = "<Prima Maestra>" }))
+		tooltipLines = 1
+		unitData.type = Enum.TooltipDataType.Item
+		assert(not hideGuild(tooltip, { leftText = "<Prima Maestra>" }))
+		assert(not hideOwner(tooltip))
+		unitData.type = Enum.TooltipDataType.Unit
+		guid.target, unitData.guid = foreignPet, foreignPet
+		assert(names.GetLabel("target") == types[3] and hideOwner(tooltip))
+		assert(not hideGuild(tooltip, { leftText = "Prima Maestra" }))
+		guid.target, unitData.guid = summon, summon
+		assert(names.GetLabel("target") == types[7] and hideOwner(tooltip))
+		guid.target, unitData.guid = petGuid, petGuid
+		assert(not names.GetLabel("target") and not hideOwner(tooltip))
+		noToken = true
+		assert(not hideOwner(tooltip))
+		noToken = false
+
 		roleplay.cdb = ns.CopyDefaults(roleplay.charDefaults, {})
 		guid.target = wolf
 		assert(names.GetLabel("target") == types[1] and names.GetLabel("npc") == labels[3][1])
@@ -154,7 +222,19 @@
 		roleplay:OnOptionChanged("unknownNames")
 		assert(names.GetLabel("target") == nil and target.name:GetAlpha() == 0.65)
 		assert(not (listeners.PARTY_KILL and listeners.PARTY_KILL[names]))
+		assert(cvars.UnitNamePlayerGuild == "1" and cvars.UnitNameFriendlyMinionName == "1")
+		assert(cvars.UnitNameGuildTitle == "0" and not next(overrides))
+		assert(not hideGuild(tooltip, { leftText = "<Prima Maestra>" }) and not hideOwner(tooltip))
+
+		roleplay.db.unknownNames = true
+		names.Apply()
+		assert(overrides.UnitNamePlayerGuild == "0" and overrides.UnitNameFriendlyMinionName == "0")
+		Fire("PLAYER_LOGOUT")
+		assert(not next(overrides))
+		assert(cvars.UnitNamePlayerGuild == "1" and cvars.UnitNameFriendlyMinionName == "1")
+		roleplay.db.unknownNames = false
+		names.Apply()
 	end)
 	assert(roleplay.cdb == savedCharacter)
-	print("roleplay names, contact exceptions, history and frame cleanup OK")
+	print("roleplay names, history, minion/guild tooltips and native CVar restoration OK")
 end)()

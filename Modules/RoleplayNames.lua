@@ -8,6 +8,12 @@ local overlays = setmetatable({}, { __mode = "k" })
 local active, platesByUnit = {}, {}
 local enabled = false
 local hooked, refreshQueued
+local appliedNativeNameCVars = {}
+local nativeNameCVars = {
+	"UnitNamePlayerGuild", "UnitNameGuildTitle", "UnitNameFriendlyMinionName", "UnitNameEnemyMinionName",
+	"UnitNameFriendlyPetName", "UnitNameEnemyPetName", "UnitNameFriendlyGuardianName", "UnitNameEnemyGuardianName",
+	"UnitNameFriendlyTotemName", "UnitNameEnemyTotemName",
+}
 
 local function Text(value)
 	if type(value) == "string" and not ns.Secret(value) and value ~= "" then return value end
@@ -54,6 +60,16 @@ local function RaceLabel(unit, npcID)
 	end
 end
 
+local function IsOwnCompanion(unit, guid, owner)
+	local player = Text(UnitGUID("player"))
+	return (owner and owner == player) or (guid and guid == Text(UnitGUID("pet"))) or (unit and Yes(UnitIsUnit(unit, "pet")))
+end
+
+local function CreatureLabel(unit, fallback)
+	local _, typeID = UnitCreatureType(unit)
+	return L.RP_UNKNOWN_CREATURE_TYPES[ns.Number(typeID)] or fallback
+end
+
 function Names.GetLabel(unit)
 	if not enabled or not Text(unit) then return end
 	local guid = Text(UnitGUID(unit))
@@ -65,7 +81,13 @@ function Names.GetLabel(unit)
 		if ns.Secret(own) or own or IsKnownPlayer(unit, guid) then return end
 		return RaceLabel(unit) or L.RP_UNKNOWN_PERSON
 	end
-	local id = NpcID(guid)
+	local kind, id = ns.GuidParts(guid)
+	if kind ~= "Creature" and kind ~= "Vehicle" and kind ~= "Pet" then return end
+	local owner = Text(UnitOwnerGUID(unit))
+	if kind == "Pet" or (owner and owner:match("^Player%-")) or Yes(UnitIsOtherPlayersPet(unit)) then
+		if IsOwnCompanion(unit, guid, owner) then return end
+		return CreatureLabel(unit, L.RP_UNKNOWN_MINION)
+	end
 	if not id or Roleplay.cdb.metNpcs[id] or Roleplay.cdb.defeatedNpcs[id] then return end
 	local hostile = UnitCanAttack("player", unit)
 	if ns.Secret(hostile) then return end
@@ -75,11 +97,60 @@ function Names.GetLabel(unit)
 		local label = not enemy and RaceLabel(unit, id)
 		if label then return label end
 	end
-	local _, creatureTypeID = UnitCreatureType(unit)
-	return L.RP_UNKNOWN_CREATURE_TYPES[ns.Number(creatureTypeID)] or L.RP_UNKNOWN_CREATURE
+	return CreatureLabel(unit, L.RP_UNKNOWN_CREATURE)
 end
 
 ns.RoleplayUnitLabel = Names.GetLabel
+
+local function IsPlainTable(value)
+	return type(value) == "table" and not ns.Secret(value) and not (issecrettable and issecrettable(value))
+end
+
+local function TooltipUnitData(tooltip)
+	if not enabled or tooltip ~= GameTooltip or not CanRead(tooltip) then return end
+	local info = tooltip:GetProcessingTooltipInfo()
+	local data = IsPlainTable(info) and info.tooltipData
+	if IsPlainTable(data) and ns.Number(data.type) == Enum.TooltipDataType.Unit then return data end
+end
+
+local function HideOwnerLine(tooltip)
+	local data = TooltipUnitData(tooltip)
+	if not data then return end
+	local guid = Text(data.guid)
+	local unit = guid and Text(UnitTokenFromGUID(guid))
+	local owner = unit and Text(UnitOwnerGUID(unit))
+	return not IsOwnCompanion(unit, guid, owner)
+end
+
+local function HideGuildLine(tooltip, line)
+	local data = TooltipUnitData(tooltip)
+	if not data or not IsPlainTable(line) or ns.Number(tooltip:NumLines()) ~= 1 then return end
+	local guid = Text(data.guid)
+	if not guid or not guid:match("^Player%-") then return end
+	local left = Text(line.leftText)
+	if not left then return end
+	left = left:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+	if left:match("^<[^<>]+>") then return true end
+	local unit = Text(UnitTokenFromGUID(guid))
+	return unit and left == Text(GetGuildInfo(unit))
+end
+
+local function SyncNativeNames(on)
+	if on then
+		for _, cvar in ipairs(nativeNameCVars) do
+			local current = Text(GetCVar(cvar))
+			if current then
+				C_CVar.SetTempCVar(cvar, "0")
+				appliedNativeNameCVars[cvar] = true
+			end
+		end
+	else
+		for cvar in pairs(appliedNativeNameCVars) do
+			C_CVar.RemoveTempCVar(cvar)
+			appliedNativeNameCVars[cvar] = nil
+		end
+	end
+end
 
 local function Restore(frame)
 	local state = active[frame]
@@ -221,6 +292,7 @@ end
 
 local listeners = {
 	PARTY_KILL = OnKill,
+	PLAYER_LOGOUT = function() SyncNativeNames(false) end,
 	GOSSIP_SHOW = OnConversation, QUEST_GREETING = OnQuestConversation, QUEST_DETAIL = OnQuestConversation,
 	QUEST_PROGRESS = OnQuestConversation, QUEST_COMPLETE = OnQuestConversation,
 	NAME_PLATE_UNIT_REMOVED = OnPlateRemoved,
@@ -247,6 +319,11 @@ function Names.Apply()
 	if enabled and not hooked then
 		hooked = true
 		hooksecurefunc("CompactUnitFrame_UpdateName", ns.Measured("Roleplay: nameplate label", OnCompactName))
+		local lines = Enum.TooltipDataLineType
+		TooltipDataProcessor.AddLinePreCall(lines.UnitOwner, ns.MeasuredReturn("Roleplay: hide tooltip owner", HideOwnerLine))
+		local guild = ns.MeasuredReturn("Roleplay: hide tooltip guild", HideGuildLine)
+		TooltipDataProcessor.AddLinePreCall(lines.None, guild)
+		TooltipDataProcessor.AddLinePreCall(lines.UnitType, guild)
 	end
 	for event, handler in pairs(listeners) do
 		if enabled then ns:RegisterEvent(event, Names, handler) else ns:UnregisterEvent(event, Names) end
@@ -255,5 +332,6 @@ function Names.Apply()
 		and Yes(C_RecentAllies.IsSystemEnabled()) and not Yes(C_RecentAllies.IsRecentAllyDataReady()) then
 		pcall(C_RecentAllies.TryRequestRecentAlliesData)
 	end
+	SyncNativeNames(enabled)
 	Refresh()
 end

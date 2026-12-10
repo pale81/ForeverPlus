@@ -320,6 +320,10 @@ local function AcquireRow(index)
 			GameTooltip_AddInstructionLine(GameTooltip, L.PORTRAIT_MODES_DRAG_TOOLTIP)
 			GameTooltip:Show()
 		elseif entry.kind == "sub" then
+			if self.NewBadge and entry.sub.new and ns.SeeNewSetting("option:" .. entry.sub.id) then
+				self.NewBadge:Hide()
+				self.Text:SetPoint("RIGHT", -8, 0)
+			end
 			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 			GameTooltip_SetTitle(GameTooltip, entry.sub.name)
 			if entry.sub.desc then
@@ -512,6 +516,15 @@ P.RefreshMenu = function()
 				row.ActionButton:SetText(entry.action.text)
 				row.ActionButton:Show()
 			end
+			local new = entry.kind == "sub" and entry.sub.new and ns.IsNewSetting("option:" .. entry.sub.id)
+			if new then
+				if not row.NewBadge then
+					row.NewBadge = ns.CreateNewBadge(row)
+					row.NewBadge:SetPoint("RIGHT", -9, 0)
+				end
+				row.Text:SetPoint("RIGHT", row.NewBadge, "LEFT", -5, 0)
+			end
+			if row.NewBadge then row.NewBadge:SetShown(new == true) end
 			row:Show()
 		end
 	end

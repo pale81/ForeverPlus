@@ -4,7 +4,7 @@ local MSP = ns.RoleplayMSP
 local Roleplay = ns:NewModule("Roleplay", {
 	title = L.RP_TITLE, order = 16,
 	defaults = { enabled = true, hoverTargetProfile = true, playerPortraitClick = true,
-		compatibleProfiles = true, profileTooltip = true, unknownNames = false },
+		compatibleProfiles = true, profileTooltip = true, unknownNames = false, revealNpcNamesOnTalk = false },
 	charDefaults = { shared = false, profile = {}, metNpcs = {}, defeatedNpcs = {} },
 })
 
@@ -662,6 +662,10 @@ local function CreateTargetButton()
 end
 
 function Roleplay:OnOptionChanged(key)
+	if key == "revealNpcNamesOnTalk" then
+		self.Names.QueueRefresh()
+		return
+	end
 	if key == "unknownNames" then
 		CancelHoverOpening()
 		if viewer and hoverPreview then viewer:Hide() end
@@ -730,6 +734,8 @@ Roleplay.options = {
 	{ key = "hoverTargetProfile", type = "toggle", name = L.RP_HOVER_TARGET, parent = "enabled", new = true },
 	{ key = "compatibleProfiles", type = "toggle", name = L.RP_COMPATIBILITY, desc = L.RP_COMPATIBILITY_DESC, parent = "enabled" },
 	{ key = "unknownNames", type = "toggle", name = L.RP_UNKNOWN_NAMES, desc = L.RP_UNKNOWN_NAMES_DESC, parent = "enabled" },
+	{ key = "revealNpcNamesOnTalk", type = "toggle", name = L.RP_REVEAL_NPC_ON_TALK,
+		desc = L.RP_REVEAL_NPC_ON_TALK_DESC, parent = "unknownNames", new = true },
 	{ key = "profileTooltip", type = "toggle", name = L.RP_TOOLTIP, parent = "enabled" },
 	{ key = "playerPortraitClick", type = "toggle", name = L.RP_PLAYER_PORTRAIT_CLICK, new = true },
 	{ type = "button", id = "editProfile", name = L.RP_PROFILE, text = L.RP_EDIT, func = Roleplay.OpenEditor },

@@ -146,7 +146,7 @@
 		click(wheel, "RightButton")
 		assert(menuFrame and menuFrame:IsShown(), "right-click opens the RP menu")
 		local function ReadRPMenu()
-			local profileRow, unknownRow, editorRow, details = nil, nil, nil, {}
+			local profileRow, unknownRow, editorRow, details, revealRow = nil, nil, nil, {}, nil
 			for _, row in ipairs(menuFrame.rows) do
 				local entry = row.entry
 				if entry and row:IsShown() and entry.feature.key == "rpProfiles" then
@@ -155,14 +155,16 @@
 					if entry.kind == "sub" then
 						details[#details + 1] = entry.sub.name
 						if entry.sub.key == "unknownNames" then unknownRow = row end
+						if entry.sub.key == "revealNpcNamesOnTalk" then revealRow = row end
 					end
 				end
 			end
-			return profileRow, unknownRow, editorRow, details
+			return profileRow, unknownRow, editorRow, details, revealRow
 		end
-		local profileRow, unknownRow, editorRow, details = ReadRPMenu()
-		assert(profileRow.entry.expanded and unknownRow and editorRow and #details == 5,
-			"all five RP profile options and the editor are visible when the menu opens")
+		local profileRow, unknownRow, editorRow, details, revealRow = ReadRPMenu()
+		assert(profileRow.entry.expanded and unknownRow and editorRow and #details == 6,
+			"all six RP profile options and the editor are visible when the menu opens")
+		assert(revealRow and revealRow.NewBadge:IsShown(), "the conversation option is marked as new")
 		assert(#tooltipDetails == #details, "the RP tooltip and expanded menu list the same number of options")
 		for i, label in ipairs(details) do
 			assert(tooltipDetails[i]:sub(-#label) == label, "RP tooltip and menu options match in name and order")

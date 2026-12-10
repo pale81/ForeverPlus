@@ -30,12 +30,20 @@
 	end
 
 	local target, targetName = MakeFrame("target")
+	local targetNative = target.name
+	local targetMain = NewFrame("Frame")
+	targetMain.Name = targetNative
+	target.TargetFrameContent = NewFrame("Frame")
+	target.TargetFrameContent.TargetFrameContentMain = targetMain
+	target.name = NewFrame("FontString")
 	local plate, plateName = MakeFrame("nameplate1")
+	plate.optionTable = { displayName = true, displayNameWhenSelected = true }
+	plate.widgetsOnlyMode = false
 	local forbiddenPlate = { IsForbidden = function() return true end }
-	local wolf, secondWolf, dwarf, gnome, newcomer = Creature(323), Creature(323, "1"), Creature(167), Creature(6328), "Player-1-000ABCD"
+	local wolf, secondWolf, dwarf, gnome, newcomer = Creature(323), Creature(323, "1"), Creature(658), Creature(6328), "Player-1-000ABCD"
 	local playerGuid, petGuid = "Player-1-0001234", "Pet-0-0-0-0-23-0"
 	local guid = { player = playerGuid, pet = petGuid, target = wolf, nameplate1 = secondWolf, npc = dwarf, questnpc = gnome }
-	local foreignPet, summon = "Pet-0-0-0-0-23-1", Creature(167, "1")
+	local foreignPet, summon = "Pet-0-0-0-0-23-1", Creature(658, "1")
 	local owner = { [foreignPet] = newcomer, [summon] = newcomer, [petGuid] = playerGuid }
 	local lineFilters = {}
 	local lineTypes = { None = 0, UnitOwner = 16, UnitType = 48 }
@@ -45,10 +53,13 @@
 	local tooltipLines, noToken = 1, false
 	tooltip.GetProcessingTooltipInfo = function() return { tooltipData = unitData } end
 	tooltip.NumLines = function() return tooltipLines end
-	local cvars = { UnitNamePlayerGuild = "1", UnitNameGuildTitle = "0", UnitNameFriendlyMinionName = "1" }
+	local cvars = {
+		UnitNamePlayerGuild = "1", UnitNameGuildTitle = "0", UnitNameFriendlyMinionName = "1",
+		UnitNameFocused = "1", UnitNameNPC = "1", UnitNameInteractiveNPC = "1",
+	}
 	local overrides = {}
 	local characterFriend, recent, battleNetFriend = false, false, false
-	local pending, plateHook, interacting
+	local pending, targetHook, plateHook, interacting
 	local savedCharacter = roleplay.cdb
 	local legacyCharacter = ns.CopyDefaults(roleplay.charDefaults, { shared = true, profile = { name = "Alrik" } })
 	local labels = ns.L.RP_UNKNOWN_RACES
@@ -77,7 +88,12 @@
 		} },
 		{ _G, "InCombatLockdown", function() return true end },
 		{ _G, "C_NamePlate", { GetNamePlates = function() return { { UnitFrame = plate, IsForbidden = function() return false end }, forbiddenPlate } end } },
-		{ _G, "hooksecurefunc", function(name, callback) assert(name == "CompactUnitFrame_UpdateName"); plateHook = callback end },
+		{ _G, "hooksecurefunc", function(name, callback)
+			if name == "UnitFrame_Update" then targetHook = callback else
+				assert(name == "CompactUnitFrame_UpdateName")
+				plateHook = callback
+			end
+		end },
 		{ _G, "C_FriendList", { IsFriend = function(id) return id == newcomer and characterFriend end } },
 		{ _G, "C_RecentAllies", { IsRecentAllyByGUID = function(id) return id == newcomer and recent end } },
 		{ Enum, "PlayerInteractionType", { QuestGiver = 4, Merchant = 5, Banker = 8 } },
@@ -97,6 +113,7 @@
 			return "", 7
 		end },
 		{ _G, "UnitFullName", function() return "Mila", "Funkenflug" end },
+		{ _G, "UnitName", function(unit) if guid[unit] == dwarf then return "Sten Stoutarm" end end },
 		{ _G, "RegionalUniqueNamesEnabled", function() return true end },
 		{ _G, "GetRealmName", function() return "Forever" end },
 		{ _G, "issecretvalue", function(value) return value == "secret" end },
@@ -108,18 +125,25 @@
 		{ roleplay, "cdb", legacyCharacter },
 		{ roleplay.db, "enabled", true },
 		{ roleplay.db, "unknownNames", false },
+		{ roleplay.db, "revealNpcNamesOnTalk", false },
 	}, function()
 		local function Flush()
 			local callback = pending
 			pending = nil
 			if callback then callback() end
 		end
-		assert(names.GetLabel("target") == nil and target.name:GetAlpha() == 0.65)
+		assert(names.GetLabel("target") == nil and targetNative:GetAlpha() == 0.65)
 		roleplay.db.unknownNames = true
 		roleplay:OnOptionChanged("unknownNames")
 		assert(overrides.UnitNamePlayerGuild == "0" and overrides.UnitNameFriendlyMinionName == "0")
 		assert(cvars.UnitNamePlayerGuild == "1" and cvars.UnitNameGuildTitle == "0")
-		assert(targetName.text == types[1] and target.name:GetAlpha() == 0)
+		assert(overrides.UnitNameFocused == "0" and overrides.UnitNameNPC == "0" and overrides.UnitNameInteractiveNPC == "0")
+		assert(targetName.text == types[1] and targetNative:GetAlpha() == 0 and target.name:GetAlpha() == 1)
+		targetNative:SetAlpha(0.65)
+		targetHook(plate)
+		assert(targetNative:GetAlpha() == 0.65)
+		targetHook(target)
+		assert(targetNative:GetAlpha() == 0 and targetName.text == types[1])
 		assert(plateName.text == types[1] and plate.name:GetAlpha() == 0 and plateName.point == "BOTTOM")
 		assert(names.GetLabel("npc") == labels[3][1] and names.GetLabel("questnpc") == labels[7][2])
 		assert(names.GetLabel("player") == nil and names.GetLabel("missing") == nil)
@@ -134,7 +158,7 @@
 		Fire("PARTY_KILL", playerGuid, wolf)
 		assert(legacyCharacter.defeatedNpcs[323] == true and names.GetLabel("nameplate1") == nil)
 		Flush()
-		assert(not targetName:IsShown() and target.name:GetAlpha() == 0.65)
+		assert(not targetName:IsShown() and targetNative:GetAlpha() == 0.65)
 		assert(not plateName:IsShown() and plate.name:GetAlpha() == 0.65)
 
 		Fire("QUEST_DETAIL", 4850)
@@ -146,18 +170,35 @@
 		interacting = false
 		assert(not next(legacyCharacter.metNpcs) and not pending)
 		guid.questnpc = gnome
+		guid.target, guid.nameplate1 = dwarf, dwarf
+		Fire("PLAYER_TARGET_CHANGED")
+		plate.name:Hide()
+		plateHook(plate)
+		assert(targetName.text == labels[3][1] and plateName.text == labels[3][1] and plateName:IsShown())
 		Fire("QUEST_DETAIL")
-		assert(names.GetLabel("questnpc") == nil and names.GetLabel("npc") == labels[3][1])
+		assert(names.GetLabel("questnpc") == labels[7][2] and names.GetLabel("npc") == labels[3][1])
 		Fire("GOSSIP_SHOW")
-		assert(names.GetLabel("npc") == nil)
 		Flush()
-		assert(legacyCharacter.metNpcs[167] and legacyCharacter.metNpcs[6328])
+		assert(names.GetLabel("npc") == labels[3][1])
+		assert(targetName:IsShown() and targetNative:GetAlpha() == 0 and plateName:IsShown())
+		assert(legacyCharacter.metNpcs[658] and legacyCharacter.metNpcs[6328])
 		guid.npc, interacting = Creature(222), true
 		Fire("MERCHANT_SHOW")
 		assert(legacyCharacter.metNpcs[222])
 		guid.npc, interacting = dwarf, false
 		Flush()
 		assert(legacyCharacter.shared and legacyCharacter.profile.name == "Alrik")
+		roleplay.db.revealNpcNamesOnTalk = true
+		roleplay:OnOptionChanged("revealNpcNamesOnTalk")
+		Flush()
+		assert(names.GetLabel("npc") == nil and names.GetLabel("questnpc") == nil)
+		assert(targetNative:GetAlpha() == 0.65 and plateName:IsShown() and plateName.text == "Sten Stoutarm")
+		roleplay.db.revealNpcNamesOnTalk = false
+		roleplay:OnOptionChanged("revealNpcNamesOnTalk")
+		Flush()
+		assert(names.GetLabel("npc") == labels[3][1] and targetNative:GetAlpha() == 0)
+		assert(plateName:IsShown() and plateName.text == labels[3][1])
+		plate.name:Show()
 
 		guid.target, guid.nameplate1 = newcomer, newcomer
 		Fire("PLAYER_TARGET_CHANGED")
@@ -213,17 +254,17 @@
 		guid.target = wolf
 		assert(names.GetLabel("target") == types[1] and names.GetLabel("npc") == labels[3][1])
 		roleplay.cdb = ns.CopyDefaults(roleplay.charDefaults, legacyCharacter)
-		assert(names.GetLabel("target") == nil and names.GetLabel("npc") == nil)
+		assert(names.GetLabel("target") == nil and names.GetLabel("npc") == labels[3][1])
 		guid.target = Creature(999999)
 		assert(names.GetLabel("target") == types[7])
 		Fire("PLAYER_TARGET_CHANGED")
 		assert(targetName:IsShown())
 		roleplay.db.unknownNames = false
 		roleplay:OnOptionChanged("unknownNames")
-		assert(names.GetLabel("target") == nil and target.name:GetAlpha() == 0.65)
+		assert(names.GetLabel("target") == nil and targetNative:GetAlpha() == 0.65)
 		assert(not (listeners.PARTY_KILL and listeners.PARTY_KILL[names]))
 		assert(cvars.UnitNamePlayerGuild == "1" and cvars.UnitNameFriendlyMinionName == "1")
-		assert(cvars.UnitNameGuildTitle == "0" and not next(overrides))
+		assert(cvars.UnitNameGuildTitle == "0" and cvars.UnitNameFocused == "1" and not next(overrides))
 		assert(not hideGuild(tooltip, { leftText = "<Prima Maestra>" }) and not hideOwner(tooltip))
 
 		roleplay.db.unknownNames = true
@@ -236,5 +277,5 @@
 		names.Apply()
 	end)
 	assert(roleplay.cdb == savedCharacter)
-	print("roleplay names, history, minion/guild tooltips and native CVar restoration OK")
+	print("roleplay target updates, optional NPC names, minion/guild tooltips and CVar restoration OK")
 end)()

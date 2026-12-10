@@ -13,6 +13,8 @@ local nativeNameCVars = {
 	"UnitNamePlayerGuild", "UnitNameGuildTitle", "UnitNameFriendlyMinionName", "UnitNameEnemyMinionName",
 	"UnitNameFriendlyPetName", "UnitNameEnemyPetName", "UnitNameFriendlyGuardianName", "UnitNameEnemyGuardianName",
 	"UnitNameFriendlyTotemName", "UnitNameEnemyTotemName",
+	"UnitNameFocused", "UnitNameNPC", "UnitNameInteractiveNPC", "UnitNameFriendlySpecialNPCName",
+	"UnitNameHostleNPC", "UnitNameNonCombatCreatureName",
 }
 
 local function Text(value)
@@ -88,7 +90,10 @@ function Names.GetLabel(unit)
 		if IsOwnCompanion(unit, guid, owner) then return end
 		return CreatureLabel(unit, L.RP_UNKNOWN_MINION)
 	end
-	if not id or Roleplay.cdb.metNpcs[id] or Roleplay.cdb.defeatedNpcs[id] then return end
+	if not id then return end
+	if Roleplay.cdb.defeatedNpcs[id] or (Roleplay.db.revealNpcNamesOnTalk and Roleplay.cdb.metNpcs[id]) then
+		return nil, true
+	end
 	local hostile = UnitCanAttack("player", unit)
 	if ns.Secret(hostile) then return end
 	if not hostile then
@@ -164,10 +169,23 @@ local function Restore(frame)
 	active[frame] = nil
 end
 
-local function Repaint(frame, unit)
-	if not CanRead(frame) then return end
-	local native = frame.name
-	local label = CanRead(native) and Yes(native:IsShown()) and Names.GetLabel(unit)
+local function ShouldDrawLabel(frame, unit, native)
+	if not CanRead(native) then return false end
+	local shown = native:IsShown()
+	if ns.Secret(shown) or shown or unit == "target" then return Yes(shown) end
+	-- The native focus-name CVar also controls the label on a selected nameplate.
+	local options = frame.optionTable
+	local widgetsOnly = frame.widgetsOnlyMode
+	return IsPlainTable(options) and Yes(options.displayName) and Yes(options.displayNameWhenSelected)
+		and not ns.Secret(widgetsOnly) and not widgetsOnly and Yes(UnitIsUnit(unit, "target"))
+end
+
+local function Repaint(frame, unit, native)
+	local label
+	if ShouldDrawLabel(frame, unit, native) then
+		local description, knownNpc = Names.GetLabel(unit)
+		label = description or (knownNpc and not Yes(native:IsShown()) and Text(UnitName(unit)))
+	end
 	if not label then
 		Restore(frame)
 		return
@@ -212,10 +230,24 @@ local function Repaint(frame, unit)
 	native:SetAlpha(0)
 end
 
+local function RepaintTarget()
+	local frame = TargetFrame
+	if not CanRead(frame) then return end
+	-- Camelot places the displayed name above the health bar in TargetFrameContentMain.
+	local content = frame.TargetFrameContent
+	local main = CanRead(content) and content.TargetFrameContentMain
+	local native = CanRead(main) and main.Name
+	Repaint(frame, "target", native or frame.name)
+end
+
+local function OnUnitFrameUpdate(frame)
+	if enabled and frame == TargetFrame then RepaintTarget() end
+end
+
 local function OnCompactName(frame)
 	if not enabled or not CanRead(frame) then return end
 	local unit = Text(frame.unit)
-	if unit and unit:match("^nameplate%d+$") then Repaint(frame, unit) end
+	if unit and unit:match("^nameplate%d+$") then Repaint(frame, unit, frame.name) end
 end
 
 local function OnPlateRemoved(_, _, unit)
@@ -224,7 +256,7 @@ end
 
 local function Refresh()
 	if enabled then
-		Repaint(TargetFrame, "target")
+		RepaintTarget()
 		for _, plate in ipairs(C_NamePlate.GetNamePlates() or {}) do
 			if CanRead(plate) then OnCompactName(plate.UnitFrame) end
 		end
@@ -296,12 +328,14 @@ local listeners = {
 	GOSSIP_SHOW = OnConversation, QUEST_GREETING = OnQuestConversation, QUEST_DETAIL = OnQuestConversation,
 	QUEST_PROGRESS = OnQuestConversation, QUEST_COMPLETE = OnQuestConversation,
 	NAME_PLATE_UNIT_REMOVED = OnPlateRemoved,
-	PLAYER_TARGET_CHANGED = function() Repaint(TargetFrame, "target") end,
+	PLAYER_TARGET_CHANGED = RepaintTarget,
 	UNIT_NAME_UPDATE = function(_, _, unit)
-		if Text(unit) == "target" then Repaint(TargetFrame, "target") end
+		unit = Text(unit)
+		if unit and (unit == "target" or Yes(UnitIsUnit(unit, "target"))) then RepaintTarget() end
 	end,
 	UNIT_FACTION = function(_, _, unit)
-		if Text(unit) == "target" then Repaint(TargetFrame, "target") end
+		unit = Text(unit)
+		if unit == "target" or unit == "player" then RepaintTarget() end
 	end,
 	PLAYER_ENTERING_WORLD = Names.QueueRefresh, PLAYER_REGEN_ENABLED = Names.QueueRefresh,
 	FRIENDLIST_UPDATE = Names.QueueRefresh, BN_FRIEND_INFO_CHANGED = Names.QueueRefresh,
@@ -318,6 +352,7 @@ function Names.Apply()
 	enabled = on
 	if enabled and not hooked then
 		hooked = true
+		hooksecurefunc("UnitFrame_Update", ns.Measured("Roleplay: target label", OnUnitFrameUpdate))
 		hooksecurefunc("CompactUnitFrame_UpdateName", ns.Measured("Roleplay: nameplate label", OnCompactName))
 		local lines = Enum.TooltipDataLineType
 		TooltipDataProcessor.AddLinePreCall(lines.UnitOwner, ns.MeasuredReturn("Roleplay: hide tooltip owner", HideOwnerLine))

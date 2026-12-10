@@ -17,6 +17,18 @@ local function IsNew(id)
 	return (NewSeenCounts()[id] or 0) < NEW_SEEN_LIMIT
 end
 
+ns.IsNewSetting = IsNew
+
+-- Share the acknowledgement count between the native settings and feature menus.
+function ns.SeeNewSetting(id)
+	if not IsNew(id) then return false end
+	local counts = NewSeenCounts()
+	counts[id] = (counts[id] or 0) + 1
+	if IsNew(id) then return false end
+	RefreshBadges()
+	return true
+end
+
 local function AddSearchTags(initializer, ...)
 	if not initializer or not initializer.AddSearchTags then
 		return
@@ -73,12 +85,7 @@ local function HookNewHover(row, region)
 				return
 			end
 			row.fpNewMouseID = id
-			local counts = NewSeenCounts()
-			counts[id] = (counts[id] or 0) + 1
-			if not IsNew(id) then
-				ShowRowBadge(row, false)
-				RefreshBadges()
-			end
+			if ns.SeeNewSetting(id) then ShowRowBadge(row, false) end
 		end))
 		region:HookScript("OnLeave", ns.Measured("Settings: leave NEW row", function()
 			-- Hover can pass between the label and the controls without leaving the row.

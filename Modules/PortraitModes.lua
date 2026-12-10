@@ -187,6 +187,7 @@ local FEATURES = {
 			{ module = "Roleplay", key = "hoverTargetProfile", name = L.RP_HOVER_TARGET },
 			{ module = "Roleplay", key = "compatibleProfiles", name = L.RP_COMPATIBILITY, desc = L.RP_COMPATIBILITY_DESC },
 			{ module = "Roleplay", key = "unknownNames", name = L.RP_UNKNOWN_NAMES, desc = L.RP_UNKNOWN_NAMES_DESC },
+			{ module = "Roleplay", key = "revealNpcNamesOnTalk", name = L.RP_REVEAL_NPC_ON_TALK, desc = L.RP_REVEAL_NPC_ON_TALK_DESC, new = true },
 			{ module = "Roleplay", key = "profileTooltip", name = L.RP_TOOLTIP },
 			{ module = "Roleplay", key = "playerPortraitClick", name = L.RP_PLAYER_PORTRAIT_CLICK },
 		},

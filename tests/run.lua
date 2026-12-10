@@ -86,6 +86,7 @@ for _, part in ipairs({
 	"14_profession_plan.lua",
 	"62_workshop.lua",
 	"15_visuals.lua",
+	"roleplay_names.lua",
 	"16_tooltip.lua",
 	"17_visuals.lua",
 	"18_camera.lua",

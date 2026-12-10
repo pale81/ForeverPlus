@@ -1,0 +1,259 @@
+local _, ns = ...
+local L = ns.L
+local Roleplay = ns:GetModule("Roleplay")
+local Names = {}
+Roleplay.Names = Names
+
+local overlays = setmetatable({}, { __mode = "k" })
+local active, platesByUnit = {}, {}
+local enabled = false
+local hooked, refreshQueued
+
+local function Text(value)
+	if type(value) == "string" and not ns.Secret(value) and value ~= "" then return value end
+end
+
+local function NpcID(guid)
+	local kind, id = ns.GuidParts(guid)
+	if kind == "Creature" or kind == "Vehicle" then return id end
+end
+
+local function Yes(value)
+	return not ns.Secret(value) and value == true
+end
+
+local function CanRead(region)
+	if ns.Secret(region) or not region then return false end
+	local forbidden = region:IsForbidden()
+	return not ns.Secret(forbidden) and not forbidden
+end
+
+local function IsKnownPlayer(unit, guid)
+	if C_FriendList and type(C_FriendList.IsFriend) == "function" and Yes(C_FriendList.IsFriend(guid)) then return true end
+	if C_RecentAllies and type(C_RecentAllies.IsRecentAllyByGUID) == "function"
+		and Yes(C_RecentAllies.IsRecentAllyByGUID(guid)) then return true end
+	if C_BattleNet and type(C_BattleNet.GetAccountInfoByGUID) == "function" then
+		local account = C_BattleNet.GetAccountInfoByGUID(guid)
+		if not ns.Secret(account) and type(account) == "table" and Yes(account.isFriend) then return true end
+	end
+	local notes = ns:GetModule("PlayerNotes")
+	return notes.GetMark(notes.Get(notes.UnitKey(unit))) ~= nil
+end
+
+local function RaceLabel(unit, npcID)
+	local _, _, race = UnitRace(unit)
+	local sex = ns.Number(UnitSex(unit))
+	race = ns.Number(race)
+	local labels = L.RP_UNKNOWN_RACES[race]
+	if labels and (sex == 2 or sex == 3) then return labels[sex - 1] end
+	-- NPCs often have no UnitRace. The client model data covers unambiguous appearances.
+	local appearance = ns.RoleplayNpcRaces[npcID]
+	if appearance then
+		labels = L.RP_UNKNOWN_RACES[math.floor(appearance / 10)]
+		return labels and labels[appearance % 10]
+	end
+end
+
+function Names.GetLabel(unit)
+	if not enabled or not Text(unit) then return end
+	local guid = Text(UnitGUID(unit))
+	if not guid then return end
+	local player = UnitIsPlayer(unit)
+	if ns.Secret(player) then return end
+	if player then
+		local own = UnitIsUnit(unit, "player")
+		if ns.Secret(own) or own or IsKnownPlayer(unit, guid) then return end
+		return RaceLabel(unit) or L.RP_UNKNOWN_PERSON
+	end
+	local id = NpcID(guid)
+	if not id or Roleplay.cdb.metNpcs[id] or Roleplay.cdb.defeatedNpcs[id] then return end
+	local hostile = UnitCanAttack("player", unit)
+	if ns.Secret(hostile) then return end
+	if not hostile then
+		local enemy = UnitIsEnemy("player", unit)
+		if ns.Secret(enemy) then return end
+		local label = not enemy and RaceLabel(unit, id)
+		if label then return label end
+	end
+	local _, creatureTypeID = UnitCreatureType(unit)
+	return L.RP_UNKNOWN_CREATURE_TYPES[ns.Number(creatureTypeID)] or L.RP_UNKNOWN_CREATURE
+end
+
+ns.RoleplayUnitLabel = Names.GetLabel
+
+local function Restore(frame)
+	local state = active[frame]
+	if not state then return end
+	local native = state.native
+	if CanRead(native) and ns.Number(native:GetAlpha()) == 0 then
+		native:SetAlpha(state.alpha)
+	end
+	state.overlay:Hide()
+	if platesByUnit[state.unit] == frame then platesByUnit[state.unit] = nil end
+	active[frame] = nil
+end
+
+local function Repaint(frame, unit)
+	if not CanRead(frame) then return end
+	local native = frame.name
+	local label = CanRead(native) and Yes(native:IsShown()) and Names.GetLabel(unit)
+	if not label then
+		Restore(frame)
+		return
+	end
+	local state = active[frame]
+	if state and (state.unit ~= unit or state.native ~= native) then
+		Restore(frame)
+		state = nil
+	end
+	if not state then
+		local alpha = ns.Number(native:GetAlpha())
+		if not alpha or alpha == 0 then return end
+		local overlay = overlays[native]
+		if not overlay then
+			overlay = native:GetParent():CreateFontString(nil, "OVERLAY")
+			overlay:SetWordWrap(false)
+			overlays[native] = overlay
+		end
+		state = { overlay = overlay, native = native, alpha = alpha, unit = unit }
+		active[frame] = state
+		if unit ~= "target" then platesByUnit[unit] = frame end
+	end
+	local overlay = state.overlay
+	overlay:ClearAllPoints()
+	-- A centered name above the bar is anchored by a single point and has its own natural width.
+	local point = unit ~= "target" and ns.Number(native:GetNumPoints()) == 1 and Text(native:GetPoint(1))
+	if point then
+		overlay:SetPoint(point, native, point)
+	else
+		overlay:SetAllPoints(native)
+	end
+	overlay:SetFontObject(native:GetFontObject())
+	local height = ns.Number(native:GetLineHeight())
+	if height and height > 0 then overlay:SetTextHeight(height) end
+	overlay:SetJustifyH(native:GetJustifyH())
+	overlay:SetJustifyV(native:GetJustifyV())
+	overlay:SetTextColor(native:GetTextColor())
+	overlay:SetVertexColor(native:GetVertexColor())
+	overlay:SetAlpha(state.alpha)
+	overlay:SetText(label)
+	overlay:Show()
+	native:SetAlpha(0)
+end
+
+local function OnCompactName(frame)
+	if not enabled or not CanRead(frame) then return end
+	local unit = Text(frame.unit)
+	if unit and unit:match("^nameplate%d+$") then Repaint(frame, unit) end
+end
+
+local function OnPlateRemoved(_, _, unit)
+	if Text(unit) then Restore(platesByUnit[unit]) end
+end
+
+local function Refresh()
+	if enabled then
+		Repaint(TargetFrame, "target")
+		for _, plate in ipairs(C_NamePlate.GetNamePlates() or {}) do
+			if CanRead(plate) then OnCompactName(plate.UnitFrame) end
+		end
+	else
+		for frame in pairs(active) do Restore(frame) end
+	end
+	local qol = ns:GetModule("QoL")
+	qol.RefreshRoleplayTextPlates()
+	ns:GetModule("Tooltip").RefreshRoleplayHover()
+	ns.RefreshGameTooltip()
+end
+
+function Names.QueueRefresh()
+	if not enabled or refreshQueued then return end
+	refreshQueued = true
+	ns.NextFrame("Roleplay: refresh names", function()
+		refreshQueued = false
+		if enabled then Refresh() end
+	end)
+end
+
+local function Remember(entries, id)
+	if id and not entries[id] then
+		entries[id] = true
+		Names.QueueRefresh()
+	end
+end
+
+local function OnConversation()
+	Remember(Roleplay.cdb.metNpcs, NpcID(UnitGUID("npc")))
+end
+
+local function IsInteracting(kind)
+	local interaction = Enum.PlayerInteractionType[kind]
+	return interaction and Yes(C_PlayerInteractionManager.IsInteractingWithNpcOfType(interaction))
+end
+
+local function OnQuestConversation(_, event, itemID)
+	if event == "QUEST_DETAIL" and (ns.Secret(itemID) or ns.Number(itemID, 0) > 0) then return end
+	local guid = UnitGUID("questnpc")
+	if ns.Secret(guid) then return end
+	if guid then
+		Remember(Roleplay.cdb.metNpcs, NpcID(guid))
+	elseif IsInteracting("QuestGiver") then
+		OnConversation()
+	end
+end
+
+local serviceTypes = {
+	MERCHANT_SHOW = "Merchant", TRAINER_SHOW = "Trainer", TAXIMAP_OPENED = "TaxiNode",
+	BANKFRAME_OPENED = "Banker", AUCTION_HOUSE_SHOW = "Auctioneer", PET_STABLE_SHOW = "StableMaster",
+}
+
+local function OnService(_, event)
+	if IsInteracting(serviceTypes[event]) then OnConversation() end
+end
+
+local function OnKill(_, _, attacker, target)
+	attacker = Text(attacker)
+	if not attacker then return end
+	if attacker == Text(UnitGUID("player")) or attacker == Text(UnitGUID("pet")) then
+		Remember(Roleplay.cdb.defeatedNpcs, NpcID(target))
+	end
+end
+
+local listeners = {
+	PARTY_KILL = OnKill,
+	GOSSIP_SHOW = OnConversation, QUEST_GREETING = OnQuestConversation, QUEST_DETAIL = OnQuestConversation,
+	QUEST_PROGRESS = OnQuestConversation, QUEST_COMPLETE = OnQuestConversation,
+	NAME_PLATE_UNIT_REMOVED = OnPlateRemoved,
+	PLAYER_TARGET_CHANGED = function() Repaint(TargetFrame, "target") end,
+	UNIT_NAME_UPDATE = function(_, _, unit)
+		if Text(unit) == "target" then Repaint(TargetFrame, "target") end
+	end,
+	UNIT_FACTION = function(_, _, unit)
+		if Text(unit) == "target" then Repaint(TargetFrame, "target") end
+	end,
+	PLAYER_ENTERING_WORLD = Names.QueueRefresh, PLAYER_REGEN_ENABLED = Names.QueueRefresh,
+	FRIENDLIST_UPDATE = Names.QueueRefresh, BN_FRIEND_INFO_CHANGED = Names.QueueRefresh,
+	BN_FRIEND_LIST_SIZE_CHANGED = Names.QueueRefresh, BN_FRIEND_ACCOUNT_ONLINE = Names.QueueRefresh,
+	BN_FRIEND_ACCOUNT_OFFLINE = Names.QueueRefresh,
+	RECENT_ALLIES_CACHE_UPDATE = Names.QueueRefresh, RECENT_ALLIES_DATA_READY = Names.QueueRefresh,
+}
+
+for event in pairs(serviceTypes) do listeners[event] = OnService end
+
+function Names.Apply()
+	local on = Roleplay.db.enabled and Roleplay.db.unknownNames
+	if enabled == on then return end
+	enabled = on
+	if enabled and not hooked then
+		hooked = true
+		hooksecurefunc("CompactUnitFrame_UpdateName", ns.Measured("Roleplay: nameplate label", OnCompactName))
+	end
+	for event, handler in pairs(listeners) do
+		if enabled then ns:RegisterEvent(event, Names, handler) else ns:UnregisterEvent(event, Names) end
+	end
+	if enabled and C_RecentAllies and type(C_RecentAllies.TryRequestRecentAlliesData) == "function"
+		and Yes(C_RecentAllies.IsSystemEnabled()) and not Yes(C_RecentAllies.IsRecentAllyDataReady()) then
+		pcall(C_RecentAllies.TryRequestRecentAlliesData)
+	end
+	Refresh()
+end

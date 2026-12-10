@@ -196,7 +196,7 @@ local function UnitTargetName(guid)
 	if Secret(exists) or not exists then
 		return
 	end
-	local name = UnitName(target)
+	local name = ns.RoleplayUnitLabel(target) or UnitName(target)
 	if not Secret(name) and type(name) == "string" and name ~= "" then
 		return name
 	end
@@ -275,7 +275,7 @@ local function OnUnitTooltip(tooltip, data)
 		local first = GameTooltipTextLeft1
 		if first then
 			local name = first:GetText()
-			local marked = WithQuestIcon(name, unit, data)
+			local marked = WithQuestIcon(ns.RoleplayUnitLabel(unit) or name, unit, data)
 			if not Secret(name) and marked ~= name then
 				first:SetText(marked)
 			end

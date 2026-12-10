@@ -411,7 +411,7 @@ local function UpdateTextPlate(plate, unit)
 		ClearTextPlate(plate)
 		return false
 	end
-	local name = UnitName(unit)
+	local name = ns.RoleplayUnitLabel(unit) or UnitName(unit)
 	if not name or ns.Secret(name) or name == "" then
 		ClearTextPlate(plate)
 		return false
@@ -462,6 +462,8 @@ local function UpdateAllTextPlates()
 		ClearTextPlate(plate)
 	end
 end
+
+QoL.RefreshRoleplayTextPlates = UpdateAllTextPlates
 
 local function FadeAllPlates()
 	for _, plate in ipairs(C_NamePlate.GetNamePlates() or {}) do

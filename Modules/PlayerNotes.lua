@@ -144,7 +144,10 @@ function Notes.Set(key, display, note, tag)
 	store[key] = (entry.note or entry.tag) and entry or nil
 	if (existing ~= nil) ~= (store[key] ~= nil) then indexedStore = nil end
 	Notes:RefreshSocialTab(true)
-	if oldTag ~= entry.tag then Notes:RefreshRecentAllyMarks() end
+	if oldTag ~= entry.tag then
+		Notes:RefreshRecentAllyMarks()
+		ns:GetModule("Roleplay").Names.QueueRefresh()
+	end
 end
 
 local function FullNameAndSplitKey(text)
@@ -244,6 +247,7 @@ local function UnitKey(unit)
 	end
 	return Notes.KeyForName(name, realm), name
 end
+Notes.UnitKey = UnitKey
 
 ---------------------------------------------------------------------------
 -- Right-click menu, note window

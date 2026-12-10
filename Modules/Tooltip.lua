@@ -511,6 +511,7 @@ local function Layout(frame, data)
 			name = full
 		end
 	end
+	name = ns.RoleplayUnitLabel("mouseover") or name
 	-- Players in the colour of the tooltip: their class colour when that is on.
 	local r, g, b = PlayerClassColor("mouseover")
 	if not r then
@@ -633,6 +634,14 @@ local function ShowHoverName()
 	frame:Show()
 	UpdateHover(frame, 0)
 	return true
+end
+
+function Tooltip.RefreshRoleplayHover()
+	if not P.hover or not P.hover:IsShown() or P.hover.object then return end
+	local exists = UnitExists("mouseover")
+	if not Secret(exists) and exists then
+		Layout(P.hover, Tooltip.db.questIcon and MouseoverTooltipData() or nil)
+	end
 end
 
 -- The tooltip of an object hangs at the cursor, where the name is: it goes

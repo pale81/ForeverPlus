@@ -149,6 +149,8 @@ Modules\AutoAccept.lua
 Modules\Roleplay.xml
 Modules\RoleplayMSP.lua
 Modules\Roleplay.lua
+Data\RoleplayNpcRaces.lua
+Modules\RoleplayNames.lua
 Modules\AutoSheath.lua
 Modules\PlayerNotes.lua
 Modules\PlayerNotesSocial.lua

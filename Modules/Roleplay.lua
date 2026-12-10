@@ -4,8 +4,8 @@ local MSP = ns.RoleplayMSP
 local Roleplay = ns:NewModule("Roleplay", {
 	title = L.RP_TITLE, order = 16,
 	defaults = { enabled = true, hoverTargetProfile = true, playerPortraitClick = true,
-		compatibleProfiles = true, profileTooltip = true },
-	charDefaults = { shared = false, profile = {} },
+		compatibleProfiles = true, profileTooltip = true, unknownNames = false },
+	charDefaults = { shared = false, profile = {}, metNpcs = {}, defeatedNpcs = {} },
 })
 
 local FIELDS = {
@@ -411,7 +411,11 @@ end
 
 local function OnProfileTooltip(tooltip)
 	if tooltip ~= GameTooltip or not (Roleplay.db.enabled and Roleplay.db.profileTooltip) then return end
-	local address, _, own = TooltipUnit()
+	local forbidden = tooltip:IsForbidden()
+	if ns.Secret(forbidden) or forbidden then return end
+	local _, unit = tooltip:GetUnit()
+	if ns.RoleplayUnitLabel(unit) then return end
+	local address, _, own = UnitAddress(unit)
 	local profile = own and Roleplay.cdb.profile
 	if address then
 		local peer = GetPeer(address)
@@ -641,7 +645,7 @@ local function CreateTargetButton()
 			CancelHoverOpening()
 			hoverTimer = ns.NewTimer("Roleplay: open hover preview", HOVER_DELAY, function()
 				hoverTimer = nil
-				if self:IsVisible() and self:IsMouseOver() then OpenTargetProfile(true) end
+				if self:IsVisible() and self:IsMouseOver() and not ns.RoleplayUnitLabel("target") then OpenTargetProfile(true) end
 			end)
 		else
 			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -658,6 +662,12 @@ local function CreateTargetButton()
 end
 
 function Roleplay:OnOptionChanged(key)
+	if key == "unknownNames" then
+		CancelHoverOpening()
+		if viewer and hoverPreview then viewer:Hide() end
+		self.Names.Apply()
+		return
+	end
 	if key == "playerPortraitClick" then
 		ns:GetModule("Visuals").ApplyPlayerDragon()
 		return
@@ -698,6 +708,7 @@ function Roleplay:OnOptionChanged(key)
 		if unit == "target" then RefreshTarget() end
 	end)
 	RefreshTarget()
+	if key == "enabled" or not key then self.Names.Apply() end
 	if key == "enabled" or key == "compatibleProfiles" then ns.RefreshGameTooltip() end
 end
 
@@ -718,6 +729,7 @@ Roleplay.options = {
 	{ key = "enabled", type = "toggle", name = L.RP_ENABLE, desc = L.RP_ENABLE_DESC, new = true },
 	{ key = "hoverTargetProfile", type = "toggle", name = L.RP_HOVER_TARGET, parent = "enabled", new = true },
 	{ key = "compatibleProfiles", type = "toggle", name = L.RP_COMPATIBILITY, desc = L.RP_COMPATIBILITY_DESC, parent = "enabled" },
+	{ key = "unknownNames", type = "toggle", name = L.RP_UNKNOWN_NAMES, desc = L.RP_UNKNOWN_NAMES_DESC, parent = "enabled" },
 	{ key = "profileTooltip", type = "toggle", name = L.RP_TOOLTIP, parent = "enabled" },
 	{ key = "playerPortraitClick", type = "toggle", name = L.RP_PLAYER_PORTRAIT_CLICK, new = true },
 	{ type = "button", id = "editProfile", name = L.RP_PROFILE, text = L.RP_EDIT, func = Roleplay.OpenEditor },

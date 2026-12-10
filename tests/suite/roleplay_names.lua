@@ -44,6 +44,7 @@
 	local playerGuid, petGuid = "Player-1-0001234", "Pet-0-0-0-0-23-0"
 	local guid = { player = playerGuid, pet = petGuid, target = wolf, nameplate1 = secondWolf, npc = dwarf, questnpc = gnome }
 	local foreignPet, summon = "Pet-0-0-0-0-23-1", Creature(658, "1")
+	local mountaineer, hostileGuard, enemyGrunt = Creature(1276), Creature(3296), Creature(440)
 	local owner = { [foreignPet] = newcomer, [summon] = newcomer, [petGuid] = playerGuid }
 	local lineFilters = {}
 	local lineTypes = { None = 0, UnitOwner = 16, UnitType = 48 }
@@ -108,7 +109,10 @@
 		{ _G, "UnitIsInMyGuild", function(unit) if guid[unit] == newcomer then return guild end end },
 		{ _G, "UnitRace", function(unit) if guid[unit] == newcomer then return "Gnome", "Gnome", 7 end end },
 		{ _G, "UnitSex", function() return 3 end },
-		{ _G, "UnitCanAttack", function(_, unit) return guid[unit] == wolf or guid[unit] == secondWolf end },
+		{ _G, "UnitCanAttack", function(_, unit)
+			local id = guid[unit]
+			return id == wolf or id == secondWolf or id == hostileGuard or id == enemyGrunt
+		end },
 		{ _G, "UnitIsEnemy", function() return false end },
 		{ _G, "UnitCreatureType", function(unit)
 			local id = guid[unit]
@@ -275,6 +279,36 @@
 		noToken = true
 		assert(not hideOwner(tooltip))
 		noToken = false
+
+		local guardLabel = ns.L.RP_UNKNOWN_GUARD
+		for _, id in ipairs({ 68, 727, 4262, 5595, 5624, 9460, 1276, 12996, 13076, 267007, 253474 }) do
+			guid.target = Creature(id)
+			assert(names.GetLabel("target") == guardLabel, ("guard %d"):format(id))
+		end
+		guid.target = hostileGuard
+		assert(names.GetLabel("target") == guardLabel)
+		guid.target = enemyGrunt
+		assert(names.GetLabel("target") == types[7])
+
+		guid.target, guid.npc, guid.nameplate1 = mountaineer, mountaineer, mountaineer
+		Fire("PLAYER_TARGET_CHANGED")
+		plateHook(plate)
+		assert(targetName.text == guardLabel and plateName.text == guardLabel)
+		Fire("GOSSIP_SHOW")
+		Flush()
+		assert(names.GetLabel("npc") == guardLabel)
+		roleplay.db.revealNpcNamesOnTalk = true
+		roleplay:OnOptionChanged("revealNpcNamesOnTalk")
+		Flush()
+		assert(names.GetLabel("npc") == nil)
+		roleplay.db.revealNpcNamesOnTalk = false
+		roleplay:OnOptionChanged("revealNpcNamesOnTalk")
+		Flush()
+		assert(names.GetLabel("target") == guardLabel)
+		Fire("PARTY_KILL", playerGuid, mountaineer)
+		Flush()
+		assert(names.GetLabel("target") == nil)
+		guid.npc = dwarf
 
 		roleplay.cdb = ns.CopyDefaults(roleplay.charDefaults, {})
 		guid.target = wolf

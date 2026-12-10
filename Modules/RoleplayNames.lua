@@ -95,6 +95,7 @@ function Names.GetLabel(unit)
 	if Roleplay.cdb.defeatedNpcs[id] or (Roleplay.db.revealNpcNamesOnTalk and Roleplay.cdb.metNpcs[id]) then
 		return nil, true
 	end
+	if ns.RoleplayGuardNPCs[id] then return L.RP_UNKNOWN_GUARD end
 	local hostile = UnitCanAttack("player", unit)
 	if ns.Secret(hostile) then return end
 	if not hostile then

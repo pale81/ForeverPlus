@@ -7,7 +7,10 @@
 	local savedSpell, savedTradeSkill = C_Spell.GetSpellName, C_TradeSkillUI
 	local savedShiftInfo, savedRecipeUsage = module.db.shiftInfo, module.db.recipeUsage
 	local savedTooltipTypes = Enum.TooltipDataType
+	local savedGetProfessions, savedGetProfessionInfo = GetProfessions, GetProfessionInfo
 	Enum.TooltipDataType = { Item = 0, Unit = 2 }
+	GetProfessions = function() return 1 end
+	GetProfessionInfo = function() return "Engineering", 0, 50, 150, 0, 0, 202 end
 
 	local function item(id)
 		return { id = id, type = Enum.TooltipDataType.Item, lines = {} }
@@ -52,13 +55,19 @@
 	onShift(nil, nil, "LCTRL")
 	assert(GameTooltip.refreshed == 0 and ItemRefTooltip.refreshed == 0, "other modifiers do not rebuild")
 	onShift(nil, nil, "LSHIFT")
-	local displayed = text(GameTooltip)
-	assert(GameTooltip.refreshed == 1 and displayed:find(header, 1, true)
-		and displayed:find(ns.L.TOOLTIP_RECIPE_PROFESSIONS[197], 1, true)
-		and displayed:find(ns.L.TOOLTIP_RECIPE_QUANTITY:format("Recipe 2963", 2), 1, true)
-		and displayed:find(ns.L.TOOLTIP_RECIPE_MORE:format(1), 1, true), "linen displays recipes, quantities and overflow")
+	local displayed, lines = text(GameTooltip), GameTooltip.lines
+	local professions = ns.L.TOOLTIP_RECIPE_PROFESSIONS
+	assert(GameTooltip.refreshed == 1 and lines[2] == header
+		and lines[3] == professions[202] .. ns.L.TOOLTIP_RECIPE_MORE:format(1)
+		and lines[4] == "Recipe 1266905" .. ns.L.TOOLTIP_RECIPE_QUANTITY:format(1)
+		and lines[8] == "Recipe 3926" .. ns.L.TOOLTIP_RECIPE_QUANTITY:format(2),
+		"own profession comes first, one recipe per line with up to five recipes and the overflow count")
+	assert(lines[9] == professions[129] and lines[12] == professions[164]
+		and displayed:find("Recipe 2963" .. ns.L.TOOLTIP_RECIPE_QUANTITY:format(2), 1, true)
+		and not displayed:find("Recipe 8339", 1, true),
+		"other professions follow in data order without an overflow note when complete")
 	assert(ItemRefTooltip.refreshed == 1 and text(ItemRefTooltip):find("Client profession", 1, true)
-		and text(ItemRefTooltip):find(ns.L.TOOLTIP_RECIPE_QUANTITY:format("Recipe 2657", 1), 1, true),
+		and text(ItemRefTooltip):find("Recipe 2657" .. ns.L.TOOLTIP_RECIPE_QUANTITY:format(1), 1, true),
 		"an open chat item link also refreshes and uses the client's profession name")
 	onItem(ShoppingTooltip1, copper)
 	assert(not text(ShoppingTooltip1):find(header, 1, true), "comparison tooltips omit recipe usage")
@@ -112,6 +121,7 @@
 	C_Spell.GetSpellName, C_TradeSkillUI = savedSpell, savedTradeSkill
 	module.db.shiftInfo, module.db.recipeUsage = savedShiftInfo, savedRecipeUsage
 	Enum.TooltipDataType = savedTooltipTypes
+	GetProfessions, GetProfessionInfo = savedGetProfessions, savedGetProfessionInfo
 	print("Shift recipe usage tooltips OK")
 end)();
 

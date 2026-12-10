@@ -869,9 +869,8 @@ L.TOOLTIP_REAGENT_SKILLUP_GREEN = "From green"
 L.TOOLTIP_REAGENT_SKILLUP_YELLOW = "From yellow"
 L.TOOLTIP_REAGENT_SKILLUP_ORANGE = "Orange only"
 L.TOOLTIP_RECIPE_HEADER = "Used as a reagent"
-L.TOOLTIP_RECIPE_GROUP = "%s: %s"
-L.TOOLTIP_RECIPE_QUANTITY = "%s ×%d"
-L.TOOLTIP_RECIPE_MORE = "… and %d more"
+L.TOOLTIP_RECIPE_QUANTITY = "×%d"
+L.TOOLTIP_RECIPE_MORE = "+%d more"
 L.TOOLTIP_RECIPE_PROFESSIONS = {
 	[40] = "Poisons", [129] = "First Aid", [164] = "Blacksmithing", [165] = "Leatherworking", [171] = "Alchemy",
 	[182] = "Herbalism", [185] = "Cooking", [186] = "Mining", [197] = "Tailoring", [202] = "Engineering",

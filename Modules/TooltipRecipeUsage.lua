@@ -1,8 +1,10 @@
 local _, ns = ...
 local P, L = ns.TooltipPrivate, ns.L
 local Tooltip = ns:GetModule("Tooltip")
-local MAX_RECIPES_PER_PROFESSION = 5
+local MAX_RECIPES_PER_PROFESSION = 3
+local MAX_RECIPES_OWN_PROFESSION = 5
 local professionNames = {}
+local ActiveProfessions
 
 local function RecipeGroups(data)
 	if type(data) ~= "table" or P.IsSecretData(data) then
@@ -44,25 +46,23 @@ local function ProfessionName(skillLineID)
 	return professionNames[skillLineID]
 end
 
-local function GroupLine(group)
-	local recipes = {}
-	for index = 2, math.min(#group, 2 * MAX_RECIPES_PER_PROFESSION), 2 do
+local function AddGroupLines(lines, group, limit)
+	local first = #lines + 1
+	local shown = 0
+	for index = 2, math.min(#group, 2 * limit), 2 do
 		local name = PlainName(C_Spell.GetSpellName(group[index]))
 		if name then
-			recipes[#recipes + 1] = L.TOOLTIP_RECIPE_QUANTITY:format(name, group[index + 1])
+			shown = shown + 1
+			lines[#lines + 1] = { left = name, right = L.TOOLTIP_RECIPE_QUANTITY:format(group[index + 1]),
+				lc = { 0.8, 0.8, 0.8 }, rc = { 1, 1, 1 }, indent = 12 }
 		end
 	end
-	if #recipes == 0 then
+	if shown == 0 then
 		return
 	end
-	local more = (#group - 1) / 2 - #recipes
-	if more > 0 then
-		recipes[#recipes + 1] = L.TOOLTIP_RECIPE_MORE:format(more)
-	end
-	return {
-		left = L.TOOLTIP_RECIPE_GROUP:format(ProfessionName(group[1]), table.concat(recipes, " · ")),
-		wrap = true,
-	}
+	local more = (#group - 1) / 2 - shown
+	table.insert(lines, first, { left = ProfessionName(group[1]), right = more > 0 and L.TOOLTIP_RECIPE_MORE:format(more) or nil,
+		lc = { 1, 1, 1 }, rc = { 0.6, 0.6, 0.6 } })
 end
 
 function P.RecipeUsageLines(tooltip, data)
@@ -77,15 +77,20 @@ function P.RecipeUsageLines(tooltip, data)
 	if P.IsSecretData(primary) or primary ~= data then
 		return
 	end
-	local lines = {}
+	-- The character's own professions come first and list more recipes.
+	local own = ActiveProfessions() or {}
+	local lines = { { left = L.TOOLTIP_RECIPE_HEADER, lc = { NORMAL_FONT_COLOR.r, NORMAL_FONT_COLOR.g, NORMAL_FONT_COLOR.b } } }
 	for _, group in ipairs(groups) do
-		local line = GroupLine(group)
-		if line then
-			lines[#lines + 1] = line
+		if own[group[1]] ~= nil then
+			AddGroupLines(lines, group, MAX_RECIPES_OWN_PROFESSION)
 		end
 	end
-	if #lines > 0 then
-		table.insert(lines, 1, { left = L.TOOLTIP_RECIPE_HEADER, lc = { NORMAL_FONT_COLOR.r, NORMAL_FONT_COLOR.g, NORMAL_FONT_COLOR.b } })
+	for _, group in ipairs(groups) do
+		if own[group[1]] == nil then
+			AddGroupLines(lines, group, MAX_RECIPES_PER_PROFESSION)
+		end
+	end
+	if #lines > 1 then
 		return lines
 	end
 end
@@ -147,7 +152,7 @@ local function SkillUpIconMarkup(difficulty)
 	return "|A:" .. atlas .. ":0:0|a"
 end
 
-local function ActiveProfessions()
+function ActiveProfessions()
 	if type(GetProfessions) ~= "function" or type(GetProfessionInfo) ~= "function" then
 		return nil
 	end

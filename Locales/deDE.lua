@@ -949,9 +949,8 @@ L.TOOLTIP_REAGENT_SKILLUP_GREEN = "Ab Grün"
 L.TOOLTIP_REAGENT_SKILLUP_YELLOW = "Ab Gelb"
 L.TOOLTIP_REAGENT_SKILLUP_ORANGE = "Nur Orange"
 L.TOOLTIP_RECIPE_HEADER = "Als Zutat verwendet"
-L.TOOLTIP_RECIPE_GROUP = "%s: %s"
-L.TOOLTIP_RECIPE_QUANTITY = "%s ×%d"
-L.TOOLTIP_RECIPE_MORE = "… und %d weitere"
+L.TOOLTIP_RECIPE_QUANTITY = "×%d"
+L.TOOLTIP_RECIPE_MORE = "+%d weitere"
 L.TOOLTIP_RECIPE_PROFESSIONS = {
 	[40] = "Gifte", [129] = "Erste Hilfe", [164] = "Schmiedekunst", [165] = "Lederverarbeitung", [171] = "Alchemie",
 	[182] = "Kräuterkunde", [185] = "Kochkunst", [186] = "Bergbau", [197] = "Schneiderei", [202] = "Ingenieurskunst",

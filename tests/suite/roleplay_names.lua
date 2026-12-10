@@ -59,6 +59,7 @@
 	}
 	local overrides = {}
 	local characterFriend, recent, battleNetFriend = false, false, false
+	local party, raid, guild
 	local pending, targetHook, plateHook, interacting
 	local savedCharacter = roleplay.cdb
 	local legacyCharacter = ns.CopyDefaults(roleplay.charDefaults, { shared = true, profile = { name = "Alrik" } })
@@ -102,6 +103,9 @@
 		{ _G, "UnitGUID", function(unit) return guid[unit] end },
 		{ _G, "UnitIsUnit", function(unit, other) return guid[unit] == guid[other] end },
 		{ _G, "UnitIsPlayer", function(unit) return guid[unit] == newcomer or guid[unit] == playerGuid end },
+		{ _G, "UnitInParty", function(unit) if guid[unit] == newcomer then return party end end },
+		{ _G, "UnitInRaid", function(unit) if guid[unit] == newcomer then return raid end end },
+		{ _G, "UnitIsInMyGuild", function(unit) if guid[unit] == newcomer then return guild end end },
 		{ _G, "UnitRace", function(unit) if guid[unit] == newcomer then return "Gnome", "Gnome", 7 end end },
 		{ _G, "UnitSex", function() return 3 end },
 		{ _G, "UnitCanAttack", function(_, unit) return guid[unit] == wolf or guid[unit] == secondWolf end },
@@ -211,6 +215,28 @@
 			assert(names.GetLabel("target") == nil, kind)
 		end
 		battleNetFriend = false
+		assert(targetNative:GetAlpha() == 0)
+		party = true
+		Fire("GROUP_ROSTER_UPDATE")
+		Flush()
+		assert(not names.GetLabel("target") and targetNative:GetAlpha() == 0.65)
+		party, raid = nil, 12
+		Fire("GROUP_ROSTER_UPDATE")
+		Flush()
+		assert(not names.GetLabel("target") and targetNative:GetAlpha() == 0.65)
+		raid, guild = nil, true
+		Fire("GROUP_ROSTER_UPDATE")
+		Fire("GUILD_ROSTER_UPDATE")
+		Flush()
+		assert(not names.GetLabel("target") and targetNative:GetAlpha() == 0.65)
+		guild = false
+		Fire("PLAYER_GUILD_UPDATE", "target")
+		Flush()
+		assert(names.GetLabel("target") == labels[7][2] and targetNative:GetAlpha() == 0)
+		party, raid, guild = "secret", "secret", "secret"
+		assert(names.GetLabel("target") == labels[7][2])
+		party, raid, guild = nil, nil, nil
+
 		local key = notes.KeyForName("Mila Funkenflug")
 		notes.Set(key, "Mila Funkenflug", "The miller", nil)
 		assert(names.GetLabel("target") == labels[7][2])

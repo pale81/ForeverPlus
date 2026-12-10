@@ -408,7 +408,7 @@ read_globals = {
 	"GetTotemInfo", "GetTotemDuration", "MultiCastActionBarFrame_Update", "ChangeMultiCastActionPage",
 	"MultiCastRecallSpellButton", "MultiCastRecallSpellButton_Update", "MultiCastSummonSpellButton",
 	"TOTEM_MULTI_CAST_RECALL_SPELLS", "TOTEM_MULTI_CAST_SUMMON_SPELLS", "QuickKeybindButtonTemplateMixin", "QuickKeybindFrame",
-	"C_FriendList", "C_RecentAllies", "UnitCreatureType", "UnitIsEnemy", "UnitOwnerGUID", "UnitIsOtherPlayersPet", "GetGuildInfo", "UnitFrame_Update", "CompactUnitFrame_UpdateName", "ERR_IGNORE_ADDED_S", "ERR_IGNORE_ALREADY_S", "ERR_IGNORE_NOT_FOUND", "ERR_IGNORE_SELF",
+	"C_FriendList", "C_RecentAllies", "UnitCreatureType", "UnitIsEnemy", "UnitOwnerGUID", "UnitIsOtherPlayersPet", "GetGuildInfo", "UnitInParty", "UnitInRaid", "UnitIsInMyGuild", "UnitFrame_Update", "CompactUnitFrame_UpdateName", "ERR_IGNORE_ADDED_S", "ERR_IGNORE_ALREADY_S", "ERR_IGNORE_NOT_FOUND", "ERR_IGNORE_SELF",
 	"SocialUIFrame", "RecentAlliesFrame",
 	"GameEvent", "GetActiveLootRollIDs", "GetLootRollItemInfo", "GetLootRollTimeLeft", "RollOnLoot",
 	"C_Loot", "ColorManager", "NEED", "GREED", "PASS", "ROLL_DISENCHANT", "TRANSMOGRIFICATION",

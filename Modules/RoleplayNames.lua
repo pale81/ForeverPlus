@@ -37,6 +37,7 @@ local function CanRead(region)
 end
 
 local function IsKnownPlayer(unit, guid)
+	if Yes(UnitInParty(unit)) or ns.Number(UnitInRaid(unit), 0) > 0 or Yes(UnitIsInMyGuild(unit)) then return true end
 	if C_FriendList and type(C_FriendList.IsFriend) == "function" and Yes(C_FriendList.IsFriend(guid)) then return true end
 	if C_RecentAllies and type(C_RecentAllies.IsRecentAllyByGUID) == "function"
 		and Yes(C_RecentAllies.IsRecentAllyByGUID(guid)) then return true end
@@ -338,6 +339,8 @@ local listeners = {
 		if unit == "target" or unit == "player" then RepaintTarget() end
 	end,
 	PLAYER_ENTERING_WORLD = Names.QueueRefresh, PLAYER_REGEN_ENABLED = Names.QueueRefresh,
+	GROUP_ROSTER_UPDATE = Names.QueueRefresh,
+	PLAYER_GUILD_UPDATE = Names.QueueRefresh, GUILD_ROSTER_UPDATE = Names.QueueRefresh,
 	FRIENDLIST_UPDATE = Names.QueueRefresh, BN_FRIEND_INFO_CHANGED = Names.QueueRefresh,
 	BN_FRIEND_LIST_SIZE_CHANGED = Names.QueueRefresh, BN_FRIEND_ACCOUNT_ONLINE = Names.QueueRefresh,
 	BN_FRIEND_ACCOUNT_OFFLINE = Names.QueueRefresh,

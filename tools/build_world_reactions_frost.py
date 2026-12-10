@@ -1,8 +1,14 @@
 #!/usr/bin/env python3
-"""Build Media/WorldReactionsFrost.tga: window-frost Eisblumen for the cold climate reaction,
-and Media/WorldReactionsFrostMask.tga: the growth-front mask that reveals them.
+"""Build the window-frost Eisblumen for the cold climate reaction as three layers, and
+Media/WorldReactionsFrostMask.tga: the growth-front mask that reveals them.
 
-1024x1024 RGBA, RLE-compressed TGA, drawn with BLEND. Four 512x512 tiles:
+Layers (drawn on top of each other in game, each revealed by its own growth mask, so thin
+lines grow first and only later fill in into feathers and frost):
+  Media/WorldReactionsFrostStems.tga: the main crystal lines.
+  Media/WorldReactionsFrostBarbs.tga: barbs and sub-barbs of the feathers.
+  Media/WorldReactionsFrostVeil.tga:  hoar frost, rime band and the milky veil.
+
+Each is 1024x1024 RGBA, RLE-compressed TGA, drawn with BLEND, with four 512x512 tiles:
   (0, 0) u=0.0..0.5, v=0.0..0.5: corner frost anchored at the top-left corner (0, 0).
   (1, 0) u=0.5..1.0, v=0.0..0.5: second corner variant, also anchored at (0, 0).
   (0, 1) u=0.0..0.5, v=0.5..1.0: frost along the top edge (v = 0), fading out left/right.
@@ -32,8 +38,13 @@ from struct import pack
 
 SIZE = 1024
 TILE = 512
-TARGET = Path(__file__).resolve().parent.parent / "Media/WorldReactionsFrost.tga"
-MASK_TARGET = Path(__file__).resolve().parent.parent / "Media/WorldReactionsFrostMask.tga"
+MEDIA = Path(__file__).resolve().parent.parent / "Media"
+LAYER_TARGETS = (
+    MEDIA / "WorldReactionsFrostStems.tga",
+    MEDIA / "WorldReactionsFrostBarbs.tga",
+    MEDIA / "WorldReactionsFrostVeil.tga",
+)
+MASK_TARGET = MEDIA / "WorldReactionsFrostMask.tga"
 MASK_SIZE = 512
 # Must match FROST_MASK_FULL_RADIUS in Modules/WorldReactionsClimate.lua.
 MASK_FULL_RADIUS = 0.56
@@ -107,8 +118,9 @@ class Canvas:
         self.h = TILE
         self.aspect = aspect
         n = self.w * self.h
-        self.core = [0.0] * n
-        self.fringe = [0.0] * n
+        # Per layer: 0 = main stems, 1 = barbs and sub-barbs
+        self.core = ([0.0] * n, [0.0] * n)
+        self.fringe = ([0.0] * n, [0.0] * n)
         self.seed = seed
         # Coarse frost field (how far frost can reach), bilinearly sampled.
         self.fw = self.w // FIELD_STEP + 2
@@ -131,7 +143,11 @@ class Canvas:
         bot = g[i + self.fw] + (g[i + self.fw + 1] - g[i + self.fw]) * fx
         return top + (bot - top) * fy
 
-    def stamp(self, x0, y0, x1, y1, r0, r1, bright):
+    def all_core(self):
+        stems, barbs = self.core
+        return [a if a > b else b for a, b in zip(stems, barbs)]
+
+    def stamp(self, x0, y0, x1, y1, r0, r1, bright, layer):
         """Anti-aliased tapered crystal segment plus its thin refraction fringe."""
         dx = x1 - x0
         dy = y1 - y0
@@ -145,8 +161,8 @@ class Canvas:
         max_x = min(w - 1, int(max(x0, x1) + pad) + 1)
         min_y = max(0, int(min(y0, y1) - pad))
         max_y = min(self.h - 1, int(max(y0, y1) + pad) + 1)
-        core = self.core
-        fringe = self.fringe
+        core = self.core[layer]
+        fringe = self.fringe[layer]
         for py in range(min_y, max_y + 1):
             vy = py + 0.5 - y0
             row = py * w
@@ -283,7 +299,7 @@ class Grower:
         r0 = max(0.3, b.width * taper)
         r1 = max(0.3, b.width * (1.0 - 0.55 * min(1.0, t + STEP / b.length)))
         fade = 0.55 + 0.45 * smoothstep(b.stop, b.stop + 0.3, f)
-        cv.stamp(b.x, b.y, nx, ny, r0, r1, b.bright * fade)
+        cv.stamp(b.x, b.y, nx, ny, r0, r1, b.bright * fade, 0 if b.gen == 0 else 1)
         self._mark(b, nx, ny)
         b.x = nx
         b.y = ny
@@ -441,7 +457,7 @@ def seed_edge(g, rng, cv, reach_px, count_scale, start_spread, spots):
 def add_hoar(cv, edge_dist_fn, seed):
     """Granular hoar frost and a denser rime band at the border, cleared around crystals."""
     w, h = cv.w, cv.h
-    near = box_blur(box_blur(cv.core, w, h, 3), w, h, 3)
+    near = box_blur(box_blur(cv.all_core(), w, h, 3), w, h, 3)
     haze = [0.0] * (w * h)
     for py in range(h):
         row = py * w
@@ -484,33 +500,32 @@ def box_blur(src, w, h, r):
     return out
 
 
-def composite(cv, haze):
-    """Premultiplied RGBA per canvas pixel: hoar, milky veil, fringe, crystal core."""
-    n = cv.w * cv.h
-    out = [None] * n
-    # Fine crystals scatter light: a soft milky veil over the feathers, not dark gaps.
-    veil = box_blur(box_blur(cv.core, cv.w, cv.h, 2), cv.w, cv.h, 2)
-    hr, hg, hb = COLOR_HAZE
+def composite_lines(core, fringe):
+    """Premultiplied RGBA of one crystal layer: refraction fringe under the bright core."""
     fr, fg, fb = COLOR_FRINGE
     cr, cg, cb = COLOR_CORE
-    for i in range(n):
-        c = cv.core[i]
-        a_h = min(1.0, haze[i] + clamp(veil[i] * 1.3) * 0.30)
-        a_f = cv.fringe[i] * 0.32 * (1.0 - c)
+    out = [None] * len(core)
+    for i, c in enumerate(core):
+        a_f = fringe[i] * 0.32 * (1.0 - c)
         a_c = c * 0.92
-        r = hr * a_h
-        g = hg * a_h
-        b = hb * a_h
-        a = a_h
-        r = fr * a_f + r * (1.0 - a_f)
-        g = fg * a_f + g * (1.0 - a_f)
-        b = fb * a_f + b * (1.0 - a_f)
-        a = a_f + a * (1.0 - a_f)
-        r = cr * a_c + r * (1.0 - a_c)
-        g = cg * a_c + g * (1.0 - a_c)
-        b = cb * a_c + b * (1.0 - a_c)
-        a = a_c + a * (1.0 - a_c)
-        out[i] = (r, g, b, a)
+        out[i] = (
+            cr * a_c + fr * a_f * (1.0 - a_c),
+            cg * a_c + fg * a_f * (1.0 - a_c),
+            cb * a_c + fb * a_f * (1.0 - a_c),
+            a_c + a_f * (1.0 - a_c),
+        )
+    return out
+
+
+def composite_veil(cv, haze):
+    """Premultiplied RGBA of hoar frost plus the milky veil over the feathers."""
+    # Fine crystals scatter light: a soft milky veil over the feathers, not dark gaps.
+    veil = box_blur(box_blur(cv.all_core(), cv.w, cv.h, 2), cv.w, cv.h, 2)
+    hr, hg, hb = COLOR_HAZE
+    out = [None] * (cv.w * cv.h)
+    for i, h in enumerate(haze):
+        a = min(1.0, h + clamp(veil[i] * 1.3) * 0.30)
+        out[i] = (hr * a, hg * a, hb * a, a)
     return out
 
 
@@ -549,7 +564,11 @@ def build_tile(aspect, field_fn, seed, seeder, edge_dist_fn):
     seeder(g, random.Random(seed * 7 + 1), cv)
     g.grow()
     haze = add_hoar(cv, edge_dist_fn, seed)
-    return squeeze(composite(cv, haze), cv.w, cv.h)
+    return (
+        squeeze(composite_lines(cv.core[0], cv.fringe[0]), cv.w, cv.h),
+        squeeze(composite_lines(cv.core[1], cv.fringe[1]), cv.w, cv.h),
+        squeeze(composite_veil(cv, haze), cv.w, cv.h),
+    )
 
 
 def build_tiles():
@@ -610,22 +629,26 @@ def rle_row(row):
     return out
 
 
-def write_tga(path):
-    image = [b"\x00\x00\x00\x00"] * (SIZE * SIZE)
-    for tx, ty, pixels in build_tiles():
-        ox = tx * TILE
-        oy = ty * TILE
-        for py in range(TILE):
-            dst = (oy + py) * SIZE + ox
-            src = py * TILE
-            for px in range(TILE):
-                image[dst + px] = to_bgra(pixels[src + px])
-    # RLE true-colour TGA (type 10), 32 bpp, top-left origin, 8-bit alpha (descriptor 0x28).
-    data = bytearray(pack("<BBBHHBHHHHBB", 0, 0, 10, 0, 0, 0, 0, 0, SIZE, SIZE, 32, 0x28))
-    for y in range(SIZE):
-        data += rle_row(image[y * SIZE:(y + 1) * SIZE])
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(bytes(data))
+def write_layers():
+    tiles = build_tiles()
+    for layer, path in enumerate(LAYER_TARGETS):
+        image = [b"\x00\x00\x00\x00"] * (SIZE * SIZE)
+        for tx, ty, layers in tiles:
+            pixels = layers[layer]
+            ox = tx * TILE
+            oy = ty * TILE
+            for py in range(TILE):
+                dst = (oy + py) * SIZE + ox
+                src = py * TILE
+                for px in range(TILE):
+                    image[dst + px] = to_bgra(pixels[src + px])
+        # RLE true-colour TGA (type 10), 32 bpp, top-left origin, 8-bit alpha (descriptor 0x28).
+        data = bytearray(pack("<BBBHHBHHHHBB", 0, 0, 10, 0, 0, 0, 0, 0, SIZE, SIZE, 32, 0x28))
+        for y in range(SIZE):
+            data += rle_row(image[y * SIZE:(y + 1) * SIZE])
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(bytes(data))
+        print(f"Wrote {path} ({path.stat().st_size} bytes)")
 
 
 def mask_value(px, py):
@@ -661,7 +684,6 @@ def write_mask(path):
 
 
 if __name__ == "__main__":
-    write_tga(TARGET)
-    print(f"Wrote {TARGET} ({TARGET.stat().st_size} bytes)")
+    write_layers()
     write_mask(MASK_TARGET)
     print(f"Wrote {MASK_TARGET} ({MASK_TARGET.stat().st_size} bytes)")

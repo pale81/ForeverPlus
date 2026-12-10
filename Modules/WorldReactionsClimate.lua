@@ -8,7 +8,15 @@ local Clamp, TEXTURE, TWO_PI, UV_EMBERS, UV_GLOW = P.Clamp, P.TEXTURE, P.TWO_PI,
 local mabs, mmax, mmin, mrandom, msin = P.mabs, P.mmax, P.mmin, P.mrandom, P.msin
 local msqrt = math.sqrt
 
-local FROST_TEXTURE = [[Interface\AddOns\ForeverPlus\Media\WorldReactionsFrost]]
+-- Eisblumen in three layers (tools/build_world_reactions_frost.py), each with its own growth
+-- mask: thin crystal lines creep out first, the feather barbs fill in behind them and the milky
+-- frost veil follows last, so the frost slowly develops like on a real window pane.
+-- lag: share of a piece's growth before the layer starts; alphaFrom: opacity once it starts.
+local FROST_LAYERS = {
+	{ file = [[Interface\AddOns\ForeverPlus\Media\WorldReactionsFrostVeil]],  sublevel = 0, lag = 0.35, alphaFrom = 0.0 },
+	{ file = [[Interface\AddOns\ForeverPlus\Media\WorldReactionsFrostBarbs]], sublevel = 1, lag = 0.15, alphaFrom = 0.0 },
+	{ file = [[Interface\AddOns\ForeverPlus\Media\WorldReactionsFrostStems]], sublevel = 2, lag = 0.00, alphaFrom = 0.55 },
+}
 -- Disc with a ragged rim (tools/build_world_reactions_frost.py); centred on the corner/edge a
 -- piece grows from and enlarged over time, so a frost front creeps out and uncovers the crystals.
 local FROST_MASK = [[Interface\AddOns\ForeverPlus\Media\WorldReactionsFrostMask]]
@@ -39,11 +47,16 @@ local HEAT_MAPS = {
 }
 
 local CLIMATE_PREVIEW_DURATION = 4.2
-local COLD_PREVIEW_DURATION = 5.8
-local COLD_GROW_DURATION = 120.0
-local COLD_PREVIEW_GROW_DURATION = 3.2
-local COLD_THAW_DURATION = 7.0
-local COLD_FIRE_THAW_DURATION = 2.5
+local COLD_PREVIEW_DURATION = 8.0
+local COLD_GROW_DURATION = 600.0 -- real frost takes its time: full size and opacity after 10 min
+local COLD_PREVIEW_GROW_DURATION = 6.0
+-- Thawing is slow as well, so brief changes (passing a campfire, a doorway) barely show.
+local COLD_THAW_DURATION = 90.0
+local COLD_FIRE_THAW_DURATION = 30.0
+local COLD_PREVIEW_THAW_DURATION = 2.5
+-- Dim in combat, but fade there and back instead of jumping (that read as blinking).
+local COLD_COMBAT_DIM = 0.35
+local COLD_COMBAT_FADE = 3.0
 local CLIMATE_POLL_INTERVAL = 1.0
 local DUST_PARTICLE_COUNT = 10
 
@@ -52,23 +65,24 @@ local DUST_PARTICLE_COUNT = 10
 -- Each texture keeps its full size; only its growth mask expands.
 local COLD_FROST_SPECS = {
 	-- 4 corners (1:1 aspect anchored to each screen corner so crystals never stretch on ultrawide)
-	{ point = "TOPLEFT",     uv = UV_FROST_CORNER_A, flipX = false, flipY = false, xOff = 0,     startAt = 0.00, fullAt = 0.58, sizeH = 0.36, aspect = 1.00, alpha = 0.68, phase = 0.0 },
-	{ point = "TOPRIGHT",    uv = UV_FROST_CORNER_B, flipX = true,  flipY = false, xOff = 0,     startAt = 0.05, fullAt = 0.64, sizeH = 0.35, aspect = 1.00, alpha = 0.66, phase = 1.6 },
-	{ point = "BOTTOMLEFT",  uv = UV_FROST_CORNER_B, flipX = false, flipY = true,  xOff = 0,     startAt = 0.08, fullAt = 0.68, sizeH = 0.34, aspect = 1.00, alpha = 0.64, phase = 3.1 },
-	{ point = "BOTTOMRIGHT", uv = UV_FROST_CORNER_A, flipX = true,  flipY = true,  xOff = 0,     startAt = 0.03, fullAt = 0.62, sizeH = 0.35, aspect = 1.00, alpha = 0.66, phase = 4.7 },
+	{ point = "TOPLEFT",     uv = UV_FROST_CORNER_A, flipX = false, flipY = false, xOff = 0,     startAt = 0.00, fullAt = 0.58, sizeH = 0.36, aspect = 1.00, alpha = 0.68 },
+	{ point = "TOPRIGHT",    uv = UV_FROST_CORNER_B, flipX = true,  flipY = false, xOff = 0,     startAt = 0.05, fullAt = 0.64, sizeH = 0.35, aspect = 1.00, alpha = 0.66 },
+	{ point = "BOTTOMLEFT",  uv = UV_FROST_CORNER_B, flipX = false, flipY = true,  xOff = 0,     startAt = 0.08, fullAt = 0.68, sizeH = 0.34, aspect = 1.00, alpha = 0.64 },
+	{ point = "BOTTOMRIGHT", uv = UV_FROST_CORNER_A, flipX = true,  flipY = true,  xOff = 0,     startAt = 0.03, fullAt = 0.62, sizeH = 0.35, aspect = 1.00, alpha = 0.66 },
 	-- 2 mid-edge frosted rims & ice-fern sprigs
-	{ point = "TOP",         uv = UV_FROST_EDGE,     flipX = false, flipY = false, xOff = -0.14, startAt = 0.24, fullAt = 0.82, sizeH = 0.20, aspect = 1.75, alpha = 0.52, phase = 0.9 },
-	{ point = "BOTTOM",      uv = UV_FROST_EDGE,     flipX = true,  flipY = true,  xOff = 0.14,  startAt = 0.30, fullAt = 0.88, sizeH = 0.19, aspect = 1.75, alpha = 0.48, phase = 2.4 },
+	{ point = "TOP",         uv = UV_FROST_EDGE,     flipX = false, flipY = false, xOff = -0.14, startAt = 0.24, fullAt = 0.82, sizeH = 0.20, aspect = 1.75, alpha = 0.52 },
+	{ point = "BOTTOM",      uv = UV_FROST_EDGE,     flipX = true,  flipY = true,  xOff = 0.14,  startAt = 0.30, fullAt = 0.88, sizeH = 0.19, aspect = 1.75, alpha = 0.48 },
 	-- 2 late-stage delicate Eisblumen tendril sprays
-	{ point = "TOP",         uv = UV_FROST_TENDRIL,  flipX = false, flipY = false, xOff = 0.18,  startAt = 0.50, fullAt = 1.00, sizeH = 0.24, aspect = 1.15, alpha = 0.56, phase = 3.9 },
-	{ point = "BOTTOM",      uv = UV_FROST_TENDRIL,  flipX = true,  flipY = true,  xOff = -0.18, startAt = 0.56, fullAt = 1.00, sizeH = 0.22, aspect = 1.15, alpha = 0.52, phase = 5.3 },
+	{ point = "TOP",         uv = UV_FROST_TENDRIL,  flipX = false, flipY = false, xOff = 0.18,  startAt = 0.50, fullAt = 1.00, sizeH = 0.24, aspect = 1.15, alpha = 0.56 },
+	{ point = "BOTTOM",      uv = UV_FROST_TENDRIL,  flipX = true,  flipY = true,  xOff = -0.18, startAt = 0.56, fullAt = 1.00, sizeH = 0.22, aspect = 1.15, alpha = 0.52 },
 }
 
 P.coldDesired = false
 P.coldAlpha = 0
-P.coldClock = 0
+P.coldCombatFactor = 1
 P.coldPreviewUntil = 0
 P.coldPreviewActive = false
+P.coldPreviewThaw = false
 
 P.heatDesired = false
 P.heatAlpha = 0
@@ -109,31 +123,33 @@ local function EnsureColdRegions()
 	coldFrostRegions = {}
 	for i = 1, #COLD_FROST_SPECS do
 		local spec = COLD_FROST_SPECS[i]
-		local tex = overlay:CreateTexture(nil, "ARTWORK")
-		tex:SetTexture(FROST_TEXTURE)
 		local uv = spec.uv
 		local u1, u2 = uv[1], uv[2]
 		local v1, v2 = uv[3], uv[4]
 		if spec.flipX then u1, u2 = u2, u1 end
 		if spec.flipY then v1, v2 = v2, v1 end
-		tex:SetTexCoord(u1, u2, v1, v2)
-		tex:SetBlendMode("BLEND")
-		tex:SetVertexColor(1.0, 1.0, 1.0, 1.0)
-		tex:SetPoint(spec.point, overlay, spec.point, 0, 0)
-		local mask = overlay:CreateMaskTexture()
-		mask:SetTexture(FROST_MASK, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
-		mask:SetPoint("CENTER", tex, spec.point, 0, 0)
-		mask:SetSize(1, 1)
-		tex:AddMaskTexture(mask)
-		tex:Hide()
+		local layers = {}
+		for j = 1, #FROST_LAYERS do
+			local def = FROST_LAYERS[j]
+			local tex = overlay:CreateTexture(nil, "ARTWORK", nil, def.sublevel)
+			tex:SetTexture(def.file)
+			tex:SetTexCoord(u1, u2, v1, v2)
+			tex:SetBlendMode("BLEND")
+			tex:SetVertexColor(1.0, 1.0, 1.0, 1.0)
+			tex:SetPoint(spec.point, overlay, spec.point, 0, 0)
+			local mask = overlay:CreateMaskTexture()
+			mask:SetTexture(FROST_MASK, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+			mask:SetPoint("CENTER", tex, spec.point, 0, 0)
+			mask:SetSize(1, 1)
+			tex:AddMaskTexture(mask)
+			tex:Hide()
+			layers[j] = { def = def, texture = tex, mask = mask, shown = false, lastMask = 1 }
+		end
 		coldFrostRegions[i] = {
-			texture = tex,
-			mask = mask,
+			layers = layers,
 			spec = spec,
-			shown = false,
 			lastW = 0,
 			lastH = 0,
-			lastMask = 1,
 			lastOffX = nil,
 		}
 	end
@@ -166,16 +182,22 @@ local function EnsureHeatRegions()
 	end
 end
 
+local function HideRegion(region)
+	for j = 1, #region.layers do
+		local layer = region.layers[j]
+		if layer.shown then
+			layer.shown = false
+			layer.texture:Hide()
+		end
+	end
+end
+
 local function HideColdTextures()
 	if not coldFrostRegions then
 		return
 	end
 	for i = 1, #coldFrostRegions do
-		local region = coldFrostRegions[i]
-		if region.shown then
-			region.shown = false
-			region.texture:Hide()
-		end
+		HideRegion(coldFrostRegions[i])
 	end
 end
 
@@ -302,6 +324,7 @@ function WorldReactions.PreviewCold()
 		if P.coldPreviewUntil <= current then
 			P.coldPreviewUntil = 0
 			P.coldPreviewActive = false
+			P.coldPreviewThaw = true
 			P.RefreshClimate(current, true)
 		end
 	end)
@@ -345,68 +368,95 @@ function P.AnimateClimate(delta, w, h, uiScale, intensity)
 	-- Frosted screen edges & slowly growing Eisblumen in snowy zones
 	local coldTarget = P.coldDesired and 1 or 0
 	if coldTarget > P.coldAlpha then
+		P.coldPreviewThaw = false
 		local growDuration = P.coldPreviewActive and COLD_PREVIEW_GROW_DURATION or COLD_GROW_DURATION
 		P.coldAlpha = mmin(coldTarget, P.coldAlpha + delta / growDuration)
 	elseif coldTarget < P.coldAlpha then
 		local nearFire = P.campfireDesired or P.hasCozyFireAura
 		local thawDuration = nearFire and COLD_FIRE_THAW_DURATION or COLD_THAW_DURATION
+		if P.coldPreviewThaw then
+			thawDuration = COLD_PREVIEW_THAW_DURATION
+		end
 		P.coldAlpha = mmax(coldTarget, P.coldAlpha - delta / thawDuration)
 	end
+	local combatTarget = P.inCombat and COLD_COMBAT_DIM or 1
+	if P.coldCombatFactor < combatTarget then
+		P.coldCombatFactor = mmin(combatTarget, P.coldCombatFactor + delta / COLD_COMBAT_FADE)
+	elseif P.coldCombatFactor > combatTarget then
+		P.coldCombatFactor = mmax(combatTarget, P.coldCombatFactor - delta / COLD_COMBAT_FADE)
+	end
 
-	-- While cold is wanted keep animating: at 30 FPS one frame adds only ~0.0003, below the
+	-- While cold is wanted keep animating: at 30 FPS one frame adds only ~0.0001, below the
 	-- hide threshold, so the threshold alone would reset growth every frame.
 	if (P.coldDesired or P.coldAlpha > 0.001) and coldFrostRegions then
 		running = true
-		P.coldClock = P.coldClock + delta
-		local overallScale = intensity * combatFactor
+		local overallScale = intensity * P.coldCombatFactor
 		for i = 1, #coldFrostRegions do
 			local region = coldFrostRegions[i]
 			local spec = region.spec
 			local span = spec.fullAt - spec.startAt
 			local growth = span > 0 and Clamp((P.coldAlpha - spec.startAt) / span, 0, 1) or 0
+			local targetH = h * spec.sizeH
+			local targetW = targetH * spec.aspect
 			if growth > 0.002 then
-				-- Frost front creeps out (ease-out) from the corner/edge; opacity only fades in at the start
-				local frontEase = growth * (2 - growth)
-				local fadeIn = Clamp(growth / 0.12, 0, 1)
-				local alphaEase = fadeIn * fadeIn * (3 - 2 * fadeIn)
-				local targetH = h * spec.sizeH
-				local targetW = targetH * spec.aspect
-				if mabs(targetW - region.lastW) >= 0.5 or mabs(targetH - region.lastH) >= 0.5 then
+				local sized = mabs(targetW - region.lastW) >= 0.5 or mabs(targetH - region.lastH) >= 0.5
+				if sized then
 					region.lastW = targetW
 					region.lastH = targetH
-					region.texture:SetSize(targetW, targetH)
+				end
+				local moved = false
+				if spec.xOff ~= 0 then
+					local offX = w * spec.xOff
+					if not region.lastOffX or mabs(offX - region.lastOffX) >= 0.5 then
+						region.lastOffX = offX
+						moved = true
+					end
 				end
 				-- Farthest texture point from the growth origin (corner, or middle of the edge)
 				local reachX = targetW
 				if spec.point == "TOP" or spec.point == "BOTTOM" then
 					reachX = targetW * 0.5
 				end
-				local reach = msqrt(reachX * reachX + targetH * targetH) * FROST_CONTENT_REACH
-				local maskSize = mmax(1, 2 * reach / FROST_MASK_FULL_RADIUS * frontEase)
-				if mabs(maskSize - region.lastMask) >= 0.5 then
-					region.lastMask = maskSize
-					region.mask:SetSize(maskSize, maskSize)
-				end
-				if spec.xOff ~= 0 then
-					local offX = w * spec.xOff
-					if not region.lastOffX or mabs(offX - region.lastOffX) >= 0.5 then
-						region.lastOffX = offX
-						region.texture:SetPoint(spec.point, P.overlay, spec.point, offX, 0)
+				local fullMask = 2 * msqrt(reachX * reachX + targetH * targetH) * FROST_CONTENT_REACH
+					/ FROST_MASK_FULL_RADIUS
+				for j = 1, #region.layers do
+					local layer = region.layers[j]
+					local def = layer.def
+					local tex = layer.texture
+					if sized then
+						tex:SetSize(targetW, targetH)
+					end
+					if moved then
+						tex:SetPoint(spec.point, P.overlay, spec.point, region.lastOffX, 0)
+					end
+					local lg = Clamp((growth - def.lag) / (1 - def.lag), 0, 1)
+					if lg > 0.002 then
+						-- The front creeps out at an even pace; opacity builds up slowly behind it.
+						local maskSize = mmax(1, fullMask * lg)
+						if mabs(maskSize - layer.lastMask) >= 0.5 then
+							layer.lastMask = maskSize
+							layer.mask:SetSize(maskSize, maskSize)
+						end
+						local start = Clamp(lg / 0.04, 0, 1)
+						local build = lg * lg * (3 - 2 * lg)
+						local opacity = (def.alphaFrom + (1 - def.alphaFrom) * build) * start * start * (3 - 2 * start)
+						tex:SetAlpha(spec.alpha * opacity * overallScale)
+						if not layer.shown then
+							layer.shown = true
+							tex:Show()
+						end
+					elseif layer.shown then
+						layer.shown = false
+						tex:Hide()
 					end
 				end
-				local shimmer = 0.96 + 0.04 * msin(P.coldClock * 0.14 * TWO_PI + spec.phase)
-				region.texture:SetAlpha(spec.alpha * alphaEase * shimmer * overallScale)
-				if not region.shown then
-					region.shown = true
-					region.texture:Show()
-				end
-			elseif region.shown then
-				region.shown = false
-				region.texture:Hide()
+			else
+				HideRegion(region)
 			end
 		end
 	else
 		P.coldAlpha = 0
+		P.coldPreviewThaw = false
 		HideColdTextures()
 	end
 
@@ -479,6 +529,8 @@ function P.StopClimate()
 	P.coldAlpha = 0
 	P.coldPreviewUntil = 0
 	P.coldPreviewActive = false
+	P.coldPreviewThaw = false
+	P.coldCombatFactor = 1
 	P.heatDesired = false
 	P.heatAlpha = 0
 	P.heatPreviewUntil = 0

@@ -49,6 +49,7 @@ local Items = ns:NewModule("Items", {
 	charDefaults = {
 		junk = {},
 		keep = {},
+		junkSeeded = false, -- the shared list was taken over (junk list per character)
 		scoreSpec = 0, -- talent tree whose weights the rating uses: 0 = the one with the most points
 	},
 })
@@ -97,6 +98,23 @@ end
 local function JunkLists()
 	local db = Items.db.junkPerCharacter and Items.cdb or Items.db
 	return db.junk, db.keep
+end
+
+-- The per-character switch is shared by the account, so each character takes over the shared list on
+-- its own once; its own entries win. Afterwards it is never filled again (a cleared list stays empty).
+local function SeedCharacterJunk()
+	local db, cdb = Items.db, Items.cdb
+	if not db.junkPerCharacter or cdb.junkSeeded then
+		return
+	end
+	for _, name in ipairs({ "junk", "keep" }) do
+		for key, value in pairs(db[name]) do
+			if cdb.junk[key] == nil and cdb.keep[key] == nil then
+				cdb[name][key] = value
+			end
+		end
+	end
+	cdb.junkSeeded = true
 end
 
 local function IsMarked(info)
@@ -299,6 +317,7 @@ P.IsKept = IsKept
 P.IsRed = IsRed
 P.JunkKey = JunkKey
 P.JunkLists = JunkLists
+P.SeedCharacterJunk = SeedCharacterJunk
 P.Report = Report
 P.SELL_BATCH = SELL_BATCH
 P.SELL_INTERVAL = SELL_INTERVAL

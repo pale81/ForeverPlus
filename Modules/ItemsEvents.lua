@@ -8,7 +8,7 @@ local EquipBound, FillDeleteText, HookContainerFrames = P.EquipBound, P.FillDele
 local HookRollFrames, InvalidateBagLayout, MarkBestReward = P.HookRollFrames, P.InvalidateBagLayout, P.MarkBestReward
 local MarkRewardUpgrades, OnBagLayoutChanged, OnLootItemData = P.MarkRewardUpgrades, P.OnBagLayoutChanged, P.OnLootItemData
 local OnSortStarted, PlaySelectedFullSound, QueueSort = P.OnSortStarted, P.PlaySelectedFullSound, P.QueueSort
-local QueueWeighRefresh, ScoreSpecValues = P.QueueWeighRefresh, P.ScoreSpecValues
+local QueueWeighRefresh, ScoreSpecValues, SeedCharacterJunk = P.QueueWeighRefresh, P.ScoreSpecValues, P.SeedCharacterJunk
 local ShowNextUpgrade, UpdateAllBags, UpdateLootRow = P.ShowNextUpgrade, P.UpdateAllBags, P.UpdateLootRow
 local UpdateLootUpgrades, UpdateSortOverlay, UsesGearScores = P.UpdateLootUpgrades, P.UpdateSortOverlay, P.UsesGearScores
 local moneyAreas, upgradeQueue = P.moneyAreas, P.upgradeQueue
@@ -134,6 +134,8 @@ function Items:OnInitialize()
 	self.db.messages = nil
 	-- Marked junk is no longer moved after a sort (the option is gone).
 	self.db.sortMarkedJunk = nil
+	-- A character list starts from the account list.
+	SeedCharacterJunk()
 	-- The choice of the rating belongs to the character.
 	for _, opt in ipairs(Items.options) do
 		if opt.key == "scoreSpec" then
@@ -189,11 +191,8 @@ function Items:OnOptionChanged(key)
 	elseif key == "scoreSpec" then
 		QueueWeighRefresh()
 	end
-	-- A character list starts as a copy of the account list.
-	if key == "junkPerCharacter" and self.db.junkPerCharacter
-		and next(self.cdb.junk) == nil and next(self.cdb.keep) == nil then
-		self.cdb.junk = CopyTable(self.db.junk)
-		self.cdb.keep = CopyTable(self.db.keep)
+	if key == "junkPerCharacter" then
+		SeedCharacterJunk()
 	end
 	self:Refresh()
 	UpdateAllBags()

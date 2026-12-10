@@ -15,7 +15,8 @@
 	ITEMS[thicker] = { "INVTYPE_CLOAK", 4, 1, { RESISTANCE0_NAME = 12 } }
 	ITEMS[thinner] = { "INVTYPE_CLOAK", 4, 1, { RESISTANCE0_NAME = 8 } }
 	ITEMS[bonus] = { "INVTYPE_CLOAK", 4, 1, { RESISTANCE0_NAME = 9, ITEM_MOD_INTELLECT_SHORT = 1 } }
-	GetInventoryItemLink = function(_, slot) return slot == 15 and worn or nil end
+	local equipped = worn
+	GetInventoryItemLink = function(_, slot) return slot == 15 and equipped or nil end
 	GetInventoryItemCount = function() return 1 end
 	C_Item.IsEquippableItem = function() return true end
 	setuv(getW, "weights", upvalue(getW, "WEIGHTS").MAGE[3])
@@ -32,11 +33,27 @@
 	assert(winner == "worn", "the comparison tooltip marks the worn cloak with more armor")
 	assert(ns.ItemLinkUpgradeState(bonus) == true, "a bonus still outweighs one point less armor")
 
+	-- Swap the plain cloaks from the reported comparison (3 and 5 armor).
+	ITEMS[worn][4], ITEMS[thicker][4] = { RESISTANCE0_NAME = 3 }, { RESISTANCE0_NAME = 5 }
+	clear()
+	local side, _, percent = ns.CompareWinner(thicker, { worn })
+	assert(side == "hovered" and percent == 67, "the comparison tooltip shows +67% for 5 vs. 3 armor")
+	local state, arrowPercent = ns.TooltipItemArrow(thicker)
+	assert(state == true and arrowPercent == percent, "the standalone tooltip shows the same upgrade")
+	equipped = thicker
+	clear()
+	side, _, percent = ns.CompareWinner(worn, { thicker })
+	assert(side == "worn" and percent == -67, "swapping the cloaks only changes the percentage sign")
+	state, arrowPercent = ns.TooltipItemArrow(worn)
+	assert(state == "worse" and arrowPercent == percent, "the standalone tooltip shows the same downgrade")
+	assert(BagComparisonState(0, 1, worn) == "worse", "the swapped cloak gets a red bag arrow")
+	equipped = worn
+
 	ITEMS[worn][4], ITEMS[bonus][4] = { ITEM_MOD_INTELLECT_SHORT = 53 }, { ITEM_MOD_INTELLECT_SHORT = 112 }
 	setuv(getW, "weights", { INT = 0.1 })
 	clear()
-	local gain, block, percent = ns.ItemLinkRating(bonus)
-	assert(math.abs(gain - 5.9) < 0.001 and block == "ok" and math.floor(percent + 0.5) == 111,
+	local gain, block, upgradePercent = ns.ItemLinkRating(bonus)
+	assert(math.abs(gain - 5.9) < 0.001 and block == "ok" and upgradePercent == 111,
 		"the rated item gains 111 percent on its equipped counterpart")
 	local savedGetItem, savedAddLine, savedShow, savedShift = GameTooltip.GetItem, GameTooltip.AddLine, GameTooltip.Show, IsShiftKeyDown
 	local savedRating = itemsMod.db.upgradeScore
@@ -54,18 +71,17 @@
 	assert(line == ns.L.ITEMS_SCORE_LINE:format(11.2, 5.3, "+5.9 (+111 %)", spec),
 		"with Shift the equipment tooltip shows the point gain and the same percentage as the loot toast")
 
-	ITEMS[worn][4], ITEMS[bonus][4] = { ITEM_MOD_INTELLECT_SHORT = 3130 }, { ITEM_MOD_INTELLECT_SHORT = 3567 }
-	GetInventoryItemLink = function(_, slot) return slot == 15 and bonus or nil end
+	equipped = bonus
 	hovered = worn
 	clear()
 	ns.ItemsPrivate.AddScoreLine(GameTooltip)
-	assert(line == ns.L.ITEMS_SCORE_LINE:format(313, 356.7, "-43.7 (-12 %)", spec),
-		"with Shift the equipment tooltip shows the signed percentage for a lower rating")
+	assert(line == ns.L.ITEMS_SCORE_LINE:format(5.3, 11.2, "-5.9 (-111 %)", spec),
+		"the Shift rating line shows the opposite percentage for the same two items")
 
 	ITEMS[bonus][4] = {}
 	clear()
 	ns.ItemsPrivate.AddScoreLine(GameTooltip)
-	assert(line == ns.L.ITEMS_SCORE_LINE:format(313, 0, "+313.0", spec),
+	assert(line == ns.L.ITEMS_SCORE_LINE:format(5.3, 0, "+5.3", spec),
 		"with Shift the equipment tooltip shows only points against a zero rating")
 	IsShiftKeyDown = savedShift
 	itemsMod.db.upgradeScore = savedRating
@@ -194,18 +210,24 @@ end)()
 	ns.itemSections = {}
 	clear()
 
-	assert(ns.ComparisonPercent(125, 100) == 25 and ns.ComparisonPercent(80, 100) == -20
-		and ns.ComparisonPercent(100.4, 100) == nil and ns.ComparisonPercent(99.6, 100) == nil
-		and ns.ComparisonPercent(50, 0) == nil, "ComparisonPercent returns signed rounded percentages >= 1 %")
+	assert(ns.ComparisonPercent(125, 100) == 25 and ns.ComparisonPercent(100, 125) == -25
+		and ns.ComparisonPercent(1.4, 0.3) == 367, "the lower rating is the shared percentage basis")
+	assert(ns.ComparisonPercent(201, 200) == 1 and ns.ComparisonPercent(200, 201) == -1
+		and ns.ComparisonPercent(100.4, 100) == nil and ns.ComparisonPercent(100, 100.4) == nil
+		and ns.ComparisonPercent(100, 100) == nil, "percentage rounding is symmetric and hides zero")
+	assert(ns.ComparisonPercent(50, 0) == nil and ns.ComparisonPercent(0, 50) == nil
+		and ns.ComparisonPercent(1, -1) == nil and ns.ComparisonPercent(-1, 1) == nil
+		and ns.ComparisonPercent(nil, 1) == nil and ns.ComparisonPercent(1, nil) == nil,
+		"missing and nonpositive ratings have no percentage in either direction")
 
 	local state, pct = ns.TooltipItemArrow(better)
 	assert(state == true and pct == 25, "usable upgrade gets green arrow and +25 %")
 	state, pct = ns.TooltipItemArrow(worse)
-	assert(state == "worse" and pct == -20, "usable downgrade gets red arrow and -20 %")
+	assert(state == "worse" and pct == -25, "usable downgrade gets red arrow and -25 %")
 	state, pct = ns.TooltipItemArrow(futureBetter)
 	assert(state == "later" and pct == 50, "future upgrade gets grey arrow and +50 %")
 	state, pct = ns.TooltipItemArrow(futureWorse)
-	assert(state == "worse" and pct == -40, "future downgrade gets red arrow and -40 %")
+	assert(state == "worse" and pct == -67, "future downgrade gets red arrow and -67 %")
 	assert(ns.TooltipItemArrow(unusable) == nil, "unusable item gets no tooltip arrow")
 	assert(ns.TooltipItemArrow(worn) == nil, "equal rating gets no tooltip arrow")
 
@@ -237,9 +259,9 @@ end)()
 	local tip = makeTip(futureWorse)
 	onItem(tip, { hyperlink = futureWorse, lines = {} })
 	assert(tip.arrow and tip.arrow:IsShown() and tip.arrow.rotation == math.pi
-		and tip.label and tip.label:IsShown() and tip.label.text == ns.L.ITEMS_UPGRADE_PERCENT:format(-40)
+		and tip.label and tip.label:IsShown() and tip.label.text == ns.L.ITEMS_UPGRADE_PERCENT:format(-67)
 		and tip.label.color[1] == 1 and tip.label.color[2] < 0.3,
-		"standalone tooltip shows red arrow and -40 % for future-usable downgrade")
+		"standalone tooltip shows red arrow and -67 % for future-usable downgrade")
 
 	-- Own equipped slot (1..19) suppresses the arrow; bank slot (>= 40) keeps it.
 	local wornSlotTip = makeTip(better, { getterName = "GetInventoryItem", getterArgs = { "player", 15 } })

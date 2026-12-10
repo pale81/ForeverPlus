@@ -356,7 +356,7 @@ function ShowNextUpgrade()
 	if color then
 		frame.Name:SetTextColor(color.r, color.g, color.b)
 	end
-	local gain = Items.UpgradeGain(entry.score, entry.equippedScore)
+	local gain = ns.ComparisonPercent(entry.score, entry.equippedScore)
 	frame.Title:SetText(L.ITEMS_UPGRADE_POPUP_HEAD)
 	frame.Gain:SetText(gain and L.ITEMS_UPGRADE_GAIN_PERCENT:format(gain) or "")
 	frame.GainBox:SetShown(gain ~= nil)

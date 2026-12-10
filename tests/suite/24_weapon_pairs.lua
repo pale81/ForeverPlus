@@ -163,21 +163,21 @@ end)()
 	bag = { "knife" }
 	assert(compare("holdable") == false, "skinning knife is no partner for holdable")
 	local shown = RunTooltip("holdable")
-	assert(#shown == 1 and shown[1] == ns.L.ITEMS_SCORE_NO_PARTNER:format(5, 10, "-5.0 (-50 %)", "Enhancement"),
+	assert(#shown == 1 and shown[1] == ns.L.ITEMS_SCORE_NO_PARTNER:format(5, 10, "-5.0 (-100 %)", "Enhancement"),
 		"holdable without partner shows its own rating against the two-hand weapon")
 
 	-- Same for a one-hand weapon without a partner, including recipe previews.
 	bag = { "mace" }
 	local recipeLines = {}
 	ns.AddRecipeScoreLine({ AddLine = function(_, line) recipeLines[#recipeLines + 1] = line end }, "mace")
-	assert(#recipeLines == 1 and recipeLines[1] == ns.L.ITEMS_SCORE_NO_PARTNER:format(8, 10, "-2.0 (-20 %)", "Enhancement"),
+	assert(#recipeLines == 1 and recipeLines[1] == ns.L.ITEMS_SCORE_NO_PARTNER:format(8, 10, "-2.0 (-25 %)", "Enhancement"),
 		"one-hand weapon without partner shows its own rating")
 
 	-- The screenshot's main-hand axe is rated against the worn two-hander with an empty off hand.
 	bag, equipped, blocked = { "pick" }, "twilight", true
 	P.ClearWeighCaches()
 	shown = RunTooltip("pick")
-	assert(#shown == 1 and shown[1] == ns.L.ITEMS_SCORE_NO_PARTNER:format(86.4, 356.7, "-270.3 (-76 %)", "Enhancement"),
+	assert(#shown == 1 and shown[1] == ns.L.ITEMS_SCORE_NO_PARTNER:format(86.4, 356.7, "-270.3 (-313 %)", "Enhancement"),
 		"an unusable main-hand axe shows its rating difference without a bag partner")
 	local winner, which, _, showWorse = ns.CompareWinner("pick", { "twilight" })
 	assert(winner == "worn" and which == 1 and not showWorse,

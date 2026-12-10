@@ -749,11 +749,16 @@ function ns.ItemUpgradeGain(link)
 end
 ns.RecipeUpgradeState = LinkUpgradeState
 
--- Gain over the worn rating in percent, shared with the loot toast.
-function Items.UpgradeGain(score, equippedScore)
-	if equippedScore and equippedScore > 0 then
-		return (score / equippedScore - 1) * 100
+-- Use the lower rating as the basis so swapping the items only flips the sign.
+function ns.ComparisonPercent(score, equippedScore)
+	if type(score) ~= "number" or type(equippedScore) ~= "number" or score <= 0 or equippedScore <= 0 then
+		return nil
 	end
+	local magnitude = math.floor(math.abs(score - equippedScore) / math.min(score, equippedScore) * 100 + 0.5)
+	if magnitude < 1 then
+		return nil
+	end
+	return score > equippedScore and magnitude or -magnitude
 end
 
 function ns.FormatItemRatingGain(gain, percent)
@@ -783,26 +788,7 @@ function ns.ItemLinkRating(link)
 	if not block then
 		return nil
 	end
-	return gain, block, Items.UpgradeGain(score, equippedScore)
-end
-
--- Gain over the worn item in percent, rounded; nil without a positive worn rating or below 1 %.
-function ns.UpgradePercent(score, equippedScore)
-	if type(score) ~= "number" or type(equippedScore) ~= "number" or equippedScore <= 0 then
-		return nil
-	end
-	local percent = math.floor((score - equippedScore) / equippedScore * 100 + 0.5)
-	return percent >= 1 and percent or nil
-end
-
--- Signed gain or loss over the worn item in percent, rounded; nil without a positive worn rating or below 1 %.
-function ns.ComparisonPercent(score, equippedScore)
-	if type(score) ~= "number" or type(equippedScore) ~= "number" or equippedScore <= 0 then
-		return nil
-	end
-	local raw = (score - equippedScore) / equippedScore * 100
-	local percent = raw >= 0 and math.floor(raw + 0.5) or -math.floor(-raw + 0.5)
-	return (percent >= 1 or percent <= -1) and percent or nil
+	return gain, block, ns.ComparisonPercent(score, equippedScore)
 end
 
 -- Arrow state (true, "later", or "worse") and signed percentage for any item tooltip:
@@ -846,7 +832,7 @@ function ns.CompareWinner(link, worn)
 	if direction == true then
 		local state = LinkUpgradeState(link)
 		if state then
-			return "hovered", state, Items.db.upgradePercent and ns.UpgradePercent(score, equippedScore) or nil
+			return "hovered", state, Items.db.upgradePercent and ns.ComparisonPercent(score, equippedScore) or nil
 		end
 		return nil
 	end
@@ -880,7 +866,7 @@ end
 local function AddRatingLines(tooltip, link, score, equippedScore, humanoidScore, equippedHumanoidScore, noPartner)
 	local _, treeName = GetWeights()
 	local gain = score - equippedScore
-	local percent = gain ~= 0 and Items.UpgradeGain(score, equippedScore)
+	local percent = ns.ComparisonPercent(score, equippedScore)
 	local format = noPartner and L.ITEMS_SCORE_NO_PARTNER or L.ITEMS_SCORE_LINE
 	tooltip:AddLine(format:format(score, equippedScore, ns.FormatItemRatingGain(gain, percent), treeName or L.ITEMS_SCORE_DEFAULT),
 		0.5, 0.7, 1, true)

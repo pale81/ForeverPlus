@@ -424,9 +424,6 @@ end)()
 	winner, which, percent = ns.CompareWinner(cloak, { defender })
 	assert(winner == "hovered" and percent == nil, "percent option off: arrow without number")
 	itemsMod.db.upgradePercent = true
-	assert(ns.UpgradePercent(1.4, 0.3) == 367 and ns.UpgradePercent(2, 0) == nil and ns.UpgradePercent(1, -1) == nil
-		and ns.UpgradePercent(1.004, 1) == nil and ns.UpgradePercent(1, 1.2) == nil and ns.UpgradePercent(nil, 1) == nil,
-		"percent: rounded gain, nothing without a positive worn rating or below 1 %")
 	equipped = cloak
 	clear()
 	assert(ns.CompareWinner(cloak, { cloak }) == nil, "equal items: no arrow")
@@ -682,12 +679,9 @@ end)()
 	C_Spell, C_ClassTalents, GetSpellBonusDamage = savedSpell, savedTalents, savedBonus
 	print("imbue hit damage OK")
 end)()
--- Upgrade toast: gain over the worn item, none for an empty slot
+-- Upgrade availability: usable now, at a higher level, or blocked
 do
 	local items = ns:GetModule("Items")
-	assert(math.abs(items.UpgradeGain(15, 12) - 25) < 0.001, "25 % better")
-	assert(items.UpgradeGain(5, 0) == nil and items.UpgradeGain(5, nil) == nil, "empty slot: no percent")
-	-- usable now, only the level missing (a grey arrow), or not at all
 	local red, white = { r = 1, g = 0.1, b = 0.1 }, { r = 1, g = 1, b = 1 }
 	local level = ns.FormatToPattern("Benötigt Stufe %d", true).pattern
 	assert(items.UseBlock({ { leftText = "Brust", leftColor = white } }, level) == "ok", "nothing red")
@@ -695,7 +689,7 @@ do
 	assert(items.UseBlock({ { leftText = "Benötigt Stufe 18", leftColor = red }, { leftText = "Platte", leftColor = red } }, level) == "no",
 		"level and armour type")
 	assert(items.UseBlock(nil, level) == "no", "no tooltip data")
-	print("upgrade gain OK")
+	print("upgrade availability OK")
 end
 -- Group finder: classes and missing roles
 local gf = ns:GetModule("GroupFinder")

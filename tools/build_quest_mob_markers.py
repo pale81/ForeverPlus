@@ -8,7 +8,8 @@ Layout (4x2 tiles of 128x128, UV origin top-left, markers point down at the unit
   Tile (3, 0): diamond     - Gold waypoint diamond with bright core, soft glow.
   Tile (0, 1): exclamation - Gold "!" with dark outline.
   Tile (1, 1): halo        - Soft yellow halo behind the "!" (pulsed in game).
-  Tiles (2, 1), (3, 1) stay empty.
+  Tile (2, 1): sword       - Pale gold diamond with a dark sword and downward tip.
+  Tile (3, 1) stays empty.
 
 Gold with a dark outline and drop shadow keeps the markers legible on snow,
 sand, grass and dark ground alike.
@@ -193,13 +194,32 @@ def tile_halo(x, y):
     return GLOW[0], GLOW[1], GLOW[2], a
 
 
+SWORD_BADGE = ((0.0, 0.86), (0.67, 0.05), (0.29, -0.43), (0.0, -0.94), (-0.29, -0.43), (-0.67, 0.05))
+SWORD_BADGE_FACE = ((0.0, 0.73), (0.55, 0.05), (0.0, -0.66), (-0.55, 0.05))
+SWORD = (
+    (0.0, 0.52), (0.09, 0.36), (0.09, -0.08), (0.24, -0.08), (0.28, -0.14),
+    (0.24, -0.20), (0.06, -0.20), (0.06, -0.34), (0.0, -0.42), (-0.06, -0.34),
+    (-0.06, -0.20), (-0.24, -0.20), (-0.28, -0.14), (-0.24, -0.08), (-0.09, -0.08), (-0.09, 0.36),
+)
+
+
+def tile_sword(x, y):
+    px = Pixel()
+    px.over((0.27, 0.16, 0.07), cover(sd_polygon(x, y, SWORD_BADGE)))
+    light = clamp((y + 0.66) / 1.39)
+    face = (0.89 + 0.11 * light, 0.71 + 0.19 * light, 0.40 + 0.27 * light)
+    px.over(face, cover(sd_polygon(x, y, SWORD_BADGE_FACE)))
+    px.over((0.19, 0.16, 0.13), cover(sd_polygon(x, y, SWORD)))
+    return px.rgba()
+
+
 def tile_empty(_x, _y):
     return 0.0, 0.0, 0.0, 0.0
 
 
 TILES = (
     (tile_arrow, tile_pin, tile_chevron, tile_diamond),
-    (tile_exclamation, tile_halo, tile_empty, tile_empty),
+    (tile_exclamation, tile_halo, tile_sword, tile_empty),
 )
 
 

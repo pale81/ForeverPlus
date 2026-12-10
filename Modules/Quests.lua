@@ -229,6 +229,7 @@ local MARKER_STYLES = {
 	{ key = "DIAMOND", label = "QUESTS_MOB_ARROW_STYLE_DIAMOND", col = 3, row = 0, size = 26 },
 	{ key = "EXCLAMATION", label = "QUESTS_MOB_ARROW_STYLE_EXCLAMATION", col = 0, row = 1, size = 28, halo = true },
 	{ key = "CLASSIC", label = "QUESTS_MOB_ARROW_STYLE_CLASSIC", size = 22 },
+	{ key = "SWORD_DIAMOND", label = "QUESTS_MOB_ARROW_STYLE_SWORD_DIAMOND", col = 2, row = 1, size = 26 },
 }
 local MARKER_STYLES_BY_KEY = {}
 for _, style in ipairs(MARKER_STYLES) do

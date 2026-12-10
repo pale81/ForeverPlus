@@ -125,7 +125,9 @@
 	end
 	assert(styleOpt and styleOpt.type == "dropdown" and styleOpt.parent == "questMobArrow", "style dropdown sits under the arrow option")
 	local styleValues = styleOpt.values()
-	assert(#styleValues == 6 and styleValues[1][1] == "PIN", "six styles, quest pin first")
+	assert(#styleValues == 7 and styleValues[1][1] == "PIN", "seven styles, quest pin first")
+	assert(styleValues[7][1] == "SWORD_DIAMOND" and styleValues[7][2]:find(":257:383:129:255|t ", 1, true),
+		"sword diamond is selectable with a preview of its own tile")
 	for _, entry in ipairs(styleValues) do
 		assert(type(entry[2]) == "string" and entry[2] ~= "", "every style has a label: " .. entry[1])
 	end
@@ -156,6 +158,13 @@
 	assert(not bob.playing, "leaving the chevron stops the bob")
 	assert(Near(tex.coords[1], 1 / 512) and Near(tex.coords[3], 0.5 + 1 / 256), "exclamation uses tile (0, 1)")
 	assert(qMarker.Halo and qMarker.Halo:IsShown(), "exclamation shows its halo")
+
+	SetStyle("SWORD_DIAMOND")
+	assert(qMarker.arrowStyle == "SWORD_DIAMOND" and size.w == 26 and size.h == 26, "sword diamond updates the visible marker")
+	assert(tex.file and tex.file:find("QuestMobMarkers", 1, true) and Near(tex.coords[1], 0.5 + 1 / 512)
+		and Near(tex.coords[2], 0.75 - 1 / 512) and Near(tex.coords[3], 0.5 + 1 / 256)
+		and Near(tex.coords[4], 1 - 1 / 256), "sword diamond uses tile (2, 1) with inset")
+	assert(not bob.playing and not qMarker.Halo:IsShown(), "sword diamond clears the previous effects")
 
 	SetStyle("CLASSIC")
 	assert(tex.atlas == "NPE_ArrowDown" and size.w == 22, "classic keeps the previous small atlas arrow")
@@ -198,6 +207,8 @@
 		"visible nameplate uses the standard quest icon and progress text")
 	-- rawget: the frame mock answers unknown keys with a placeholder
 	assert(not qMarker.Halo:IsShown() and rawget(qMarker, "arrowStyle") == nil, "nameplate icon mode drops the halo")
+	SetStyle("SWORD_DIAMOND")
+	assert(qMarker.style == "icon", "selecting the sword diamond keeps the visible nameplate icon")
 
 	-- 3. Pressing V again re-enters hidden quest-arrow mode.
 	cvars.nameplateShowEnemies = "0"
@@ -205,8 +216,8 @@
 	quests:RefreshNameplates()
 	assert(cvars.nameplateShowEnemies == "1" and cvars.nameplateShowAll == "1", "second V re-enters hidden mode")
 	assert(insets[1] == 10000 and questUF:GetAlpha() == 0, "hidden mode hides UnitFrame and restores click-through")
-	assert(qMarker:IsShown() and qMarker.style == "arrow" and lastMarkerText == "",
-		"quest enemy switches back to arrow style")
+	assert(qMarker:IsShown() and qMarker.style == "arrow" and qMarker.arrowStyle == "SWORD_DIAMOND" and lastMarkerText == "",
+		"quest enemy switches back to the selected sword diamond")
 	qMarker.Text.SetText = savedSetText
 
 	-- 4. Secret values from UnitCanAttack do not error.

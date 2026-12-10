@@ -4,7 +4,8 @@ local MSP = ns.RoleplayMSP
 local Roleplay = ns:NewModule("Roleplay", {
 	title = L.RP_TITLE, order = 16,
 	defaults = { enabled = true, hoverTargetProfile = true, playerPortraitClick = true,
-		compatibleProfiles = true, profileTooltip = true, unknownNames = false, revealNpcNamesOnTalk = false },
+		compatibleProfiles = true, profileTooltip = true, unknownNames = false, revealNpcNamesOnTalk = false,
+		hideQuestPlateIcons = true },
 	charDefaults = { shared = false, profile = {}, metNpcs = {}, defeatedNpcs = {} },
 })
 
@@ -666,6 +667,10 @@ function Roleplay:OnOptionChanged(key)
 		self.Names.QueueRefresh()
 		return
 	end
+	if key == "enabled" or key == "unknownNames" or key == "hideQuestPlateIcons" then
+		ns:GetModule("Quests"):RefreshNameplates()
+	end
+	if key == "hideQuestPlateIcons" then return end
 	if key == "unknownNames" then
 		CancelHoverOpening()
 		if viewer and hoverPreview then viewer:Hide() end
@@ -737,6 +742,8 @@ Roleplay.options = {
 	{ key = "revealNpcNamesOnTalk", type = "toggle", name = L.RP_REVEAL_NPC_ON_TALK,
 		desc = L.RP_REVEAL_NPC_ON_TALK_DESC, parent = "unknownNames", new = true },
 	{ key = "profileTooltip", type = "toggle", name = L.RP_TOOLTIP, parent = "enabled" },
+	{ key = "hideQuestPlateIcons", type = "toggle", name = L.RP_HIDE_QUEST_PLATE_ICONS,
+		desc = L.RP_HIDE_QUEST_PLATE_ICONS_DESC, parent = "unknownNames", new = true },
 	{ key = "playerPortraitClick", type = "toggle", name = L.RP_PLAYER_PORTRAIT_CLICK, new = true },
 	{ type = "button", id = "editProfile", name = L.RP_PROFILE, text = L.RP_EDIT, func = Roleplay.OpenEditor },
 }

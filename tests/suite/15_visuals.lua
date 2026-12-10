@@ -162,8 +162,8 @@
 			return profileRow, unknownRow, editorRow, details, revealRow
 		end
 		local profileRow, unknownRow, editorRow, details, revealRow = ReadRPMenu()
-		assert(profileRow.entry.expanded and unknownRow and editorRow and #details == 6,
-			"all six RP profile options and the editor are visible when the menu opens")
+		assert(profileRow.entry.expanded and unknownRow and editorRow and #details == 7,
+			"all seven RP profile options and the editor are visible when the menu opens")
 		assert(revealRow and revealRow.NewBadge:IsShown(), "the conversation option is marked as new")
 		assert(#tooltipDetails == #details, "the RP tooltip and expanded menu list the same number of options")
 		for i, label in ipairs(details) do

@@ -89,7 +89,8 @@
 			end,
 		} },
 		{ _G, "InCombatLockdown", function() return true end },
-		{ _G, "C_NamePlate", { GetNamePlates = function() return { { UnitFrame = plate, IsForbidden = function() return false end }, forbiddenPlate } end } },
+		{ _G, "C_NamePlate", { GetNamePlates = function() return { { UnitFrame = plate, IsForbidden = function() return false end }, forbiddenPlate } end,
+			GetNamePlateForUnit = function() end } },
 		{ _G, "hooksecurefunc", function(name, callback)
 			if name == "UnitFrame_Update" then targetHook = callback else
 				assert(name == "CompactUnitFrame_UpdateName")

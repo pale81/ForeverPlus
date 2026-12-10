@@ -67,7 +67,7 @@ end
 
 function P.UpdateDungeonOfferPlate(plate, unit)
 	local icon = icons[plate]
-	if not (Quests.db.dungeonOfferIcons and CanShowOffer(plate, unit)) then
+	if not (Quests.db.dungeonOfferIcons and not Quests.RoleplayHidesPlateIcons() and CanShowOffer(plate, unit)) then
 		if icon then icon:Hide() end
 		return
 	end

@@ -567,6 +567,13 @@ local function OnUnitTooltip(tooltip, data)
 	end
 end
 
+-- RP nameplate names can keep quest marks off nameplates; the enemy arrow keeps its own option.
+function Quests.RoleplayHidesPlateIcons()
+	local rp = ns:GetModule("Roleplay")
+	local db = rp and rp.db
+	return db and db.enabled and db.unknownNames and db.hideQuestPlateIcons and true or false
+end
+
 local function UpdateNameplate(unit)
 	local nameplate = C_NamePlate.GetNamePlateForUnit(unit)
 	if not nameplate or nameplate:IsForbidden() then
@@ -579,7 +586,7 @@ local function UpdateNameplate(unit)
 		or (isEnemy and ns.AreEnemyPlatesHidden and ns.AreEnemyPlatesHidden())
 		or false
 	local arrowMode = Quests.db.questMobArrow and isEnemy and (hiddenPlate or not Quests.db.nameplateIcons)
-	local wantMarker = arrowMode or (not hiddenPlate and Quests.db.nameplateIcons)
+	local wantMarker = arrowMode or (not hiddenPlate and Quests.db.nameplateIcons and not Quests.RoleplayHidesPlateIcons())
 	local isQuest, progress, drops
 	if wantMarker then
 		isQuest, progress, drops = IsQuestUnit(unit)

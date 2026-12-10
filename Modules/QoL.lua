@@ -472,6 +472,10 @@ local function FadeAllPlates()
 end
 
 local function OnPlateAdded(_, _, unit)
+	-- Blizzard's settings preview also runs OnNamePlateAdded with a script token.
+	if ns.Secret(unit) or type(unit) ~= "string" or not unit:match("^nameplate%d+$") then
+		return
+	end
 	local plate = C_NamePlate.GetNamePlateForUnit(unit)
 	if QoL.db.nameplatesTargetText and UpdateTextPlate(plate, unit) then
 		return

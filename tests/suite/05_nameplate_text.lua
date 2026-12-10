@@ -42,6 +42,7 @@
 	C_NamePlate = {
 		GetNamePlates = function() return activePlates end,
 		GetNamePlateForUnit = function(unit)
+			assert(unit ~= "preview", "GetNamePlateForUnit rejects Blizzard's settings preview token")
 			if unit == "target" then return currentTarget end
 			if unit == "nameplate1" then return friendlyPlate end
 			if unit == "nameplate2" then return enemyPlate end
@@ -174,6 +175,7 @@
 		end,
 	}
 	qol:UpdateNameplates() -- installs hooksecurefunc on NamePlateDriverFrame.OnNamePlateAdded
+	NamePlateDriverFrame:OnNamePlateAdded("preview")
 	onPlateAdded(nil, "NAME_PLATE_UNIT_ADDED", "nameplate5")
 	assert(not overlays[freshPlate], "before AcquireUnitFrame no overlay yet")
 	NamePlateDriverFrame:OnNamePlateAdded("nameplate5")

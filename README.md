@@ -169,6 +169,7 @@ Bei der Gesprächsblase bestimmt der Dialogmodus automatisch die Position. Die B
 | | Gegnerische Namensplaketten nur im Kampf | ja |
 | | Namensplaketten transparent (Standard 70 %, einstellbar): das angewählte Ziel in Reichweite ist immer voll sichtbar (Option), die übrigen Einheiten behalten die Transparenz auch im Kampf (Option; ausgeschaltet sind sie im Kampf voll sichtbar wie früher) | ja |
 | | Namensplaketten als reiner Text (Standard aus; Umfang standardmäßig „Nur freundliche“, umschaltbar auf „Alle“): blendet die Balken aller passenden sichtbaren Plaketten aus (angewählt und in der Nähe) und zeigt stattdessen nur den Namen in der eingestellten Schrift mit dünner Kontur (Spieler in Klassenfarbe, NSCs in Reaktionsfarbe); die Transparenz-Option gilt dabei auch für nicht angewählte Textplaketten; geschützte Plaketten und Secret Values bleiben unberührt (im Spiel ungeprüft) | ja |
+| | Die Namensplaketten-Vorschau in Blizzards Einstellungen behält ihre eigene Darstellung auch bei aktivierter Text- oder Transparenzoption. Im Spiel ungeprüft. | ja |
 | | Blizzards Schadensmesser automatisch zurücksetzen: nie (Standard), beim Bosskampf-Start, beim Start eines Mythic+, beides oder bei jedem Kampfbeginn (Seite „Kampf“; ungetestet im Spiel: `ENCOUNTER_START`, `CHALLENGE_MODE_START`) | ja |
 | | Rote Fehlermeldungen in der Bildschirmmitte ausblenden (Standard an) | ja |
 | | Questtracker-Überschrift „Quests 7/25“ (angenommen/Maximum) | – |

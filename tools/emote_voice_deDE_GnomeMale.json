@@ -71,7 +71,7 @@
     "POINT": "Da, seht ihr das?",
     "POKE": "Seid ihr noch bei mir?",
     "PRAY": "Möge das gut ausgehen.",
-    "ROAR": "Für Gnomeregan!",
+    "ROAR": "Auf, für unsere Stadt!",
     "ROFL": "Mein Bauch tut schon weh vom Lachen!",
     "RUDE": "Ihr könnt mich mal!",
     "SALUTE": "Meine Hochachtung!",
@@ -454,5 +454,35 @@
     "OOPS": ["Das war so nicht geplant.", "Ups, mein Fehler."],
     "MEOW": ["Miau, miau!", "Miaaau!"],
     "BOOP": ["Na, die Nase hab ich erwischt.", "Ein kleiner Stups für euch."]
+  },
+  "expressive": {
+    "emotes": [
+      "AMAZE",
+      "APPLAUD",
+      "BOUNCE",
+      "BOW",
+      "CACKLE",
+      "CHUCKLE",
+      "CURIOUS",
+      "GREET",
+      "GUFFAW",
+      "HAPPY",
+      "HIGHFIVE",
+      "ROAR",
+      "SING",
+      "SQUEAL",
+      "SURPRISED",
+      "WAVE"
+    ],
+    "reference_file_ids": [
+      540490,
+      540495
+    ],
+    "reference_text": "Hallo! Ich würde gern meinen Jungs in Gnomeregan was zurufen. Lasst euch nicht unterkriegen, ihr Kurzen und Lütten! Ihr seid klein, aber ihr seid gut drauf.",
+    "reference_sha256": "7efcd395ed42bc4e40fd9f7cc405fa5217f9e9b8c2b90a3a3d9f134ff0e47bc0",
+    "seed": 15425,
+    "temperature": 0.62,
+    "voice_filter": "atempo=0.98",
+    "prosody": null
   }
 }

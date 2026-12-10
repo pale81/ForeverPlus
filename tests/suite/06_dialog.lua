@@ -614,18 +614,7 @@ end)()
 	print("durability OK")
 end)()
 ;(function()
-	-- talent plan summary and the suggested distributions
-	local lines, other = ns.TalentSummary.Build({
-		"Erhöht Eure Chance, einen kritischen Treffer zu erzielen, um 3%.",
-		"Erhöht die Chance auf kritische Treffer um 2%. Erhöht Eure Bewegungsgeschwindigkeit um 3%.",
-		"Erhöht Eure Ausdauer um 10. Verringert die Abklingzeit um 15 Sek.",
-	}, true)
-	local text = {}
-	for _, line in ipairs(lines) do text[#text + 1] = line.text end
-	assert(table.concat(text, "|") == "+5 % Kritische Trefferchance|+3 % Bewegungsgeschwindigkeit|+10 Ausdauer", table.concat(text, "|"))
-	assert(other == 1, "the cooldown sentence is only counted: " .. other)
-	lines = ns.TalentSummary.Build({ "Increases your attack speed by 5%. Reduces threat caused by 10%." }, false)
-	assert(#lines == 2 and lines[1].text == "+5 % Attack speed" and lines[2].text == "-10 % Threat", lines[1].text .. " / " .. lines[#lines].text)
+	-- rank scores and the suggested distributions (the plan summary itself: talent_summary.lua)
 	local gain = ns.TalentSummary.RankGain
 	local weights = { STA = 1.5, DODGE = 12, DEF = 1.5 }
 	assert(gain("Increases your Defense Skill by 4.", "Increases your Defense Skill by 8.", weights, {}, false) == 6,

@@ -239,6 +239,7 @@ local inCombat = false
 local TARGET_TEXT_SIZE = 16
 local FRIENDLY_ONLY_NAME_CVAR = "nameplateShowOnlyNameForFriendlyPlayerUnits"
 local FRIENDLY_CLASS_COLOR_CVAR = "nameplateUseClassColorForFriendlyPlayerUnitNames"
+local FRIENDLY_NPC_PLATES_CVAR = "nameplateShowFriendlyNpcs"
 local targetTextOverlays = setmetatable({}, { __mode = "k" })
 local activeTextPlates = setmetatable({}, { __mode = "k" })
 local activeTextUnitFrames = setmetatable({}, { __mode = "k" })
@@ -492,8 +493,57 @@ local function OnPlateRemoved(_, _, unit)
 	end
 end
 
+local function IsFriendlyNpcTarget()
+	if not UnitExists("target") then
+		return false
+	end
+	local isPlayer = UnitIsPlayer and UnitIsPlayer("target")
+	if ns.Secret(isPlayer) or isPlayer then
+		return false
+	end
+	local friend = UnitIsFriend and UnitIsFriend("player", "target")
+	if ns.Secret(friend) or not friend then
+		return false
+	end
+	local canAttack = UnitCanAttack and UnitCanAttack("player", "target")
+	return not ns.Secret(canAttack) and not canAttack
+end
+
+local function SyncTargetFriendlyNpcPlateCVar()
+	local db = QoL.db
+	local want = db.nameplatesTargetText and IsFriendlyNpcTarget()
+	if want then
+		if db.nameplatesFriendlyNpcOrig == nil and GetCVar(FRIENDLY_NPC_PLATES_CVAR) == "0" then
+			db.nameplatesFriendlyNpcOrig = "0"
+			ns.RunOutOfCombat(function()
+				if QoL.db.nameplatesTargetText and IsFriendlyNpcTarget() and QoL.db.nameplatesFriendlyNpcOrig ~= nil then
+					SetCVar(FRIENDLY_NPC_PLATES_CVAR, "1")
+				end
+			end)
+		end
+	elseif db.nameplatesFriendlyNpcOrig ~= nil then
+		local orig = db.nameplatesFriendlyNpcOrig
+		db.nameplatesFriendlyNpcOrig = nil
+		if ns.AdoptFriendlyNpcPlateRestore and ns.AdoptFriendlyNpcPlateRestore(orig) then
+			return
+		end
+		ns.RunOutOfCombat(function()
+			if QoL.db.nameplatesFriendlyNpcOrig == nil and GetCVar(FRIENDLY_NPC_PLATES_CVAR) == "1" then
+				SetCVar(FRIENDLY_NPC_PLATES_CVAR, orig)
+			end
+		end)
+	end
+end
+
+function ns.OnFriendlyPlatesReleased()
+	if QoL.db and QoL.db.nameplatesTargetText then
+		SyncTargetFriendlyNpcPlateCVar()
+	end
+end
+
 local function OnTargetChanged()
 	if QoL.db.nameplatesTargetText then
+		SyncTargetFriendlyNpcPlateCVar()
 		UpdateAllTextPlates()
 	end
 	if QoL.db.nameplatesFade then
@@ -626,6 +676,7 @@ function QoL:UpdateNameplates()
 	self:ToggleEvent("UNIT_FACTION", db.nameplatesTargetText, OnUnitPlateUpdate)
 	self:ToggleEvent("UNIT_NAME_UPDATE", db.nameplatesTargetText, OnUnitPlateUpdate)
 	SyncFriendlyPlayerNameCVars(db.nameplatesTargetText)
+	SyncTargetFriendlyNpcPlateCVar()
 	UpdateAllTextPlates()
 	FadeAllPlates()
 	if db.nameplatesCombat then
@@ -644,4 +695,15 @@ function QoL:UpdateNameplates()
 end
 
 -- For the QoL*.lua files loaded after this one.
+ns:RegisterEvent("PLAYER_LOGOUT", "QoL: friendly NPC target plate", function()
+	local db = QoL.db
+	if db and db.nameplatesFriendlyNpcOrig ~= nil then
+		local orig = db.nameplatesFriendlyNpcOrig
+		db.nameplatesFriendlyNpcOrig = nil
+		if GetCVar(FRIENDLY_NPC_PLATES_CVAR) == "1" then
+			SetCVar(FRIENDLY_NPC_PLATES_CVAR, orig)
+		end
+	end
+end)
+
 P.EnsureNamePlateDriverHook = EnsureNamePlateDriverHook

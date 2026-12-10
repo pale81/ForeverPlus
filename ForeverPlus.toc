@@ -215,6 +215,7 @@ Modules\ChatMinimize.lua
 Modules\ChatEmotes.lua
 Data\EmoteVoice.lua
 Data\EmoteVoiceEN.lua
+Data\EmoteVoiceSkyborne.lua
 Modules\EmoteVoice.lua
 Modules\AutoEmotes.lua
 Modules\Durability.lua
@@ -230,12 +231,14 @@ Data\TrainerSpells.lua
 Modules\TalentSummary.lua
 Data\TalentValues.lua
 Modules\TalentOrder.lua
+Modules\LegacyPlan.lua
 Modules\TalentBuilds.lua
 Modules\Talents.lua
 Modules\TalentsPlanner.lua
 Modules\TalentsLinks.lua
 Modules\TalentsClassPreview.lua
 Modules\TalentsTrainerSpells.lua
+Modules\TalentsLegacy.lua
 Modules\ProfessionPlan.lua
 Modules\ProfessionPlanPreview.lua
 Modules\Workshop.lua

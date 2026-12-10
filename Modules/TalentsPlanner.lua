@@ -799,6 +799,7 @@ P.PLAN_COLOR = PLAN_COLOR
 P.PLAN_MAX_LEVEL = PLAN_MAX_LEVEL
 P.PLAN_POINTS = PLAN_POINTS
 P.PlanOrder = PlanOrder
+P.PlanOverlay = PlanOverlay
 P.QueuePlanUpdate = QueuePlanUpdate
 P.RankDescription = RankDescription
 P.RefreshTooltip = RefreshTooltip

@@ -99,7 +99,7 @@ function fixture:NewModule(_, spec)
 	self.voice = spec
 	return spec
 end
-for _, file in ipairs({ "Data/EmoteVoice.lua", "Data/EmoteVoiceEN.lua", "Modules/EmoteVoice.lua" }) do
+for _, file in ipairs({ "Data/EmoteVoice.lua", "Data/EmoteVoiceEN.lua", "Data/EmoteVoiceSkyborne.lua", "Modules/EmoteVoice.lua" }) do
 	local chunk = assert(loadfile(root .. "/" .. file))
 	setfenv(chunk, env)("ForeverPlus", fixture)
 end
@@ -269,7 +269,7 @@ end)()
 		local catalogue = loc == "deDE" and fixture.EmoteVoiceData or fixture.EmoteVoiceDataEN
 		local variants = loc == "deDE" and fixture.EmoteVoiceVariants or fixture.EmoteVoiceVariantsEN
 		assert(#catalogue == 217, "complete localized catalogue")
-		for _, playerRace in ipairs({ "Dwarf", "NightElf", "Human", "Gnome" }) do
+		for _, playerRace in ipairs({ "Dwarf", "NightElf", "Human", "Gnome", "Skyborne" }) do
 			for _, gender in ipairs({ 2, 3 }) do
 				locale, race, sex = loc, playerRace, gender
 				voice.db.enabled, voice.db.situational = true, true
@@ -282,30 +282,39 @@ end)()
 				local previous = {}
 				for _, entry in ipairs(catalogue) do
 					local token = entry[1]
-					assert(variants[token] == 3, "three recordings in every voice profile")
-					for index = 1, 3 do
-						local suffix = index > 1 and ("_" .. index) or ""
-						local file = assert(io.open(root .. "/Media/EmoteVoice/" .. folder:gsub("\\", "/") .. token .. suffix .. ".mp3", "rb"))
-						assert(file:seek("end") > 1000, "all profile recordings are nonempty")
-						file:close()
-						fileCount = fileCount + 1
-					end
-					for index = 2, #entry do
-						local text = entry[index]:gsub("%%s", "Brann")
+					if playerRace == "Skyborne" and fixture.EmoteVoiceSkyborneNative[token] then
 						local n = #played
-						if token == "RUDE" then
-							env.C_ChatInfo.PerformEmote("RASP")
-							Emit(text, ownGUID)
-							assert(#played == n, "native RASP must not trigger the identical RUDE text")
-						end
 						env.C_ChatInfo.PerformEmote(token)
-						assert(#played == n + (token == "RUDE" and 1 or 0), "only RUDE needs the native token")
-						Emit(text, ownGUID)
-						assert(#played == n + 1 and played[#played]:find(folder, 1, true), "correct language, race and sex path")
-						local actual = played[#played]:match("([A-Z]+)_?%d*%.mp3$")
-						assert(actual == token or (token == "STARE" and actual == "GAZE"), "correct localized emote")
-						assert(played[#played] ~= previous[actual], "no direct repeat within each profile")
-						previous[actual] = played[#played]
+						for index = 2, #entry do
+							Emit(entry[index]:gsub("%%s", "Brann"), ownGUID)
+						end
+						assert(#played == n, "an additional Skyborne native emote never plays addon audio")
+					else
+						assert(variants[token] == 3, "three recordings in every voice profile")
+						for index = 1, 3 do
+							local suffix = index > 1 and ("_" .. index) or ""
+							local file = assert(io.open(root .. "/Media/EmoteVoice/" .. folder:gsub("\\", "/") .. token .. suffix .. ".mp3", "rb"))
+							assert(file:seek("end") > 1000, "all profile recordings are nonempty")
+							file:close()
+							fileCount = fileCount + 1
+						end
+						for index = 2, #entry do
+							local text = entry[index]:gsub("%%s", "Brann")
+							local n = #played
+							if token == "RUDE" then
+								env.C_ChatInfo.PerformEmote("RASP")
+								Emit(text, ownGUID)
+								assert(#played == n, "native RASP must not trigger the identical RUDE text")
+							end
+							env.C_ChatInfo.PerformEmote(token)
+							assert(#played == n + (token == "RUDE" and 1 or 0), "only RUDE needs the native token")
+							Emit(text, ownGUID)
+							assert(#played == n + 1 and played[#played]:find(folder, 1, true), "correct language, race and sex path")
+							local actual = played[#played]:match("([A-Z]+)_?%d*%.mp3$")
+							assert(actual == token or (token == "STARE" and actual == "GAZE"), "correct localized emote")
+							assert(played[#played] ~= previous[actual], "no direct repeat within each profile")
+							previous[actual] = played[#played]
+						end
 					end
 				end
 				local n = #played
@@ -332,11 +341,22 @@ end)()
 			end
 		end
 	end
-	assert(fileCount == 10416, "all sixteen voice profiles have 651 recordings")
+	assert(fileCount == 12816, "the sixteen original and four Skyborne voice profiles have their complete recordings")
+	locale, race, sex = "deDE", "Skyborne", 2
+	voice.db.enabled = true
+	voice:Apply()
+	local native = fixture.EmoteVoiceSkyborneNative
+	fixture.EmoteVoiceSkyborneNative = nil
+	voice:Apply()
+	local n = #played
+	Emit("Ihr winkt.", ownGUID)
+	env.C_ChatInfo.PerformEmote("SIT")
+	assert(#played == n, "missing Skyborne exclusions clear the playback catalogue")
+	fixture.EmoteVoiceSkyborneNative = native
 	local lastProfileClip = {}
 	for _ = 1, 40 do
 		for _, loc in ipairs({ "deDE", "enUS" }) do
-			for _, playerRace in ipairs({ "Dwarf", "NightElf", "Human", "Gnome" }) do
+			for _, playerRace in ipairs({ "Dwarf", "NightElf", "Human", "Gnome", "Skyborne" }) do
 				for _, gender in ipairs({ 2, 3 }) do
 					locale, race, sex = loc, playerRace, gender
 					voice.db.enabled = true
@@ -827,4 +847,4 @@ for loc in pairs(voice.SITUATIONAL_LOCALES) do
 end
 assert(clipCount == 42, "all 42 situational MP3 clips (21 deDE + 21 enUS) exist and are non-empty")
 
-print("Emote speech OK: 217 emotes, 16 voice profiles, 10416 emote clips; dwarf situational voice unchanged")
+print("Emote speech OK: 20 voice profiles, 12816 emote clips with race-aware native voice exclusions; dwarf situational voice unchanged")

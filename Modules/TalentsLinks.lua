@@ -443,6 +443,10 @@ local function OnTalentClick(_, button, mouseButton)
 		return
 	end
 	local frame = TalentsFrame()
+	-- Buttons of other talent windows (the Legacy trees) have planners of their own.
+	if button.GetTalentFrame and frame and button:GetTalentFrame() ~= frame then
+		return
+	end
 	local nodeID = button.GetNodeID and button:GetNodeID()
 	local configID = frame and frame:GetConfigID()
 	local node = nodeID and configID and C_Traits.GetNodeInfo(configID, nodeID)
@@ -583,43 +587,81 @@ local function CreatePlanButton(parent, atlas, title, tooltip, onClick)
 	return button
 end
 
--- Mouse-over on the plan bar: the effects of everything planned and learned, added up per kind.
+-- The talents at their planned or learned rank, tree by tree from the top left. learnedOnly: without the plan.
+local function SummaryTalents(configID, nodes, names, plan, learnedOnly)
+	local ordered, talents, points = {}, {}, 0
+	for _, node in pairs(nodes) do
+		ordered[#ordered + 1] = node
+	end
+	table.sort(ordered, function(a, b)
+		local groupA, groupB = GroupOf(a) or 0, GroupOf(b) or 0
+		if groupA ~= groupB then
+			return groupA < groupB
+		end
+		local yA, yB = a.posY or 0, b.posY or 0
+		if yA ~= yB then
+			return yA < yB
+		end
+		return (a.posX or 0) < (b.posX or 0)
+	end)
+	for _, node in ipairs(ordered) do
+		local rank = learnedOnly and (node.ranksPurchased or 0) or Effective(node, plan)
+		local entryID = node.activeEntry and node.activeEntry.entryID or (node.entryIDs and node.entryIDs[1]) or node.fpEntryID
+		if rank > 0 and entryID then
+			points = points + rank
+			local entry = C_Traits.GetEntryInfo(configID, entryID)
+			local definition = entry and entry.definitionID and C_Traits.GetDefinitionInfo(entry.definitionID)
+			local spellID = definition and definition.spellID
+			talents[#talents + 1] = {
+				name = names[node.ID] or ("Talent " .. tostring(node.ID)),
+				text = RankDescription(entryID, rank) or "",
+				passive = not spellID or C_Spell.IsSpellPassive(spellID),
+			}
+		end
+	end
+	return talents, points
+end
+
+-- The character's own hit chance, as on the character sheet (PaperDollFrame_SetHitChance); hidden in combat.
+local function CurrentHit()
+	local meleeRating, melee = ns.Number(GetCombatRatingBonus(CR_HIT_MELEE)), ns.Number(GetHitModifier())
+	local spellRating, spell = ns.Number(GetCombatRatingBonus(CR_HIT_SPELL)), ns.Number(GetSpellHitModifier())
+	return { melee = meleeRating and melee and meleeRating + melee, spell = spellRating and spell and spellRating + spell }
+end
+
+-- Mouse-over on the plan bar: what everything planned and learned always gives, added up per kind, and the
+-- talents that only work for certain spells or at times by name (Shift: with their texts).
 local function ShowPlanSummary(owner)
 	local frame = TalentsFrame()
 	local configID = frame and P.ActiveConfigID(frame)
 	if not configID then
 		return
 	end
-	local nodes = TreeState(frame, configID)
-	local plan = CurrentPlan()
-	local descriptions, talents, points = {}, 0, 0
-	for _, node in pairs(nodes) do
-		local rank = Effective(node, plan)
-		local entryID = node.activeEntry and node.activeEntry.entryID or (node.entryIDs and node.entryIDs[1])
-		if rank > 0 and entryID then
-			talents, points = talents + 1, points + rank
-			local description = RankDescription(entryID, rank)
-			if description then
-				descriptions[#descriptions + 1] = description
-			end
-		end
+	local nodes, _, names = TreeState(frame, configID)
+	local german = GetLocale() == "deDE"
+	local talents, points = SummaryTalents(configID, nodes, names, CurrentPlan())
+	local result = ns.TalentSummary.Collect(talents, german)
+	local options = { class = P.ViewingClass() }
+	if not P.IsPreviewing() then
+		-- Learned talents are in the character's hit chance already.
+		options.learned = ns.TalentSummary.Collect(SummaryTalents(configID, nodes, names, nil, true), german).sums
+		options.currentHit = CurrentHit()
+		options.stats = {
+			INT = ns.Number(select(2, UnitStat("player", 4))),
+			SPI = ns.Number(select(2, UnitStat("player", 5))),
+		}
 	end
-	local lines, other = ns.TalentSummary.Build(descriptions, GetLocale() == "deDE")
 	GameTooltip:SetOwner(owner, "ANCHOR_BOTTOM")
-	GameTooltip_AddColoredLine(GameTooltip, L.TALENTS_SUMMARY_TITLE:format(talents, points), PLAN_COLOR)
+	GameTooltip_AddColoredLine(GameTooltip, L.TALENTS_SUMMARY_TITLE:format(#talents, points), PLAN_COLOR)
 	GameTooltip_AddBlankLineToTooltip(GameTooltip)
-	for _, line in ipairs(lines) do
-		GameTooltip:AddLine(line.text, 0.55, 1, 0.55)
-	end
-	if #lines == 0 then
+	if #talents == 0 then
 		GameTooltip_AddNormalLine(GameTooltip, L.TALENTS_SUMMARY_NONE)
-	end
-	if other > 0 then
-		GameTooltip_AddBlankLineToTooltip(GameTooltip)
-		GameTooltip:AddLine(L.TALENTS_SUMMARY_OTHER:format(other), 0.62, 0.62, 0.62, true)
+	else
+		ns.TalentSummary.AddToTooltip(GameTooltip, result, ns.TalentSummary.Lines(result, german, options), IsShiftKeyDown())
 	end
 	GameTooltip:Show()
 end
+P.ShowPlanSummary = ShowPlanSummary
 
 -- Top centre of the talent window, between the title and the tabs: the name of the active plan (a button
 -- that opens the menu of the plans), two small symbol buttons ("apply" tick, "clear" cross) and the counter,
@@ -664,8 +706,19 @@ local function CreatePlanBar(frame)
 	bar.Counter:SetJustifyH("LEFT")
 	bar.Counter:SetTextColor(PLAN_COLOR:GetRGB())
 	bar:EnableMouse(true)
-	bar:SetScript("OnEnter", ShowPlanSummary)
-	bar:SetScript("OnLeave", GameTooltip_Hide)
+	bar:SetScript("OnEnter", function(self)
+		self:RegisterEvent("MODIFIER_STATE_CHANGED")
+		ShowPlanSummary(self)
+	end)
+	bar:SetScript("OnLeave", function(self)
+		self:UnregisterEvent("MODIFIER_STATE_CHANGED")
+		GameTooltip_Hide()
+	end)
+	bar:SetScript("OnEvent", ns.Measured("Talents: plan summary Shift", function(self, _, key)
+		if (key == "LSHIFT" or key == "RSHIFT") and GameTooltip:IsOwned(self) then
+			ShowPlanSummary(self)
+		end
+	end))
 	return bar
 end
 

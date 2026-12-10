@@ -22,6 +22,7 @@ local EMOTE_VOICES = {
 	Dwarf = { [2] = "DwarfMale", [3] = "DwarfFemale" },
 	Gnome = { [2] = "GnomeMale", [3] = "GnomeFemale" },
 	NightElf = { [2] = "NightElfMale", [3] = "NightElfFemale" },
+	Skyborne = { [2] = "SkyborneMale", [3] = "SkyborneFemale" },
 }
 local SITUATIONAL_MEDIA = [[Interface\AddOns\ForeverPlus\Media\SituationalVoice\]]
 local SITUATIONAL_LOCALES = { deDE = true, enUS = true }
@@ -152,7 +153,7 @@ local function PlayerVoice()
 		return
 	end
 	local voices = EMOTE_VOICES[race]
-	return voices and voices[sex]
+	return voices and voices[sex], race
 end
 
 function Voice.IsSupported()
@@ -259,19 +260,26 @@ local function Build()
 	wipe(playOnPerform)
 	wipe(known)
 	local catalogues = { deDE = ns.EmoteVoiceData, enUS = ns.EmoteVoiceDataEN }
+	local _, race = PlayerVoice()
+	local excluded = race == "Skyborne" and ns.EmoteVoiceSkyborneNative
+	if race == "Skyborne" and not excluded then
+		return
+	end
 	for _, entry in ipairs(catalogues[GetLocale()] or {}) do
 		local token = entry[1]
-		known[token] = true
-		-- RUDE shares both chat lines with the native-voiced RASP.
-		-- The secure post-hook distinguishes them by their actual token.
-		playOnPerform[token] = #entry == 1 or token == "RUDE" or nil
-		for index = 2, #entry do
-			local text = entry[index]
-			if text:find("%%s") then
-				patterns[#patterns + 1] = { ns.FormatToPattern(text, true).pattern, token }
-			else
-				-- GAZE and STARE share one untargeted native sentence.
-				exact[text] = exact[text] or token
+		if not excluded or not excluded[token] then
+			known[token] = true
+			-- RUDE shares both chat lines with the native-voiced RASP.
+			-- The secure post-hook distinguishes them by their actual token.
+			playOnPerform[token] = #entry == 1 or token == "RUDE" or nil
+			for index = 2, #entry do
+				local text = entry[index]
+				if text:find("%%s") then
+					patterns[#patterns + 1] = { ns.FormatToPattern(text, true).pattern, token }
+				else
+					-- GAZE and STARE share one untargeted native sentence.
+					exact[text] = exact[text] or token
+				end
 			end
 		end
 	end

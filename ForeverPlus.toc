@@ -211,6 +211,7 @@ Modules\ChatMinimize.lua
 Modules\ChatEmotes.lua
 Data\EmoteVoice.lua
 Data\EmoteVoiceEN.lua
+Data\EmoteVoiceSkyborne.lua
 Modules\EmoteVoice.lua
 Modules\AutoEmotes.lua
 Modules\Durability.lua

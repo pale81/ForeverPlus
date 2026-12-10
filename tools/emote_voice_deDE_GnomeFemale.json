@@ -27,7 +27,7 @@
     "BOW": "Es ist mir eine Freude!",
     "BURP": "Oh. Verzeiht.",
     "CACKLE": "Das ist ja köstlich!",
-    "CHUCKLE": "Der war gut!",
+    "CHUCKLE": "Ja, war gut!",
     "CLAP": "Bravo, das war großartig!",
     "CONFUSED": "Wie soll ich das verstehen?",
     "COUGH": "Ich hab Staub im Hals!",
@@ -94,7 +94,7 @@
     "THREATEN": "Das werdet ihr noch bereuen!",
     "TIRED": "Ich bin völlig erschöpft.",
     "VICTORY": "Der Sieg gehört uns!",
-    "WAVE": "Huhu! Hier drüben!",
+    "WAVE": "Hier drüben, schaut her!",
     "WHINE": "Das ist doch ungerecht!",
     "WORK": "An die Arbeit!",
     "BOGGLE": "Wo ist da der Denkfehler?",
@@ -383,7 +383,7 @@
     "ENCOURAGE": ["Weiter so, ihr habt es fast!", "Nicht aufgeben, ihr könnt das!"],
     "ENEMY": ["Dort sind unsere Gegner!", "Achtung, da kommt Ärger!"],
     "EYEBROW": ["Wollt ihr mich auf den Arm nehmen?", "Na, das ist ja interessant."],
-    "HIGHFIVE": ["Hier, die Hand hoch!", "Gut gemacht, gebt mir fünf!"],
+    "HIGHFIVE": ["Hier, die Hand hoch!", "Gut gemacht. Gib mir fünf!"],
     "ABSENT": ["Verzeiht, ich war woanders.", "Ich war gerade nicht ganz bei der Sache."],
     "ARM": ["An meinem Arm seid ihr sicher.", "An meinem Arm geht es leichter."],
     "AWE": ["Selbst nach all den Jahren staune ich.", "Ein Anblick, den ich nie vergessen werde."],
@@ -454,5 +454,35 @@
     "OOPS": ["Das war so nicht geplant.", "Ups, mein Fehler."],
     "MEOW": ["Miau, miau!", "Miaaau!"],
     "BOOP": ["Na, die Nase hab ich erwischt.", "Ein kleiner Stups für euch."]
+  },
+  "expressive": {
+    "emotes": [
+      "AMAZE",
+      "APPLAUD",
+      "BOUNCE",
+      "BOW",
+      "CACKLE",
+      "CHUCKLE",
+      "CURIOUS",
+      "GREET",
+      "GUFFAW",
+      "HAPPY",
+      "HIGHFIVE",
+      "ROAR",
+      "SING",
+      "SQUEAL",
+      "SURPRISED",
+      "WAVE"
+    ],
+    "reference_file_ids": [
+      540436,
+      540443
+    ],
+    "reference_text": "Hallo! Ich hoffe, ich finde einstmals Bärlauch an einem Bären.",
+    "reference_sha256": "4cdf53461a4d975a99d834e09bea1ef0940f82f2df9d3c62889df51eda1c66d1",
+    "seed": 15439,
+    "temperature": 0.62,
+    "voice_filter": "anull",
+    "prosody": {"pitch_spread": 1.18, "max_shift_semitones": 0.78}
   }
 }

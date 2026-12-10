@@ -21,6 +21,7 @@ local Talents = ns:NewModule("Talents", {
 		buildSeq = 0, -- the id of the plan added last
 		trainer = {}, -- classFile -> { { name, rank, icon, level, line }, ... } from the class trainer
 		petTrainer = {}, -- classFile -> { { name, rank, icon, level, known }, ... } from the pet trainer (hunters)
+		trainerRead = {}, -- classFile -> { build = client build, [npcID .. ":" .. class lines] = true }: lists read
 	},
 	charDefaults = {
 		seenSpells = {}, -- learnable spells already shown to the player
@@ -85,6 +86,27 @@ local RestoreFilters = ns.Measured("Talents: trainer filters back", function(sav
 	end
 end)
 
+-- A class trainer's whole list only changes with the client build (it also shows spells for later levels), so each
+-- trainer is read once per build and set of class lines: every filter switch makes the game rebuild its trainer
+-- window (about 15 ms each). Returns the record and the key of this trainer, or nothing if it can't be told apart.
+local function TrainerReadKey(classLines)
+	local guid = UnitGUID("npc")
+	if type(guid) ~= "string" or issecretvalue(guid) then
+		return
+	end
+	local names = {}
+	for name in pairs(classLines) do
+		names[#names + 1] = name
+	end
+	table.sort(names)
+	local build = select(2, GetBuildInfo())
+	local read = Talents.db.trainerRead
+	if not read[playerClass] or read[playerClass].build ~= build then
+		read[playerClass] = { build = build }
+	end
+	return read[playerClass], (select(6, strsplit("-", guid)) or guid) .. ":" .. table.concat(names, ",")
+end
+
 local function ScanTrainer()
 	local trainerType = C_Trainer and C_Trainer.GetTrainerType and C_Trainer.GetTrainerType()
 	if trainerType == Enum.TrainerType.Tradeskills then
@@ -94,6 +116,13 @@ local function ScanTrainer()
 	local classLines = {}
 	for _, info in pairs(SpellBookLines()) do
 		classLines[info.name] = true
+	end
+	local read, readKey
+	if not isPet then
+		read, readKey = TrainerReadKey(classLines)
+		if read and read[readKey] then
+			return
+		end
 	end
 	local saved = {}
 	ShowAllServices(saved)
@@ -110,6 +139,9 @@ local function ScanTrainer()
 	RestoreFilters(saved)
 	if #found == 0 then
 		return
+	end
+	if read then
+		read[readKey] = true
 	end
 	local indices = {}
 	if isPet then

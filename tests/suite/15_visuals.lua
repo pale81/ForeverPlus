@@ -134,6 +134,55 @@
 	click(wheel, "LeftButton")
 	assert(roleplay.db.enabled and dialog.db.enabled and speech.db.enabled and emotes.db.enabled and camera.db.enabled)
 	assert(pm.IsModeActive("rp") and icon.desaturated == false)
+	do
+		local oldAddColored = GameTooltip_AddColoredLine
+		local tooltipDetails = {}
+		GameTooltip_AddColoredLine = function(_, label, _, _, indent)
+			if indent and indent > 0 then tooltipDetails[#tooltipDetails + 1] = label end
+		end
+		wheel:GetScript("OnEnter")(wheel)
+		GameTooltip_AddColoredLine = oldAddColored
+
+		click(wheel, "RightButton")
+		assert(menuFrame and menuFrame:IsShown(), "right-click opens the RP menu")
+		local function ReadRPMenu()
+			local profileRow, unknownRow, editorRow, details = nil, nil, nil, {}
+			for _, row in ipairs(menuFrame.rows) do
+				local entry = row.entry
+				if entry and row:IsShown() and entry.feature.key == "rpProfiles" then
+					if entry.kind == "feature" then profileRow = row end
+					if entry.kind == "action" then editorRow = row end
+					if entry.kind == "sub" then
+						details[#details + 1] = entry.sub.name
+						if entry.sub.key == "unknownNames" then unknownRow = row end
+					end
+				end
+			end
+			return profileRow, unknownRow, editorRow, details
+		end
+		local profileRow, unknownRow, editorRow, details = ReadRPMenu()
+		assert(profileRow.entry.expanded and unknownRow and editorRow and #details == 5,
+			"all five RP profile options and the editor are visible when the menu opens")
+		assert(#tooltipDetails == #details, "the RP tooltip and expanded menu list the same number of options")
+		for i, label in ipairs(details) do
+			assert(tooltipDetails[i]:sub(-#label) == label, "RP tooltip and menu options match in name and order")
+		end
+		local oldUnknown = roleplay.db.unknownNames
+		-- Nameplate hooks have their own test fixture. Exercise the menu binding here.
+		WithMocks({ { roleplay.Names, "Apply", function() end } }, function()
+			unknownRow:GetScript("OnClick")(unknownRow)
+			assert(roleplay.db.unknownNames == not oldUnknown, "the RP menu toggles unknown unit descriptions")
+			unknownRow:GetScript("OnClick")(unknownRow)
+			assert(roleplay.db.unknownNames == oldUnknown, "the RP menu can restore the previous choice")
+		end)
+		local expand = profileRow.Expand
+		expand:GetScript("OnClick")(expand)
+		profileRow, unknownRow, editorRow, details = ReadRPMenu()
+		assert(not profileRow.entry.expanded and #details == 0 and editorRow, "collapsing the options keeps the editor visible")
+		expand:GetScript("OnClick")(expand)
+		assert(profileRow.entry.expanded, "RP profile options can be expanded again")
+		menuFrame:Hide()
+	end
 	click(wheel, "LeftButton")
 	assert(not roleplay.db.enabled and not dialog.db.enabled and not speech.db.enabled and not emotes.db.enabled and not camera.db.enabled)
 	assert(not pm.IsModeActive("rp") and icon.desaturated == true)

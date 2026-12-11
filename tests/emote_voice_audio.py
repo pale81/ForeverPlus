@@ -150,7 +150,7 @@ class ReferenceClipTests(unittest.TestCase):
         profiles = (
             (locale, race_id, sex_id, race + sex)
             for locale in ("deDE", "enUS")
-            for race_id, race in ((1, "Human"), (3, "Dwarf"), (4, "NightElf"), (7, "Gnome"), (95, "Skyborne"))
+            for race_id, race in ((1, "Human"), (2, "Orc"), (3, "Dwarf"), (4, "NightElf"), (7, "Gnome"), (95, "Skyborne"))
             for sex_id, sex in ((0, "Male"), (1, "Female"))
         )
         for locale, race_id, sex_id, voice in profiles:
@@ -173,7 +173,7 @@ class ReferenceClipTests(unittest.TestCase):
             self.assertTrue(all(len(choices) == 2 for choices in variants.values()))
             self.assertEqual(len(builder.clip_lines(manifest)), 3 * len(tokens))
             references.add(manifest["reference_sha256"])
-        self.assertEqual(len(references), 20, "each profile has its own reference")
+        self.assertEqual(len(references), 24, "each profile has its own reference")
 
     def test_expressive_recordings_are_rendered_only_with_their_own_reference(self):
         root = Path(__file__).resolve().parents[1]

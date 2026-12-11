@@ -23,6 +23,7 @@ local EMOTE_VOICES = {
 	Gnome = { [2] = "GnomeMale", [3] = "GnomeFemale" },
 	NightElf = { [2] = "NightElfMale", [3] = "NightElfFemale" },
 	Skyborne = { [2] = "SkyborneMale", [3] = "SkyborneFemale" },
+	Orc = { [2] = "OrcMale", [3] = "OrcFemale" },
 }
 local SITUATIONAL_MEDIA = [[Interface\AddOns\ForeverPlus\Media\SituationalVoice\]]
 local SITUATIONAL_LOCALES = { deDE = true, enUS = true }

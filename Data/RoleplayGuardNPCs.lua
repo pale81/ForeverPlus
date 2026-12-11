@@ -70,6 +70,7 @@ ns.RoleplayGuardNPCs = {
 
 	-- Ironforge, Dun Morogh, Loch Modan, and dwarven garrisons.
 	[727] = true, -- Ironforge Mountaineer
+	[853] = true, -- Coldridge Mountaineer
 	[1089] = true, -- Mountaineer Cobbleflint
 	[1090] = true, -- Mountaineer Wallbang
 	[1091] = true, -- Mountaineer Gravelgaw
@@ -87,6 +88,7 @@ ns.RoleplayGuardNPCs = {
 	[1342] = true, -- Mountaineer Rockgar
 	[1343] = true, -- Mountaineer Stormpike
 	[1959] = true, -- Mountaineer Barleybrew
+	[1965] = true, -- Mountaineer Thalos
 	[2105] = true, -- Mountaineer Dokkin
 	[2344] = true, -- Dun Garok Mountaineer
 	[2466] = true, -- Mountaineer Grugelm
@@ -105,14 +107,17 @@ ns.RoleplayGuardNPCs = {
 	[2527] = true, -- Mountaineer Angst
 	[2528] = true, -- Mountaineer Haggil
 	[5595] = true, -- Ironforge Guard
+	[12047] = true, -- Stormpike Mountaineer
 	[12427] = true, -- Mountaineer Dolf
 	[12996] = true, -- Mounted Ironforge Mountaineer
 	[13076] = true, -- Dun Morogh Mountaineer
 	[269153] = true, -- Mountaineer Ylva
 	[271546] = true, -- Mountaineer Gretchen
 	[274781] = true, -- Iron Kingsguard
+	[274935] = true, -- Ironforge Protector
 	[276080] = true, -- Mountaineer Coalbeard
 	[276082] = true, -- Mountaineer Sunhammer
+	[278166] = true, -- Mountaineer Cornelius
 
 	-- Darnassus and kaldorei settlements.
 	[2081] = true, -- Sentinel Kyra Starsong
@@ -151,6 +156,7 @@ ns.RoleplayGuardNPCs = {
 	[4973] = true, -- Guard Lasiter
 	[4979] = true, -- Theramore Guard
 	[4995] = true, -- Stockade Guard
+	[4996] = true, -- Injured Stockade Guard
 	[5085] = true, -- Sentry Point Guard
 	[5091] = true, -- Guard Kahil
 	[5092] = true, -- Guard Lana

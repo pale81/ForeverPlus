@@ -44,7 +44,7 @@
 	local playerGuid, petGuid = "Player-1-0001234", "Pet-0-0-0-0-23-0"
 	local guid = { player = playerGuid, pet = petGuid, target = wolf, nameplate1 = secondWolf, npc = dwarf, questnpc = gnome }
 	local foreignPet, summon = "Pet-0-0-0-0-23-1", Creature(658, "1")
-	local mountaineer, hostileGuard, enemyGrunt = Creature(1276), Creature(3296), Creature(440)
+	local mountaineer, hostileGuard, enemyGrunt = Creature(853), Creature(3296), Creature(440)
 	local owner = { [foreignPet] = newcomer, [summon] = newcomer, [petGuid] = playerGuid }
 	local lineFilters = {}
 	local lineTypes = { None = 0, UnitOwner = 16, UnitType = 48 }
@@ -283,7 +283,11 @@
 		noToken = false
 
 		local guardLabel = ns.L.RP_UNKNOWN_GUARD
-		for _, id in ipairs({ 68, 727, 4262, 5595, 5624, 9460, 1276, 12996, 13076, 267007, 253474 }) do
+		local guardIDs = {
+			68, 727, 853, 1276, 1965, 4262, 4996, 5595, 5624, 9460,
+			12047, 12996, 13076, 253474, 267007, 274935, 278166,
+		}
+		for _, id in ipairs(guardIDs) do
 			guid.target = Creature(id)
 			assert(names.GetLabel("target") == guardLabel, ("guard %d"):format(id))
 		end
@@ -301,7 +305,9 @@
 		UnitSex = function() return 2 end
 		assert(names.GetLabel("target") == innkeeper[1])
 		UnitSex = function() end
-		assert(names.GetLabel("target") == innkeeper[1])
+		assert(names.GetLabel("target") == innkeeper[2], "the recorded appearance supplies the missing sex")
+		guid.target = Creature(1464)
+		assert(names.GetLabel("target") == innkeeper[1], "innkeepers with no sex or appearance use the fallback")
 		UnitSex = sex
 		guid.target = Creature(6778)
 		assert(names.GetLabel("target") ~= innkeeper[2], "assistant innkeepers keep their race")

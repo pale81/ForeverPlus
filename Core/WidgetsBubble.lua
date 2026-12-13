@@ -431,9 +431,11 @@ end
 local function SyncManagedPlates()
 	local needFriendly = next(platesOwners) ~= nil
 	local needEnemy = next(enemyPlatesOwners) ~= nil
+	local restoredFriendly = false
 	if needFriendly then
 		EnsureCVarEnabled("nameplateShowFriendlyNpcs")
 	else
+		restoredFriendly = platesRestore.nameplateShowFriendlyNpcs ~= nil
 		RestoreCVar("nameplateShowFriendlyNpcs")
 	end
 	if needEnemy then
@@ -449,6 +451,19 @@ local function SyncManagedPlates()
 	ApplyEnemyClickThrough(platesRestore.nameplateShowEnemies ~= nil)
 	SyncAllHiddenPlates()
 	NotifyHiddenPlatesChanged()
+	if restoredFriendly and ns.OnFriendlyPlatesReleased then
+		ns.OnFriendlyPlatesReleased()
+	end
+end
+
+-- Hands a temporarily enabled nameplateShowFriendlyNpcs restore value over to
+-- an active bubble owner so deselecting the target does not break bubble anchors.
+function ns.AdoptFriendlyNpcPlateRestore(value)
+	if next(platesOwners) == nil then
+		return false
+	end
+	platesRestore.nameplateShowFriendlyNpcs = platesRestore.nameplateShowFriendlyNpcs or value
+	return true
 end
 
 -- Dialog and SpeechBubbles can overlap while Blizzard changes windows.

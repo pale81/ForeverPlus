@@ -233,6 +233,72 @@
 	assert(GetCVar("nameplateShowOnlyNameForFriendlyPlayerUnits") == "1", "friendly name-only CVar enabled")
 	assert(GetCVar("nameplateUseClassColorForFriendlyPlayerUnitNames") == "1", "friendly class-color CVar enabled")
 
+	-- Friendly NPC target temporarily enables nameplateShowFriendlyNpcs when it was "0",
+	-- restores it on deselect, and hands restoration over to an active speech bubble.
+	local savedGetCVar, savedSetCVar = GetCVar, SetCVar
+	local cvars = { nameplateShowFriendlyNpcs = "0", nameplateShowAll = "0" }
+	GetCVar = function(k) return cvars[k] end
+	SetCVar = function(k, v) cvars[k] = tostring(v) end
+	currentTarget = nil
+	onTargetChanged()
+	assert(cvars.nameplateShowFriendlyNpcs == "0", "stays 0 with no target")
+	assert(qol.db.nameplatesFriendlyNpcOrig == nil, "no saved orig without friendly NPC target")
+
+	unitInfo.nameplate1.player = false
+	currentTarget = friendlyPlate
+	onTargetChanged()
+	assert(cvars.nameplateShowFriendlyNpcs == "1", "enables friendly NPC plates when targeting friendly NPC")
+	assert(qol.db.nameplatesFriendlyNpcOrig == "0", "remembers original 0 CVar")
+
+	-- Deselecting restores 0.
+	currentTarget = nil
+	onTargetChanged()
+	assert(cvars.nameplateShowFriendlyNpcs == "0", "restores 0 on deselect")
+	assert(qol.db.nameplatesFriendlyNpcOrig == nil, "clears saved orig on restore")
+
+	-- Targeting a friendly player or enemy does not touch nameplateShowFriendlyNpcs.
+	unitInfo.nameplate1.player = true
+	currentTarget = friendlyPlate
+	onTargetChanged()
+	assert(cvars.nameplateShowFriendlyNpcs == "0", "friendly player target leaves NPC CVar at 0")
+	currentTarget = enemyPlate
+	onTargetChanged()
+	assert(cvars.nameplateShowFriendlyNpcs == "0", "enemy target leaves NPC CVar at 0")
+
+	-- Handover to WidgetsBubble: deselecting while a bubble is active keeps CVar at 1 until bubble closes.
+	unitInfo.nameplate1.player = false
+	currentTarget = friendlyPlate
+	onTargetChanged()
+	assert(cvars.nameplateShowFriendlyNpcs == "1", "enabled for friendly NPC target before bubble")
+	ns.ShowFriendlyPlates(true, "test_bubble")
+	currentTarget = nil
+	onTargetChanged()
+	assert(cvars.nameplateShowFriendlyNpcs == "1", "kept at 1 while bubble owns friendly plates")
+	assert(qol.db.nameplatesFriendlyNpcOrig == nil, "handed restore over to bubble")
+	ns.ShowFriendlyPlates(false, "test_bubble")
+	assert(cvars.nameplateShowFriendlyNpcs == "0", "bubble restores 0 on release")
+
+	-- Re-enables immediately if a friendly NPC is still targeted when a bubble releases.
+	ns.ShowFriendlyPlates(true, "test_bubble2")
+	currentTarget = friendlyPlate
+	onTargetChanged()
+	ns.ShowFriendlyPlates(false, "test_bubble2")
+	assert(cvars.nameplateShowFriendlyNpcs == "1", "re-enabled for still-targeted friendly NPC after bubble release")
+	currentTarget = nil
+	onTargetChanged()
+	assert(cvars.nameplateShowFriendlyNpcs == "0", "restored after deselecting post-bubble")
+
+	-- User's own "1" setting is never overwritten to "0".
+	cvars.nameplateShowFriendlyNpcs = "1"
+	currentTarget = friendlyPlate
+	onTargetChanged()
+	assert(qol.db.nameplatesFriendlyNpcOrig == nil, "does not claim user's own 1 setting")
+	currentTarget = nil
+	onTargetChanged()
+	assert(cvars.nameplateShowFriendlyNpcs == "1", "preserves user's own 1 setting")
+
+	GetCVar, SetCVar = savedGetCVar, savedSetCVar
+
 	-- Restore state.
 	currentTarget = nil
 	qol.db.nameplatesTargetText = saved[13]

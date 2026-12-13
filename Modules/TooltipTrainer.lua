@@ -350,6 +350,12 @@ function Tooltip:OnOptionChanged(key)
 	end
 end
 
+local function HideObjectHover()
+	if P.hover and P.hover.object and not P.wanderlustHover then
+		P.hover:Hide()
+	end
+end
+
 function Tooltip:OnInitialize()
 	SetupHealthBar()
 	hooksecurefunc(GameTooltip, "Show", ns.Measured("Tooltip: Show", function(tooltip)
@@ -359,12 +365,13 @@ function Tooltip:OnInitialize()
 			LayoutCompareArrow(tooltip)
 		end
 	end))
+	if GameTooltip.FadeOut then
+		hooksecurefunc(GameTooltip, "FadeOut", ns.Measured("Tooltip: FadeOut", HideObjectHover))
+	end
 	GameTooltip:HookScript("OnTooltipCleared", ns.Measured("Tooltip: cleared", function(tooltip)
 		P.ClearUnitTarget()
 		ClearSpacer(tooltip)
-		if P.hover and P.hover.object and not P.wanderlustHover then
-			P.hover:Hide()
-		end
+		HideObjectHover()
 		tooltip.fpUnitSuffix, P.chatQuestLevelShown = nil, false
 		HideChatItemArrow()
 		ClearCompareArrows()
@@ -372,6 +379,7 @@ function Tooltip:OnInitialize()
 	end))
 	GameTooltip:HookScript("OnHide", ns.Measured("Tooltip: hide", function()
 		P.ClearUnitTarget()
+		HideObjectHover()
 		P.chatItemOwner, P.chatItemLink, P.chatQuestLevelShown = nil, nil, false
 		HideChatItemArrow()
 		ClearCompareArrows()

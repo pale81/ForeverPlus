@@ -69,3 +69,48 @@
 	Enum.TooltipDataLineType, Enum.TooltipDataType, tip.db.hoverName, tip.db.questIcon = saved[11], saved[12], saved[13], saved[14]
 	print("hover name reuses the tooltip OK")
 end)()
+
+;(function()
+	local tip = ns:GetModule("Tooltip")
+	local show = uv(tip.OnLogin, "ShowHoverName")
+	local objectCall = uv(tip.OnInitialize, "OnObjectTooltip")
+	local hideObject = uv(tip.OnInitialize, "HideObjectHover")
+	local frame = uv(show, "GetHover")()
+	local savedUnit, savedFoci, savedLeft1 = UnitExists, GetMouseFoci, GameTooltipTextLeft1
+	local savedForbidden, savedHoverName, savedHoverObjects = GameTooltip.IsForbidden, tip.db.hoverName, tip.db.hoverObjects
+	local savedWorld, savedCursor = WorldFrame, C_TooltipInfo.GetWorldCursor
+	local unit = false
+	GetMouseFoci = function() return {} end
+	UnitExists = function() return unit end
+	GameTooltipTextLeft1 = { GetText = function() return "Schäbige Truhe" end, GetTextColor = function() return 1, 0.82, 0 end }
+	GameTooltip.IsForbidden = function() return false end
+	tip.db.hoverName, tip.db.hoverObjects = true, true
+
+	objectCall(GameTooltip)
+	assert(frame:IsShown() and frame.object, "object hover shown for container")
+	hideObject()
+	assert(not frame:IsShown(), "GameTooltip:FadeOut/OnHide hook hides the object hover immediately")
+
+	unit = true
+	show()
+	assert(frame:IsShown() and not frame.object, "unit hover shown")
+	hideObject()
+	assert(frame:IsShown(), "GameTooltip fade/hide does not hide a unit hover")
+
+	unit = false
+	WorldFrame = { GetEffectiveScale = function() return 1 end }
+	GetMouseFoci = function() return { WorldFrame } end
+	C_TooltipInfo.GetWorldCursor = function()
+		return { type = Enum.TooltipDataType.Object, lines = { { leftText = "Schäbige Truhe" } } }
+	end
+	tip.SetWanderlustHover(true)
+	assert(frame:IsShown() and frame.object, "Wanderlust shows the container from world cursor data")
+	hideObject()
+	assert(frame:IsShown(), "GameTooltip fade/hide does not hide the Wanderlust object hover")
+	tip.SetWanderlustHover(false)
+
+	UnitExists, GetMouseFoci, GameTooltipTextLeft1 = savedUnit, savedFoci, savedLeft1
+	GameTooltip.IsForbidden, tip.db.hoverName, tip.db.hoverObjects = savedForbidden, savedHoverName, savedHoverObjects
+	WorldFrame, C_TooltipInfo.GetWorldCursor = savedWorld, savedCursor
+	print("object hover hides on tooltip fade/hide OK")
+end)()

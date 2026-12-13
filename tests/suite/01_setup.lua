@@ -159,6 +159,7 @@ MainMenuBarBackpackButton.FreeSlots = NewFrame("FS")
 MinimapCluster.DielFrame = NewFrame("Frame")
 ScriptErrorsFrame.seen = {}
 GameTooltip.StatusBar = NewFrame("StatusBar")
+GameTooltip.FadeOut = function() end
 QuestObjectiveTracker.Header = { Text = NewFrame("FS") }
 QuestScrollFrame = { titleFramePool = { EnumerateActive = function() return function() end end } } -- empty quest log (the mock iterates forever)
 ObjectiveTrackerFrame.Header = { Text = NewFrame("FS") }

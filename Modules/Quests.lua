@@ -322,6 +322,10 @@ end
 
 local Secret = ns.Secret
 
+local function IsSecretData(value)
+	return Secret(value) or (type(value) == "table" and issecrettable and issecrettable(value))
+end
+
 -- Whether a QuestPlayer line of the tooltip names the player. In a group the game lists every member's objectives
 -- under their name; Forever names are "first surname" (UnitName returns both).
 local function IsOwnName(text)
@@ -344,46 +348,59 @@ local function IsOwnOpenQuest(questID)
 	return C_QuestLog.GetLogIndexForQuestID(questID) ~= nil and not C_QuestLog.IsComplete(questID)
 end
 
--- The quest lines in the tooltip of the unit: "open" when one objective is not done (or has no count), "done" when
+-- The quest lines in tooltip data: "open" when one objective is not done (or has no count), "done" when
 -- all of them are done (8/8), nil without quest lines; and the first open count, e.g. "3/8". Only the player's own
 -- objectives count: those of group members and quests complete or missing in the own log are "done".
-local function QuestScan(unit, data)
-	data = data or C_TooltipInfo.GetUnit(unit)
+local function ScanTooltipData(data)
+	if type(data) ~= "table" or IsSecretData(data) then
+		return nil, nil
+	end
+	local lines = data.lines
+	if type(lines) ~= "table" or IsSecretData(lines) then
+		return nil, nil
+	end
 	local status, progress
 	local skipQuest, otherPlayer = false, false
-	for _, line in ipairs(data and data.lines or {}) do
-		if line.type == Enum.TooltipDataLineType.QuestTitle then
-			skipQuest = not IsOwnOpenQuest(ns.Number(line.id))
-			otherPlayer = false
-			if skipQuest and status ~= "open" then
-				status = "done"
-			end
-		elseif line.type == Enum.TooltipDataLineType.QuestPlayer then
-			otherPlayer = not IsOwnName(line.leftText)
-		elseif line.type == Enum.TooltipDataLineType.QuestObjective and (skipQuest or otherPlayer) then
-			if status ~= "open" then
-				status = "done"
-			end
-		elseif line.type == Enum.TooltipDataLineType.QuestObjective then
-			local open = true
-			local text = line.leftText
-			if text and not Secret(text) then
-				local have, need = text:match("(%d+)%s*/%s*(%d+)")
-				if have then
-					open = tonumber(have) < tonumber(need)
-					if open and not progress then
-						progress = ("%s/%s"):format(have, need)
+	for _, line in ipairs(lines) do
+		if type(line) == "table" and not IsSecretData(line) and not Secret(line.type) then
+			if line.type == Enum.TooltipDataLineType.QuestTitle then
+				skipQuest = not IsOwnOpenQuest(ns.Number(line.id))
+				otherPlayer = false
+				if skipQuest and status ~= "open" then
+					status = "done"
+				end
+			elseif line.type == Enum.TooltipDataLineType.QuestPlayer then
+				otherPlayer = not IsOwnName(line.leftText)
+			elseif line.type == Enum.TooltipDataLineType.QuestObjective and (skipQuest or otherPlayer) then
+				if status ~= "open" then
+					status = "done"
+				end
+			elseif line.type == Enum.TooltipDataLineType.QuestObjective then
+				local open = not (not Secret(line.completed) and line.completed == true)
+				local text = line.leftText
+				if open and text and not Secret(text) then
+					local have, need = text:match("(%d+)%s*/%s*(%d+)")
+					if have then
+						open = tonumber(have) < tonumber(need)
+						if open and not progress then
+							progress = ("%s/%s"):format(have, need)
+						end
 					end
 				end
-			end
-			if open then
-				status = "open"
-			elseif status ~= "open" then
-				status = "done"
+				if open then
+					status = "open"
+				elseif status ~= "open" then
+					status = "done"
+				end
 			end
 		end
 	end
 	return status, progress
+end
+Quests.ScanTooltipData = ScanTooltipData
+
+local function QuestScan(unit, data)
+	return ScanTooltipData(data or C_TooltipInfo.GetUnit(unit))
 end
 
 -- Open objectives of active quests that the creature serves, by the recordings of the loot windows: the item the
@@ -458,6 +475,16 @@ local function IsQuestUnit(unit, data)
 	return false
 end
 Quests.IsQuestUnit = IsQuestUnit
+
+local function UnitDropProgress(unit, drops)
+	if not Quests.db.dropObjectives then
+		return nil
+	end
+	drops = drops or DropObjectives(UnitGUID(unit))
+	local first = drops and drops[1]
+	return first and ns.Number(first.need, 0) > 1 and ("%d/%d"):format(ns.Number(first.have, 0), first.need) or nil
+end
+Quests.UnitDropProgress = UnitDropProgress
 
 local function GetMarker(nameplate)
 	local marker = markers[nameplate]
@@ -597,10 +624,8 @@ local function UpdateNameplate(unit)
 		if arrowMode then
 			marker.Text:SetText("")
 		else
-			if not progress and Quests.db.dropObjectives then
-				drops = drops or DropObjectives(UnitGUID(unit))
-				local first = drops and drops[1]
-				progress = first and ns.Number(first.need, 0) > 1 and ("%d/%d"):format(ns.Number(first.have, 0), first.need) or nil
+			if not progress then
+				progress = UnitDropProgress(unit, drops)
 			end
 			marker.Text:SetText(progress or "")
 		end

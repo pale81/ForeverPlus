@@ -114,3 +114,108 @@ end)()
 	WorldFrame, C_TooltipInfo.GetWorldCursor = savedWorld, savedCursor
 	print("object hover hides on tooltip fade/hide OK")
 end)()
+
+;(function()
+	local tip = ns:GetModule("Tooltip")
+	local quests = ns:GetModule("Quests")
+	local show = uv(tip.OnLogin, "ShowHoverName")
+	local objectCall = uv(tip.OnInitialize, "OnObjectTooltip")
+	local frame = uv(show, "GetHover")()
+	local saved = { C_QuestLog, C_TooltipInfo, UnitExists, UnitIsPlayer, UnitCanAttack, UnitGUID, UnitName,
+		GetMouseFoci, GameTooltipTextLeft1, GameTooltip.IsShown, GameTooltip.GetPrimaryTooltipData,
+		GameTooltip.IsForbidden, Enum.TooltipDataLineType, Enum.TooltipDataType, WorldFrame,
+		tip.db.hoverName, tip.db.hoverObjects, tip.db.questIcon }
+	Enum.TooltipDataLineType = { QuestTitle = 17, QuestObjective = 8 }
+	Enum.TooltipDataType = { Item = 0, Unit = 2, Object = 18 }
+	C_QuestLog = {
+		UnitIsRelatedToActiveQuest = function() return true end,
+		GetLogIndexForQuestID = function() return 1 end,
+		IsComplete = function() return false end,
+	}
+	local guid = "Creature-0-0-0-0-123-0000000001"
+	local unitData = { type = 2, guid = guid, lines = { { type = 8, leftText = "Rippchen: 2/6" } } }
+	local objData = {
+		type = 18,
+		lines = {
+			{ leftText = "Umgefallener Baumstamm" },
+			{ type = 17, id = 999, leftText = "Auf der Suche nach Wärme" },
+			{ type = 8, leftText = "Fast trockenes Feuerholz: 11/14" },
+		},
+	}
+	local objDoneData = {
+		type = 18,
+		lines = {
+			{ leftText = "Umgefallener Baumstamm" },
+			{ type = 17, id = 999, leftText = "Auf der Suche nach Wärme" },
+			{ type = 8, leftText = "Fast trockenes Feuerholz: 14/14" },
+		},
+	}
+	local unitExists = true
+	UnitExists = function() return unitExists end
+	UnitIsPlayer = function() return false end
+	UnitCanAttack = function() return true end
+	UnitGUID = function() return guid end
+	UnitName = function() return "Klippeneber" end
+	GetMouseFoci = function() return {} end
+	GameTooltip.IsShown = function() return true end
+	GameTooltip.IsForbidden = function() return false end
+	local primaryData = unitData
+	GameTooltip.GetPrimaryTooltipData = function() return primaryData end
+	GameTooltipTextLeft1 = {
+		GetText = function() return "Umgefallener Baumstamm" end,
+		GetTextColor = function() return 1, 0.82, 0 end,
+	}
+	C_TooltipInfo = {
+		GetUnit = function() return unitData end,
+		GetWorldCursor = function() return objData end,
+	}
+	tip.db.hoverName, tip.db.hoverObjects, tip.db.questIcon = true, true, true
+
+	local nameText, questText
+	local savedNameSetText, savedQuestSetText = frame.Name.SetText, frame.Quest.SetText
+	frame.Name.SetText = function(self, value) nameText = value; return savedNameSetText(self, value) end
+	frame.Quest.SetText = function(self, value) questText = value; return savedQuestSetText(self, value) end
+
+	-- Unit hover shows quest icon and progress count.
+	show()
+	assert(nameText == quests.unitIconPrefix .. "Klippeneber", "unit hover quest icon: " .. tostring(nameText))
+	assert(frame.Quest:IsShown() and questText == "2/6", "unit hover quest progress: " .. tostring(questText))
+
+	-- Object hover shows quest icon and progress count from passed data.
+	unitExists = false
+	objectCall(GameTooltip, objData)
+	assert(nameText == quests.unitIconPrefix .. "Umgefallener Baumstamm", "object hover quest icon: " .. tostring(nameText))
+	assert(frame.Quest:IsShown() and questText == "11/14", "object hover quest progress: " .. tostring(questText))
+
+	-- Object hover falls back to GetPrimaryTooltipData when data is omitted.
+	primaryData = objData
+	objectCall(GameTooltip)
+	assert(frame.Quest:IsShown() and questText == "11/14", "object hover fallback tooltip data")
+
+	-- Completed objective hides quest icon and count.
+	objectCall(GameTooltip, objDoneData)
+	assert(nameText == "Umgefallener Baumstamm", "completed object has no quest icon")
+	assert(not frame.Quest:IsShown(), "completed object hides quest progress")
+
+	-- Wanderlust object hover also shows quest icon and count.
+	WorldFrame = { GetEffectiveScale = function() return 1 end }
+	GetMouseFoci = function() return { WorldFrame } end
+	tip.SetWanderlustHover(true)
+	assert(nameText == quests.unitIconPrefix .. "Umgefallener Baumstamm", "Wanderlust object quest icon")
+	assert(frame.Quest:IsShown() and questText == "11/14", "Wanderlust object quest progress")
+	tip.SetWanderlustHover(false)
+
+	-- Disabling questIcon hides both icon and count.
+	tip.db.questIcon = false
+	GetMouseFoci = function() return {} end
+	objectCall(GameTooltip, objData)
+	assert(nameText == "Umgefallener Baumstamm" and not frame.Quest:IsShown(), "questIcon=false hides object quest info")
+
+	frame.Name.SetText, frame.Quest.SetText = savedNameSetText, savedQuestSetText
+
+	C_QuestLog, C_TooltipInfo, UnitExists, UnitIsPlayer, UnitCanAttack, UnitGUID, UnitName = unpack(saved, 1, 7)
+	GetMouseFoci, GameTooltipTextLeft1, GameTooltip.IsShown, GameTooltip.GetPrimaryTooltipData = saved[8], saved[9], saved[10], saved[11]
+	GameTooltip.IsForbidden, Enum.TooltipDataLineType, Enum.TooltipDataType, WorldFrame = saved[12], saved[13], saved[14], saved[15]
+	tip.db.hoverName, tip.db.hoverObjects, tip.db.questIcon = saved[16], saved[17], saved[18]
+	print("hover name quest progress OK")
+end)()

@@ -293,17 +293,39 @@ end
 -- The same open objectives and icon as the nameplates, independent of their visibility option.
 local function WithQuestIcon(name, unit, data)
 	if Secret(name) or type(name) ~= "string" or name == "" or Secret(unit) or not unit then
-		return name
+		return name, nil
 	end
 	local quests = ns:GetModule("Quests")
 	local prefix = quests.unitIconPrefix
 	if name:find(prefix, 1, true) == 1 then
 		name = name:sub(#prefix + 1)
 	end
-	if Tooltip.db.questIcon and quests.IsQuestUnit(unit, data) then
-		return prefix .. name
+	if Tooltip.db.questIcon then
+		local isQuest, progress, drops = quests.IsQuestUnit(unit, data)
+		if isQuest then
+			if not progress then
+				progress = quests.UnitDropProgress(unit, drops)
+			end
+			return prefix .. name, progress ~= "" and progress or nil
+		end
 	end
-	return name
+	return name, nil
+end
+
+local function ObjectQuestInfo(name, data)
+	if not Tooltip.db.questIcon or Secret(name) or type(name) ~= "string" or name == "" then
+		return name, nil
+	end
+	local quests = ns:GetModule("Quests")
+	local prefix = quests.unitIconPrefix
+	if name:find(prefix, 1, true) == 1 then
+		name = name:sub(#prefix + 1)
+	end
+	local status, progress = quests.ScanTooltipData(data)
+	if status == "open" then
+		return prefix .. name, progress
+	end
+	return name, nil
 end
 
 -- Only for units in the 3D world (or their nameplates), not unit frames.
@@ -448,7 +470,7 @@ function Tooltip.HoverLevel(unit)
 	return nil, true
 end
 
-local function LayoutHoverText(frame, name, level, showHealth, isSkull)
+local function LayoutHoverText(frame, name, level, showHealth, isSkull, questProgress)
 	local skullW, skullH
 	if isSkull then
 		skullW, skullH = SkullSize()
@@ -456,8 +478,12 @@ local function LayoutHoverText(frame, name, level, showHealth, isSkull)
 			level, isSkull = "??", false
 		end
 	end
+	local questText = type(questProgress) == "string" and questProgress ~= "" and not Secret(questProgress) and questProgress or nil
 	frame.Name:SetText(name)
 	frame.Level:SetText(level or "")
+	if frame.Quest then
+		frame.Quest:SetText(questText or "")
+	end
 	frame.Clip:ClearAllPoints()
 	frame.Name:ClearAllPoints()
 
@@ -472,6 +498,7 @@ local function LayoutHoverText(frame, name, level, showHealth, isSkull)
 	local hasSize = width ~= nil and height ~= nil
 	local showSkull = hasSize and isSkull and skullW ~= nil
 	local levelWidth = hasSize and not showSkull and level and ns.Number(frame.Level:GetStringWidth()) or nil
+	local questWidth = hasSize and frame.Quest and questText and ns.Number(frame.Quest:GetStringWidth()) or nil
 	frame.Level:SetShown(not not levelWidth)
 	if frame.Skull then
 		if showSkull then
@@ -479,7 +506,21 @@ local function LayoutHoverText(frame, name, level, showHealth, isSkull)
 		end
 		frame.Skull:SetShown(showSkull)
 	end
-	local extraWidth = showSkull and (skullW + 4) or (levelWidth and levelWidth + 4 or 0)
+	if frame.Quest then
+		if questWidth then
+			frame.Quest:ClearAllPoints()
+			if showSkull then
+				frame.Quest:SetPoint("LEFT", frame.Skull, "RIGHT", 4, 0)
+			elseif levelWidth then
+				frame.Quest:SetPoint("LEFT", frame.Level, "RIGHT", 4, 0)
+			else
+				frame.Quest:SetPoint("LEFT", frame.Box, "RIGHT", 4, 0)
+			end
+		end
+		frame.Quest:SetShown(not not questWidth)
+	end
+	local extraWidth = (showSkull and (skullW + 4) or (levelWidth and levelWidth + 4 or 0))
+		+ (questWidth and (questWidth + 5) or 0)
 	frame.masked = hasSize and showHealth
 	frame.Grey:SetShown(frame.masked)
 	frame.Clip:SetClipsChildren(frame.masked)
@@ -532,9 +573,10 @@ local function Layout(frame, data)
 	if tree and tree.icon then
 		name = ("|T%d:0|t "):format(tree.icon) .. name
 	end
-	name = WithQuestIcon(name, "mouseover", data)
+	local questProgress
+	name, questProgress = WithQuestIcon(name, "mouseover", data)
 	local levelText, isSkull = Tooltip.HoverLevel("mouseover")
-	LayoutHoverText(frame, name, levelText, Tooltip.db.hoverHealth, isSkull)
+	LayoutHoverText(frame, name, levelText, Tooltip.db.hoverHealth, isSkull, questProgress)
 	ApplyNameColor(frame, r, g, b)
 	UpdateHealthMask(frame)
 end
@@ -570,6 +612,9 @@ local function CreateHover()
 		frame.Skull:SetAtlas(SKULL_ATLAS)
 	end
 	frame.Skull:Hide()
+	frame.Quest = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	frame.Quest:SetTextColor(1, 1, 1)
+	frame.Quest:Hide()
 	return frame
 end
 
@@ -621,6 +666,7 @@ local function GetHover()
 		ns.SetUpdate(P.hover, "Tooltip: hover update", UpdateHover)
 	end
 	ApplyHoverFont(P.hover.Level)
+	ApplyHoverFont(P.hover.Quest)
 	return P.hover
 end
 
@@ -664,11 +710,12 @@ local function MoveToCorner(tooltip)
 	end
 end
 
-local function ShowObjectHover(name, r, g, b, tooltip)
+local function ShowObjectHover(name, r, g, b, tooltip, data)
 	-- Opened texts are grey; the reading module colours the tooltip line only after this call.
 	if ns:GetModule("Readable").WasOpened(name) then
 		r, g, b = GRAY_FONT_COLOR:GetRGB()
 	end
+	local displayName, questProgress = ObjectQuestInfo(name, data)
 	local frame = GetHover()
 	ApplyHoverFont(frame.Name)
 	ApplyHoverFont(frame.Grey)
@@ -678,13 +725,13 @@ local function ShowObjectHover(name, r, g, b, tooltip)
 		frame.objectSince = GetTime()
 		MoveToCorner(tooltip)
 	end
-	LayoutHoverText(frame, name, nil, false)
+	LayoutHoverText(frame, displayName, nil, false, false, questProgress)
 	frame.Name:SetTextColor(r or 1, g or 1, b or 1)
 	frame:Show()
 	UpdateHover(frame, 0)
 end
 
-local function OnObjectTooltip(tooltip)
+local function OnObjectTooltip(tooltip, data)
 	if P.wanderlustHover or not Tooltip.db.hoverName or not Tooltip.db.hoverObjects or tooltip ~= GameTooltip
 		or tooltip:IsForbidden() or UnitExists("mouseover") or not OverWorld() then
 		return
@@ -695,7 +742,8 @@ local function OnObjectTooltip(tooltip)
 		return
 	end
 	local r, g, b = first:GetTextColor()
-	ShowObjectHover(name, r, g, b, tooltip)
+	data = data or (tooltip.GetPrimaryTooltipData and tooltip:GetPrimaryTooltipData())
+	ShowObjectHover(name, r, g, b, tooltip, data)
 end
 
 local function OnWanderlustWorldCursor()
@@ -711,7 +759,7 @@ local function OnWanderlustWorldCursor()
 			if type(name) == "string" and not Secret(name) and name ~= "" then
 				local color = line.leftColor
 				if IsSecretData(color) or not color then color = NORMAL_FONT_COLOR end
-				ShowObjectHover(name, ns.Number(color.r, 1), ns.Number(color.g, 1), ns.Number(color.b, 1))
+				ShowObjectHover(name, ns.Number(color.r, 1), ns.Number(color.g, 1), ns.Number(color.b, 1), nil, data)
 				return
 			end
 		end

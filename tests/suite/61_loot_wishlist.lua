@@ -193,3 +193,59 @@ do
 	assert(not loot[4]:IsShown() and not hint:IsShown(), "a wish with missing source data can still be removed")
 	print("dungeon journal loot wishlist and Group Finder counts OK")
 end
+
+-- LootSources: GameObject hover name + location capture and shipped/QuestieDB object name resolution
+do
+	local loot = ns:GetModule("LootSources")
+	local german = GetLocale() == "deDE"
+	assert(loot.SourceName("object:3662") == (german and "Nahrungsmittelkiste" or "Food Crate"),
+		"shipped object:3662 resolves to localized name instead of generic Objekt 3662")
+
+	local onObjectTooltip = uv(loot.OnInitialize, "OnObjectTooltip")
+	assert(type(onObjectTooltip) == "function", "LootSources registers object hover tooltip callback")
+
+	WithMocks({
+		GameTooltip = { IsForbidden = function() return false end },
+		GameTooltipTextLeft1 = { GetText = function() return "Alte Holzkiste" end },
+		GetTime = function() return 500 end,
+		IsFishingLoot = function() return false end,
+		GetNumLootItems = function() return 1 end,
+		GetLootSlotType = function() return Enum.LootSlotType.Item end,
+		GetLootSlotLink = function() return "|Hitem:4541::::::::1:::::::|h[Grobkörniges Brot]|h" end,
+		GetLootSourceInfo = function() return "GameObject-0-1-0-0-888366-0000000001", 1 end,
+		UnitGUID = function() return nil end,
+		GetInstanceInfo = function() return "", "none", 0, "", 0, 0, false, 0 end,
+		C_Map = { GetBestMapForUnit = function() return 1426 end },
+		tContains = function(list, value)
+			for _, item in ipairs(list) do if item == value then return true end end
+			return false
+		end,
+	}, function()
+		local oldRecord = loot.db.record
+		local oldCount = loot.count
+		loot.db.record = true
+		ns.db.lootSources["object:888366"] = nil
+		onObjectTooltip(GameTooltip)
+		loot.CaptureWindow()
+		local entry = ns.db.lootSources["object:888366"]
+		assert(entry and entry.name == "Alte Holzkiste", "object loot records hovered GameObject name")
+		assert(entry.locations and entry.locations[1] == 1426, "object loot records zone location")
+		ns.db.lootSources["object:888366"] = nil
+		loot.db.record, loot.count = oldRecord, oldCount
+	end)
+
+	local oldGet = ns.QuestieDB.Get
+	ns.QuestieDB.Get = function()
+		return {
+			l10n = { currentLocale = GetLocale(), GetProvenance = function(tbl, id, field)
+				return tbl == "Object" and id == 888367 and field == "name"
+			end },
+			Object = { Get = function(id, field)
+				if id == 888367 and field == "name" then return "Geheime Truhe" end
+			end },
+		}
+	end
+	assert(loot.SourceName("object:888367") == "Geheime Truhe", "QuestieDB Object fallback resolves unknown object IDs")
+	ns.QuestieDB.Get = oldGet
+	print("loot source object names and hover capture OK")
+end

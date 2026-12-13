@@ -28,7 +28,8 @@ LootSources.objectListeners = {} -- fn("object:<id>", { itemID, ... }, { [itemID
 LootSources.fishingListeners = {} -- fn(objectID, { itemID, ... }, { [itemID] = name }, meta) for fishing loot windows
 local NON_CORPSE_SPELLS = { [921] = true, [8613] = true, [8617] = true, [8618] = true, [10768] = true }
 local CAST_GRACE = 6
-local lastNonCorpseCast, lastLootCastGUID
+local OBJECT_HOVER_GRACE = 8
+local lastNonCorpseCast, lastLootCastGUID, lastObjectHover
 
 ---------------------------------------------------------------------------
 -- Recording
@@ -311,10 +312,21 @@ function LootSources.CaptureWindow()
 		end
 	end
 	local observations = ns:GetModule("Observations")
+	local hoverName = lastObjectHover and GetTime() - lastObjectHover.time <= OBJECT_HOVER_GRACE and lastObjectHover.name or nil
+	local objectCount = 0
+	for _, source in pairs(sources) do
+		if source.key:sub(1, 7) == "object:" then
+			objectCount = objectCount + 1
+		end
+	end
 	local location, pointMap, x, y
 	for guid, source in pairs(sources) do
 		local npcID = tonumber(source.key:match("^npc:(%d+)$"))
-		if not opened[guid] and source.key:sub(1, 7) == "object:" then
+		local isObject = source.key:sub(1, 7) == "object:"
+		if isObject and objectCount == 1 and hoverName and not source.name then
+			source.name = hoverName
+		end
+		if not opened[guid] and isObject then
 			-- Other modules learn about opened nodes and chests; an error there must not stop fast loot.
 			local meta = { hasMoney = source.hasMoney and true or false }
 			for _, listener in ipairs(LootSources.objectListeners) do
@@ -322,10 +334,10 @@ function LootSources.CaptureWindow()
 			end
 		end
 		if not opened[guid] and not (npcID and nonCorpseLoot) then
-			if npcID and pointMap == nil then
+			if (npcID or isObject) and pointMap == nil then
 				location, pointMap, x, y = ReadLootLocation(observations)
 			end
-			LootSources.Record(guid, source.key, source.items, source.name, npcID and location)
+			LootSources.Record(guid, source.key, source.items, source.name, (npcID or isObject) and location)
 			if npcID then
 				observations.Creature(npcID, pointMap, x, y)
 			end
@@ -492,28 +504,39 @@ end
 local function GermanName(key, kind, id)
 	local translated = ns.LootData and ns.LootData.namesDE and ns.LootData.namesDE[key]
 		or ns.LootNamesDE and ns.LootNamesDE[key]
-	if translated or kind ~= "npc" then return translated end
-	local boss = GermanBossName(key)
-	if boss then return boss end
+	if translated or (kind ~= "npc" and kind ~= "object") then return translated end
+	if kind == "npc" then
+		local boss = GermanBossName(key)
+		if boss then return boss end
+	end
 	local lib = ns.QuestieDB.Get()
-	local l10n, npc = lib and lib.l10n, lib and lib.Npc
+	local tableName = kind == "npc" and "Npc" or "Object"
+	local l10n, entity = lib and lib.l10n, lib and lib[tableName]
 	if l10n and l10n.currentLocale == "deDE" and type(l10n.GetProvenance) == "function"
-		and npc and type(npc.Get) == "function" and l10n.GetProvenance("Npc", id, "name") then
-		return Text(npc.Get(id, "name"))
+		and entity and type(entity.Get) == "function" and l10n.GetProvenance(tableName, id, "name") then
+		return Text(entity.Get(id, "name"))
 	end
 end
 
 local function SourceName(key)
 	local own = ns.db.lootSources[key]
 	local kind, id = key:match("^(%a+):(%d+)$")
-	local name = decimalComma and GermanName(key, kind, tonumber(id)) or nil
+	local numID = tonumber(id)
+	local name = decimalComma and GermanName(key, kind, numID) or nil
 	name = name or Text(own and own.name) or Text(ns.db.lootNames[key])
 	if not name and kind == "npc" then
-		local npc = ns:GetModule("Observations").Npc(tonumber(id))
+		local npc = ns:GetModule("Observations").Npc(numID)
 		name = Text(npc and npc.name)
 	end
 	if not name and kind == "item" then
-		name = Text(C_Item.GetItemNameByID(tonumber(id)))
+		name = Text(C_Item.GetItemNameByID(numID))
+	end
+	if not name and kind == "object" and numID then
+		local lib = ns.QuestieDB.Get()
+		local object = lib and lib.Object
+		if object and type(object.Get) == "function" then
+			name = Text(object.Get(numID, "name"))
+		end
 	end
 	name = name or ns.LootData and ns.LootData.names and Text(ns.LootData.names[key])
 	if name then
@@ -805,12 +828,23 @@ function LootSources:Apply()
 	self:ToggleEvent("UNIT_SPELLCAST_FAILED", self.db.record, OnSpellFailed)
 	self:ToggleEvent("UNIT_SPELLCAST_INTERRUPTED", self.db.record, OnSpellFailed)
 	if not self.db.record then
-		lastNonCorpseCast, lastLootCastGUID = nil, nil
+		lastNonCorpseCast, lastLootCastGUID, lastObjectHover = nil, nil, nil
 		fishingCaptured = false
 	end
 	self:ToggleEvent("PLAYER_TARGET_CHANGED", self.db.record, OnTargetChanged)
 	self:ToggleEvent("UPDATE_MOUSEOVER_UNIT", self.db.record, OnMouseoverChanged)
 	self:ToggleEvent("ITEM_DATA_LOAD_RESULT", self.db.unitLoot, OnItemData)
+end
+
+local function OnObjectTooltip(tooltip)
+	if not (LootSources.db and LootSources.db.record) or tooltip ~= GameTooltip or tooltip:IsForbidden() then
+		return
+	end
+	local first = GameTooltipTextLeft1
+	local name = first and first.GetText and Text(first:GetText())
+	if name then
+		lastObjectHover = { name = name, time = GetTime() }
+	end
 end
 
 function LootSources:OnInitialize()
@@ -827,6 +861,9 @@ function LootSources:OnInitialize()
 	end
 	self.count = count
 	TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Unit, ns.Measured("LootSources: unit tooltip", OnUnitTooltip))
+	if Enum.TooltipDataType and Enum.TooltipDataType.Object then
+		TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Object, ns.Measured("LootSources: object hover", OnObjectTooltip))
+	end
 end
 
 function LootSources:OnLogin()

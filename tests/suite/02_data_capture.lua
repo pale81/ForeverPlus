@@ -709,11 +709,11 @@ end)()
 	local de = GetLocale() == "deDE"
 	local copper, stone, herb = de and "Kupfererz" or "Copper Ore", de and "Rauer Stein" or "Rough Stone",
 		de and "Friedensblume" or "Peacebloom"
-	local oldHerb = { 0.1, 0.2, 1618, "herb", 3 }
-	local oldVein = { 0.2, 0.3, 1731, "ore", 2 }
+	local oldHerb = { 0.1, 0.2, 991618, "herb", 3 }
+	local oldVein = { 0.2, 0.3, 991731, "ore", 2 }
 	local nodes = { oldHerb, oldVein }
 	ns.db.gatherNodes = { [1429] = nodes }
-	ns.db.lootSources, sources.count = { ["object:1618"] = { windows = 3, items = { [2447] = 3, [774] = 1 } } }, 1
+	ns.db.lootSources, sources.count = { ["object:991618"] = { windows = 3, items = { [2447] = 3, [774] = 1 } } }, 1
 	C_Map = { GetBestMapForUnit = function() return 1429 end, GetPlayerMapPosition = function() return { x = 0.4, y = 0.6 } end }
 	local legacyName, requested = nil, nil
 	C_Item = {
@@ -724,7 +724,7 @@ end)()
 		GetItemNameByID = function(id) if id == 2447 then return legacyName end end,
 		RequestLoadItemDataByID = function(id) requested = id end,
 	}
-	local guid = "GameObject-0-1-2-3-1731-0042"
+	local guid = "GameObject-0-1-2-3-991731-0042"
 	local window = { { 774, "Malachite" }, { 2770, copper }, { 2835, stone }, { 2770, copper } }
 	Enum.LootSlotType = { Item = 1, Money = 2, None = 0 }
 	GetNumLootItems = function() return #window end
@@ -738,7 +738,7 @@ end)()
 	local vein = nodes[3]
 	assert(#nodes == 3 and vein[4] == "ore" and vein[5] == 1 and vein.items[2770] == copper and vein.items[2835] == stone
 		and vein.items[774] == nil, "ore and stone names come from the loot window even without cached names")
-	guid = "GameObject-0-1-2-3-1618-0043"
+	guid = "GameObject-0-1-2-3-991618-0043"
 	window = { { 2447, herb } }
 	C_Map.GetPlayerMapPosition = function() return { x = 0.1, y = 0.2 } end
 	local symbols = {}

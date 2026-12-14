@@ -1,8 +1,59 @@
 -- Core: Modules
 local _, ns = ...
 local P = ns.CorePrivate
-local ActiveMeasurement, CopyDefaults, ErrorHandler = P.ActiveMeasurement, P.CopyDefaults, P.ErrorHandler
+local ActiveMeasurement, CopyDefaults, DispatchEvent, ErrorHandler =
+	P.ActiveMeasurement, P.CopyDefaults, P.DispatchEvent, P.ErrorHandler
 local RecordSessionCall, addonName = P.RecordSessionCall, P.addonName
+
+---------------------------------------------------------------------------
+-- Player-scoped unit events (avoids city/raid bursts from nearby units)
+---------------------------------------------------------------------------
+local playerEventFrame
+local playerListeners = {}
+
+function ns:RegisterPlayerEvent(event, owner, fn)
+	if C_EventUtils and C_EventUtils.IsEventValid and not C_EventUtils.IsEventValid(event) then
+		return
+	end
+	if not playerEventFrame then
+		playerEventFrame = CreateFrame("Frame")
+		playerEventFrame:SetScript("OnEvent", function(_, fired, ...)
+			DispatchEvent(playerListeners[fired], fired, ...)
+		end)
+	end
+	local set = playerListeners[event]
+	if not set then
+		set = {}
+		playerListeners[event] = set
+		if playerEventFrame.RegisterUnitEvent then
+			playerEventFrame:RegisterUnitEvent(event, "player")
+		else
+			playerEventFrame:RegisterEvent(event)
+		end
+	elseif set[owner] == nil then
+		local copy = {}
+		for key, value in pairs(set) do
+			copy[key] = value
+		end
+		set = copy
+		playerListeners[event] = set
+	end
+	set[owner] = fn
+end
+
+function ns:UnregisterPlayerEvent(event, owner)
+	local set = playerListeners[event]
+	if not set then
+		return
+	end
+	set[owner] = nil
+	if next(set) == nil then
+		playerListeners[event] = nil
+		if playerEventFrame then
+			playerEventFrame:UnregisterEvent(event)
+		end
+	end
+end
 
 ---------------------------------------------------------------------------
 -- Modules
@@ -23,6 +74,22 @@ function ModuleMixin:ToggleEvent(event, enabled, fn)
 		self:RegisterEvent(event, fn)
 	else
 		self:UnregisterEvent(event)
+	end
+end
+
+function ModuleMixin:RegisterPlayerEvent(event, fn)
+	ns:RegisterPlayerEvent(event, self, fn or self[event])
+end
+
+function ModuleMixin:UnregisterPlayerEvent(event)
+	ns:UnregisterPlayerEvent(event, self)
+end
+
+function ModuleMixin:TogglePlayerEvent(event, enabled, fn)
+	if enabled then
+		self:RegisterPlayerEvent(event, fn)
+	else
+		self:UnregisterPlayerEvent(event)
 	end
 end
 

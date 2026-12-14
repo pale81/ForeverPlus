@@ -59,7 +59,9 @@ local function RaceLabel(unit, npcID)
 	local appearance = ns.RoleplayNpcRaces[npcID]
 	if appearance then
 		labels = L.RP_UNKNOWN_RACES[math.floor(appearance / 10)]
-		return labels and labels[appearance % 10]
+		local index = appearance % 10
+		if index == 0 and (sex == 2 or sex == 3) then index = sex - 1 end
+		return labels and labels[index]
 	end
 end
 
@@ -147,8 +149,10 @@ local function HideOwnerLine(tooltip)
 end
 
 local function HideGuildLine(tooltip, line)
+	if not enabled or tooltip ~= GameTooltip or not CanRead(tooltip) or ns.Number(tooltip:NumLines()) ~= 1
+		or not IsPlainTable(line) then return end
 	local data = TooltipUnitData(tooltip)
-	if not data or not IsPlainTable(line) or ns.Number(tooltip:NumLines()) ~= 1 then return end
+	if not data then return end
 	local guid = Text(data.guid)
 	if not guid or not guid:match("^Player%-") then return end
 	local left = Text(line.leftText)
@@ -228,25 +232,63 @@ local function Repaint(frame, unit, native)
 		if unit ~= "target" then platesByUnit[unit] = frame end
 	end
 	local overlay = state.overlay
-	overlay:ClearAllPoints()
 	-- A centered name above the bar is anchored by a single point and has its own natural width.
-	local point = unit ~= "target" and ns.Number(native:GetNumPoints()) == 1 and Text(native:GetPoint(1))
-	if point then
-		overlay:SetPoint(point, native, point)
-	else
-		overlay:SetAllPoints(native)
+	local point = (unit ~= "target" and ns.Number(native:GetNumPoints()) == 1 and Text(native:GetPoint(1))) or false
+	if state.point ~= point then
+		state.point = point
+		overlay:ClearAllPoints()
+		if point then
+			overlay:SetPoint(point, native, point)
+		else
+			overlay:SetAllPoints(native)
+		end
 	end
-	overlay:SetFontObject(native:GetFontObject())
+	local font = native:GetFontObject()
+	if state.font ~= font then
+		state.font = font
+		state.height = nil
+		overlay:SetFontObject(font)
+	end
 	local height = ns.Number(native:GetLineHeight())
-	if height and height > 0 then overlay:SetTextHeight(height) end
-	overlay:SetJustifyH(native:GetJustifyH())
-	overlay:SetJustifyV(native:GetJustifyV())
-	overlay:SetTextColor(native:GetTextColor())
-	overlay:SetVertexColor(native:GetVertexColor())
-	overlay:SetAlpha(state.alpha)
-	overlay:SetText(label)
-	overlay:Show()
-	native:SetAlpha(0)
+	if height and height > 0 and state.height ~= height then
+		state.height = height
+		overlay:SetTextHeight(height)
+	end
+	local justifyH = native:GetJustifyH()
+	if state.justifyH ~= justifyH then
+		state.justifyH = justifyH
+		overlay:SetJustifyH(justifyH)
+	end
+	local justifyV = native:GetJustifyV()
+	if state.justifyV ~= justifyV then
+		state.justifyV = justifyV
+		overlay:SetJustifyV(justifyV)
+	end
+	local tr, tg, tb, ta = native:GetTextColor()
+	if tr ~= state.tr or tg ~= state.tg or tb ~= state.tb or ta ~= state.ta then
+		state.tr, state.tg, state.tb, state.ta = tr, tg, tb, ta
+		overlay:SetTextColor(tr, tg, tb, ta)
+	end
+	local vr, vg, vb, va = native:GetVertexColor()
+	if vr ~= state.vr or vg ~= state.vg or vb ~= state.vb or va ~= state.va then
+		state.vr, state.vg, state.vb, state.va = vr, vg, vb, va
+		overlay:SetVertexColor(vr, vg, vb, va)
+	end
+	if state.overlayAlpha ~= state.alpha then
+		state.overlayAlpha = state.alpha
+		overlay:SetAlpha(state.alpha)
+	end
+	if state.label ~= label then
+		state.label = label
+		overlay:SetText(label)
+	end
+	if not state.shown then
+		state.shown = true
+		overlay:Show()
+	end
+	if ns.Number(native:GetAlpha()) ~= 0 then
+		native:SetAlpha(0)
+	end
 end
 
 local function RepaintTarget()
@@ -265,9 +307,11 @@ end
 
 local function OnCompactName(frame)
 	if not enabled or not CanRead(frame) then return end
+	if ns.IsTextNameplateUnitFrame and ns.IsTextNameplateUnitFrame(frame) then return end
 	local unit = Text(frame.unit)
 	if unit and unit:match("^nameplate%d+$") then Repaint(frame, unit, frame.name) end
 end
+ns.RoleplayRepaintPlate = OnCompactName
 
 local function OnPlateRemoved(_, _, unit)
 	if Text(unit) then Restore(platesByUnit[unit]) end

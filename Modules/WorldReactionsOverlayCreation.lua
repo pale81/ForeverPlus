@@ -46,7 +46,12 @@ local function EnsureOverlay()
 	P.overlay:EnableMouse(false)
 	P.overlay:SetFrameStrata("BACKGROUND")
 	P.overlay:SetFrameLevel(1)
-	P.overlay:SetScript("OnSizeChanged", RefreshOverlaySize)
+	P.overlay:SetScript("OnSizeChanged", function()
+		RefreshOverlaySize()
+		if P.coldDesired or (P.coldAlpha or 0) > 0.001 then
+			P.EnsureAnimationRunning()
+		end
+	end)
 	P.overlay:Hide()
 	RefreshOverlaySize()
 
@@ -462,14 +467,29 @@ local function AnimateOverlay(delta)
 	if not stillRunning then
 		P.animElapsed = 0
 		P.overlay:SetScript("OnUpdate", nil)
-		P.overlay:Hide()
+		if not (P.IsColdStatic and P.IsColdStatic()) then
+			P.overlay:Hide()
+		end
 	end
 end
 
 local RunAnimateOverlay = ns.Measured("WorldReactions: animate", AnimateOverlay)
+local SLOW_COLD_INTERVAL = 0.25
 
--- Throttle steady campfire shimmer/embers to 30 FPS and skip measurement on idle wait frames;
--- keep short water runoff at full frame rate for smooth downward streaks.
+local function IsSlowColdOnly()
+	if P.dropsActive or P.campfireDesired or (P.campfireAlpha or 0) > 0.002
+		or P.wetActive or P.heatDesired or (P.heatAlpha or 0) > 0.002 then
+		return false
+	end
+	if not (P.coldDesired and not P.coldPreviewActive and (P.coldAlpha or 0) > 0.001 and P.coldAlpha < 1) then
+		return false
+	end
+	local combatTarget = P.inCombat and 0.35 or 1
+	return P.coldCombatFactor == combatTarget
+end
+
+-- Throttle steady campfire shimmer/embers to 30 FPS (and 10-minute cold frost growth to 4 FPS)
+-- without running measurement overhead on idle wait frames; keep water runoff at full frame rate.
 local function OnAnimateUpdate(_, elapsed)
 	local delta = ns.Number(elapsed, 0)
 	if P.dropsActive then
@@ -479,10 +499,11 @@ local function OnAnimateUpdate(_, elapsed)
 		return
 	end
 	P.animElapsed = P.animElapsed + delta
-	if P.animElapsed < CAMPFIRE_FRAME_INTERVAL then
+	local interval = IsSlowColdOnly() and SLOW_COLD_INTERVAL or CAMPFIRE_FRAME_INTERVAL
+	if P.animElapsed < interval then
 		return
 	end
-	local step = mmin(P.animElapsed, 0.1)
+	local step = mmin(P.animElapsed, interval > 0.1 and interval or 0.1)
 	P.animElapsed = 0
 	RunAnimateOverlay(step)
 end
@@ -494,7 +515,7 @@ local function EnsureAnimationRunning()
 	frame:Show()
 	if not frame:GetScript("OnUpdate") then
 		P.animElapsed = CAMPFIRE_FRAME_INTERVAL
-		ns.SetUpdate(frame, "WorldReactions: animate overlay", OnAnimateUpdate)
+		frame:SetScript("OnUpdate", OnAnimateUpdate)
 	end
 end
 
@@ -767,12 +788,18 @@ end
 local function OnCombatStart()
 	P.inCombat = true
 	RefreshCampfireState(ns.Number(GetTime(), 0))
+	if P.coldDesired or (P.coldAlpha or 0) > 0.001 then
+		EnsureAnimationRunning()
+	end
 end
 
 local function OnCombatEnd()
 	P.inCombat = false
 	RefreshCozyFireAura()
 	RefreshCampfireState(ns.Number(GetTime(), 0))
+	if P.coldDesired or (P.coldAlpha or 0) > 0.001 then
+		EnsureAnimationRunning()
+	end
 end
 
 local function OnDurabilityChanged()
@@ -815,7 +842,7 @@ function WorldReactions:Apply()
 	self:ToggleEvent("ZONE_CHANGED_NEW_AREA", needClimate, OnZoneChanged)
 	self:ToggleEvent("PLAYER_REGEN_DISABLED", on, OnCombatStart)
 	self:ToggleEvent("PLAYER_REGEN_ENABLED", on, OnCombatEnd)
-	self:ToggleEvent("UNIT_AURA", needFireTrack, OnUnitAura)
+	self:TogglePlayerEvent("UNIT_AURA", needFireTrack, OnUnitAura)
 	self:ToggleEvent("UNIT_SPELLCAST_SUCCEEDED", needFireTrack, OnSpellcastSucceeded)
 	self:ToggleEvent("UPDATE_INVENTORY_DURABILITY", needArmor, OnDurabilityChanged)
 	self:ToggleEvent("PLAYER_EQUIPMENT_CHANGED", needArmor, OnDurabilityChanged)

@@ -6,7 +6,9 @@ local Flights = ns.MapFlightPoints
 local ICON_SIZE, POSITION_INTERVAL = 16, 0.1
 local holder, points
 local byMap = {}
-local mapID, lastView
+local mapID
+local lastView = {}
+local hasLastView = false
 
 local function WorldPosition(uiMapID, position)
 	if ns.Secret(position) or not position then return end
@@ -36,7 +38,7 @@ local function Position()
 	if uiMapID ~= mapID then
 		mapID = uiMapID
 		wipe(byMap)
-		lastView = nil
+		hasLastView = false
 	end
 	local continent, north, west
 	if mapID then
@@ -45,10 +47,12 @@ local function Position()
 	local radius = ns.Number(C_Minimap.GetViewRadius(), 0)
 	local width, height = Minimap:GetSize()
 	local facing = GetCVarBool("rotateMinimap") and ns.Number(GetPlayerFacing(), 0) or 0
-	local view = lastView
-	if view and continent == view.continent and north == view.north and west == view.west and radius == view.radius
-		and facing == view.facing and width == view.width and height == view.height then return end
-	lastView = { continent = continent, north = north, west = west, radius = radius, facing = facing, width = width, height = height }
+	if hasLastView and continent == lastView.continent and north == lastView.north and west == lastView.west
+		and radius == lastView.radius and facing == lastView.facing
+		and width == lastView.width and height == lastView.height then return end
+	hasLastView = true
+	lastView.continent, lastView.north, lastView.west = continent, north, west
+	lastView.radius, lastView.facing, lastView.width, lastView.height = radius, facing, width, height
 	local scale = P.SymbolScale()
 	local sin, cos = math.sin(facing), math.cos(facing)
 	for _, point in ipairs(points) do
@@ -80,7 +84,7 @@ end
 
 local function Refresh(_, event)
 	if event == "TAXI_NODE_STATUS_CHANGED" or event == "PLAYER_ENTERING_WORLD" then wipe(byMap) end
-	lastView = nil
+	hasLastView = false
 	local filtered = C_Minimap.IsFilteredOut(Enum.MinimapTrackingFilter.TaxiNode)
 	holder:SetShown(module.db.flightPointDiscoveryColors and not ns.Secret(filtered) and filtered == false)
 	if holder:IsVisible() then
@@ -97,13 +101,16 @@ function P.ApplyFlightPoints()
 		holder:SetAllPoints()
 		holder:SetFrameLevel(Minimap:GetFrameLevel() + 1)
 		holder:SetScript("OnEvent", ns.Measured("Minimap: flight point refresh", Refresh))
+		local updatePositions = ns.Measured("Minimap: flight point positions", function()
+			if not points then BuildPoints() end
+			Position()
+		end)
 		local elapsed = 0
-		ns.SetUpdate(holder, "Minimap: flight point positions", function(_, dt)
+		holder:SetScript("OnUpdate", function(_, dt)
 			elapsed = elapsed + dt
 			if elapsed >= POSITION_INTERVAL then
 				elapsed = 0
-				if not points then BuildPoints() end
-				Position()
+				updatePositions()
 			end
 		end)
 	end

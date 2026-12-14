@@ -202,6 +202,9 @@ local function ScanQuests()
 	end
 	-- Decouple nameplate tooltip scans from the quest log scan so both do not stack in one frame.
 	Quests:QueueNameplateRefresh()
+	if Quests.RefreshItemWatch then
+		Quests:RefreshItemWatch()
+	end
 end
 
 local function QueueScan()
@@ -669,75 +672,114 @@ local ITEM_MAX_DIST_SQ = 150 * 150 -- yards²: show when the quest area is this 
 -- belongs to the quest: count it only near the quest area.
 local ITEM_TARGET_DIST_SQ = 500 * 500
 local itemButton, itemTicker
+local activeItemIndex = nil
+local questItemsDirty = true
 local PLACEHOLDER_ICON = 134400
 
 _G["BINDING_NAME_CLICK ForeverPlusQuestItemButton:LeftButton"] = L.QUESTS_ITEM_BINDING
 
--- Index of the quest log entry whose item should be shown, or nil.
+-- Index of the quest log entry whose item should be shown, or nil, plus whether any quest has a special item.
 local function PickQuestItem()
 	local best, bestDist
+	local hasAny = false
 	for index = 1, C_QuestLog.GetNumQuestLogEntries() do
 		local link, _, _, showWhenComplete = GetQuestLogSpecialItemInfo(index)
 		local info = link and C_QuestLog.GetInfo(index)
 		if info and info.questID and (showWhenComplete or not C_QuestLog.IsComplete(info.questID)) then
+			hasAny = true
 			local distSq, onContinent = C_QuestLog.GetDistanceSqToQuest(info.questID)
 			if onContinent == false then
 				distSq = nil
 			end
 			if distSq and distSq <= ITEM_TARGET_DIST_SQ and IsQuestLogSpecialItemInRange(index) == 1 then
-				return index
+				return index, true
 			end
 			if distSq and distSq <= ITEM_MAX_DIST_SQ and (not bestDist or distSq < bestDist) then
 				best, bestDist = index, distSq
 			end
 		end
 	end
-	return best
+	return best, hasAny
 end
 
 -- The button is a secure action button: using quest items is reserved for
 -- secure code. Item and visibility can only change out of combat.
 local function UpdateItemButton()
 	local button = itemButton
-	-- The frame needs a refresh on every update: the icon gets its size late,
-	-- and the client can show the template's own frame art again.
-	ns.FrameActionButton(button)
 	local inCombat = InCombatLockdown()
-	local index = button.questLogIndex
+	local index = activeItemIndex
 	if not inCombat then
-		index = Quests.db.itemButton and PickQuestItem()
+		if not questItemsDirty and not index and not ns:IsEditModeActive() then
+			return
+		end
+		local hasAny
+		if Quests.db.itemButton then
+			index, hasAny = PickQuestItem()
+		else
+			index, hasAny = nil, false
+		end
+		questItemsDirty = hasAny
+		activeItemIndex = index
 		button.questLogIndex = index
 		local link = index and GetQuestLogSpecialItemInfo(index)
 		local itemID = link and link:match("item:(%d+)")
-		button:SetAttribute("item", itemID and ("item:" .. itemID) or nil)
+		local attr = itemID and ("item:" .. itemID) or nil
+		if button.fpItemAttr ~= attr then
+			button.fpItemAttr = attr
+			button:SetAttribute("item", attr)
+		end
 	end
 	if not index then
 		if inCombat then
 			return
 		end
 		if Quests.db.itemButton and ns:IsEditModeActive() then
-			button.icon:SetTexture(PLACEHOLDER_ICON)
-			button.Count:SetText("")
-			button:Show()
-		else
+			ns.FrameActionButton(button)
+			if button.fpTexture ~= PLACEHOLDER_ICON then
+				button.fpTexture = PLACEHOLDER_ICON
+				button.icon:SetTexture(PLACEHOLDER_ICON)
+			end
+			if button.fpCount ~= "" then
+				button.fpCount = ""
+				button.Count:SetText("")
+			end
+			if not button:IsShown() then
+				button:Show()
+			end
+		elseif button:IsShown() then
 			button:Hide()
 		end
 		return
 	end
+	-- The frame needs a refresh when shown: the icon gets its size late,
+	-- and the client can show the template's own frame art again.
+	ns.FrameActionButton(button)
 	local _, texture, charges = GetQuestLogSpecialItemInfo(index)
-	button.icon:SetTexture(texture)
-	button.Count:SetText(charges and charges > 1 and charges or "")
+	if button.fpTexture ~= texture then
+		button.fpTexture = texture
+		button.icon:SetTexture(texture)
+	end
+	local countText = charges and charges > 1 and charges or ""
+	if button.fpCount ~= countText then
+		button.fpCount = countText
+		button.Count:SetText(countText)
+	end
 	local start, duration, enable = GetQuestLogSpecialItemCooldown(index)
-	if start then
+	if start and (button.fpCdStart ~= start or button.fpCdDur ~= duration or button.fpCdEn ~= enable) then
+		button.fpCdStart, button.fpCdDur, button.fpCdEn = start, duration, enable
 		CooldownFrame_Set(button.cooldown, start, duration, enable)
 	end
 	-- Red while the target is out of range.
-	if IsQuestLogSpecialItemInRange(index) == 0 then
-		button.icon:SetVertexColor(1, 0.3, 0.3)
-	else
-		button.icon:SetVertexColor(1, 1, 1)
+	local outOfRange = IsQuestLogSpecialItemInRange(index) == 0
+	if button.fpOutOfRange ~= outOfRange then
+		button.fpOutOfRange = outOfRange
+		if outOfRange then
+			button.icon:SetVertexColor(1, 0.3, 0.3)
+		else
+			button.icon:SetVertexColor(1, 1, 1)
+		end
 	end
-	if not inCombat then
+	if not inCombat and not button:IsShown() then
 		button:Show()
 	end
 end
@@ -760,6 +802,10 @@ local function CreateItemButton()
 	ns:RegisterEditFrame(button, "QuestItem", L.QUESTS_ITEM_BUTTON, { "CENTER", UIParent, "CENTER", 0, -180 }, UpdateItemButton)
 end
 
+function Quests:RefreshItemWatch()
+	questItemsDirty = true
+end
+
 function Quests:UpdateItemTicker()
 	-- The button is a protected frame.
 	if InCombatLockdown() then
@@ -768,6 +814,7 @@ function Quests:UpdateItemTicker()
 		end)
 		return
 	end
+	questItemsDirty = true
 	if self.db.itemButton then
 		if not itemButton then
 			CreateItemButton()

@@ -245,6 +245,10 @@ function P.RefreshUnitTarget(tooltip)
 	end
 end
 
+function P.HasUnitTarget()
+	return targetSourceGUID ~= nil
+end
+
 function P.UpdateUnitTarget(tooltip, elapsed)
 	if not targetSourceGUID or not Tooltip.db.unitTarget or tooltip:IsForbidden() then
 		return

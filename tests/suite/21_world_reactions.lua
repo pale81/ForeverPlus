@@ -208,11 +208,16 @@
 
 	-- Secret aura restriction & secret UNIT_AURA unit/aura values keep last known state without throwing
 	local evFrame = uv(ns.RegisterEvent, "eventFrame")
+	local playerEvFrame = uv(ns.RegisterPlayerEvent, "playerEventFrame")
 	local function FireEvent(event, ...)
 		evFrame:GetScript("OnEvent")(evFrame, event, ...)
+		playerEvFrame:GetScript("OnEvent")(playerEvFrame, event, ...)
 	end
 	secretAuras = true
-	assert(upvalue(ns.RegisterEvent, "listeners").UNIT_AURA[wr], "UNIT_AURA registered for campfire aura tracking")
+	assert(not (upvalue(ns.RegisterEvent, "listeners").UNIT_AURA and upvalue(ns.RegisterEvent, "listeners").UNIT_AURA[wr]),
+		"UNIT_AURA is not registered globally on eventFrame")
+	assert(upvalue(ns.RegisterPlayerEvent, "playerListeners").UNIT_AURA[wr],
+		"UNIT_AURA registered player-scoped for campfire aura tracking")
 	FireEvent("UNIT_AURA", "player")
 	assert(wr.GetState().hasCozyFireAura, "restricted auras preserve last known Cozy Fire state safely")
 	secretAuras = false
@@ -585,8 +590,10 @@ end)()
 	local wr = ns:GetModule("WorldReactions")
 	local mm = ns:GetModule("Minimap")
 	local evFrame = uv(ns.RegisterEvent, "eventFrame")
+	local playerEvFrame = uv(ns.RegisterPlayerEvent, "playerEventFrame")
 	local function fire(event, ...)
 		evFrame:GetScript("OnEvent")(evFrame, event, ...)
+		playerEvFrame:GetScript("OnEvent")(playerEvFrame, event, ...)
 	end
 	local saved = {
 		GetTime, C_Map.GetBestMapForUnit, C_Map.GetPlayerMapPosition, C_Map.GetMapWorldSize,

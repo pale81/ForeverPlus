@@ -179,6 +179,7 @@ for _, part in ipairs({
 	"rp_quest_plate_icons.lua",
 	"junk_per_character.lua",
 	"dialog_tooltip_clamp.lua",
+	"perf_hotpaths.lua",
 }) do
 	local chunk = assert(loadfile("suite/" .. part))
 	setfenv(chunk, env)

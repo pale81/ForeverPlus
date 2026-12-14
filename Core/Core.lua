@@ -710,42 +710,46 @@ local function ErrorHandler(message)
 	return geterrorhandler()(message)
 end
 
-eventFrame:SetScript("OnEvent", function(_, event, ...)
-	local set = listeners[event]
-	if set then
-		-- An event can fire inside another listener: restore the outer one afterwards.
-		local outerOwner, outerEvent = runningOwner, runningEvent
-		runningEvent = event
-		if ns.measuring then
-			for owner, fn in pairs(set) do
-				local measurement = ActiveMeasurement()
-				local memory = collectgarbage("count")
-				local start = PushMeasure()
-				runningOwner = owner
-				xpcall(fn, ErrorHandler, owner, event, ...)
-				local elapsed = PopMeasure(start)
-				if measurement and measurement == ns.spikes and ns.measuring then
-					ns.RecordTiming(SpikeName(EventLabel(owner, event), elapsed, memory), elapsed)
-				else
-					RecordSessionCall(SpikeName(EventLabel(owner, event), elapsed, memory), elapsed)
-				end
-			end
-		elseif P.sessionSampler then
-			for owner, fn in pairs(set) do
-				local start = PushMeasure()
-				runningOwner = owner
-				xpcall(fn, ErrorHandler, owner, event, ...)
-				local elapsed = PopMeasure(start)
-				RecordSessionCall(EventLabel(owner, event), elapsed)
-			end
-		else
-			for owner, fn in pairs(set) do
-				runningOwner = owner
-				xpcall(fn, ErrorHandler, owner, event, ...)
+local function DispatchEvent(set, event, ...)
+	if not set then
+		return
+	end
+	-- An event can fire inside another listener: restore the outer one afterwards.
+	local outerOwner, outerEvent = runningOwner, runningEvent
+	runningEvent = event
+	if ns.measuring then
+		for owner, fn in pairs(set) do
+			local measurement = ActiveMeasurement()
+			local memory = collectgarbage("count")
+			local start = PushMeasure()
+			runningOwner = owner
+			xpcall(fn, ErrorHandler, owner, event, ...)
+			local elapsed = PopMeasure(start)
+			if measurement and measurement == ns.spikes and ns.measuring then
+				ns.RecordTiming(SpikeName(EventLabel(owner, event), elapsed, memory), elapsed)
+			else
+				RecordSessionCall(SpikeName(EventLabel(owner, event), elapsed, memory), elapsed)
 			end
 		end
-		runningOwner, runningEvent = outerOwner, outerEvent
+	elseif P.sessionSampler then
+		for owner, fn in pairs(set) do
+			local start = PushMeasure()
+			runningOwner = owner
+			xpcall(fn, ErrorHandler, owner, event, ...)
+			local elapsed = PopMeasure(start)
+			RecordSessionCall(EventLabel(owner, event), elapsed)
+		end
+	else
+		for owner, fn in pairs(set) do
+			runningOwner = owner
+			xpcall(fn, ErrorHandler, owner, event, ...)
+		end
 	end
+	runningOwner, runningEvent = outerOwner, outerEvent
+end
+
+eventFrame:SetScript("OnEvent", function(_, event, ...)
+	DispatchEvent(listeners[event], event, ...)
 end)
 
 -- Sets an OnUpdate script that shows up in the measurement.
@@ -951,6 +955,7 @@ end
 -- For the Core*.lua files loaded after this one.
 P.ActiveMeasurement = ActiveMeasurement
 P.CopyDefaults = CopyDefaults
+P.DispatchEvent = DispatchEvent
 P.ErrorHandler = ErrorHandler
 P.RecordFrameCall = RecordFrameCall
 P.RecordSessionCall = RecordSessionCall

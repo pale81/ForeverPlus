@@ -431,7 +431,7 @@ local function SyncEvents()
 	ConsumeMacros:ToggleEvent("PLAYER_LEVEL_UP", on)
 	ConsumeMacros:ToggleEvent("GET_ITEM_INFO_RECEIVED", on)
 	ConsumeMacros:ToggleEvent("SKILL_LINES_CHANGED", on)
-	ConsumeMacros:ToggleEvent("UNIT_AURA", on)
+	ConsumeMacros:TogglePlayerEvent("UNIT_AURA", on)
 	if not on then
 		CancelAutomatic()
 		lastScan = nil

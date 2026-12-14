@@ -385,7 +385,12 @@ function Tooltip:OnInitialize()
 		ClearCompareArrows()
 		HideCompareTips()
 	end))
-	GameTooltip:HookScript("OnUpdate", ns.Measured("Tooltip: unit target", P.UpdateUnitTarget))
+	local updateUnitTarget = ns.Measured("Tooltip: unit target", P.UpdateUnitTarget)
+	GameTooltip:HookScript("OnUpdate", function(tooltip, elapsed)
+		if P.HasUnitTarget() then
+			updateUnitTarget(tooltip, elapsed)
+		end
+	end)
 	if ItemRefTooltip then
 		hooksecurefunc(ItemRefTooltip, "Show", ns.Measured("Tooltip: ItemRef Show", function(tooltip)
 			if compareArrows[tooltip] and compareArrows[tooltip]:IsShown() then

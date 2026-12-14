@@ -93,6 +93,7 @@ local climatePollAt = 0
 local cachedMapID = nil
 
 local coldFrostRegions
+local coldLastAlpha, coldLastCombat, coldLastIntensity, coldLastW, coldLastH
 
 local heatGlowTex, dustParticles
 local heatGlowShown = false
@@ -143,7 +144,7 @@ local function EnsureColdRegions()
 			mask:SetSize(1, 1)
 			tex:AddMaskTexture(mask)
 			tex:Hide()
-			layers[j] = { def = def, texture = tex, mask = mask, shown = false, lastMask = 1 }
+			layers[j] = { def = def, texture = tex, mask = mask, shown = false, lastMask = 1, lastAlpha = nil }
 		end
 		coldFrostRegions[i] = {
 			layers = layers,
@@ -187,12 +188,18 @@ local function HideRegion(region)
 		local layer = region.layers[j]
 		if layer.shown then
 			layer.shown = false
+			layer.lastAlpha = nil
 			layer.texture:Hide()
 		end
 	end
 end
 
+local function ClearColdRenderCache()
+	coldLastAlpha, coldLastCombat, coldLastIntensity, coldLastW, coldLastH = nil, nil, nil, nil, nil
+end
+
 local function HideColdTextures()
+	ClearColdRenderCache()
 	if not coldFrostRegions then
 		return
 	end
@@ -259,13 +266,22 @@ end
 local function SetColdActive(active)
 	active = active and true or false
 	if active == P.coldDesired then
+		if active and P.coldAlpha > 0.001 and coldLastIntensity ~= P.cachedIntensity then
+			P.EnsureAnimationRunning()
+		end
 		return
 	end
 	P.coldDesired = active
 	if active then
 		EnsureColdRegions()
 		P.EnsureAnimationRunning()
+	elseif P.coldAlpha > 0.001 then
+		P.EnsureAnimationRunning()
 	end
+end
+
+function P.IsColdStatic()
+	return P.coldDesired and P.coldAlpha > 0.001 and coldFrostRegions ~= nil
 end
 
 local function SetHeatActive(active)
@@ -386,72 +402,85 @@ function P.AnimateClimate(delta, w, h, uiScale, intensity)
 		P.coldCombatFactor = mmax(combatTarget, P.coldCombatFactor - delta / COLD_COMBAT_FADE)
 	end
 
-	-- While cold is wanted keep animating: at 30 FPS one frame adds only ~0.0001, below the
-	-- hide threshold, so the threshold alone would reset growth every frame.
+	-- While cold is changing keep animating; once settled at full frost stop OnUpdate
+	-- while keeping the static frost textures visible.
+	local coldChanging = P.coldAlpha ~= coldTarget or P.coldCombatFactor ~= combatTarget
 	if (P.coldDesired or P.coldAlpha > 0.001) and coldFrostRegions then
-		running = true
-		local overallScale = intensity * P.coldCombatFactor
-		for i = 1, #coldFrostRegions do
-			local region = coldFrostRegions[i]
-			local spec = region.spec
-			local span = spec.fullAt - spec.startAt
-			local growth = span > 0 and Clamp((P.coldAlpha - spec.startAt) / span, 0, 1) or 0
-			local targetH = h * spec.sizeH
-			local targetW = targetH * spec.aspect
-			if growth > 0.002 then
-				local sized = mabs(targetW - region.lastW) >= 0.5 or mabs(targetH - region.lastH) >= 0.5
-				if sized then
-					region.lastW = targetW
-					region.lastH = targetH
-				end
-				local moved = false
-				if spec.xOff ~= 0 then
-					local offX = w * spec.xOff
-					if not region.lastOffX or mabs(offX - region.lastOffX) >= 0.5 then
-						region.lastOffX = offX
-						moved = true
-					end
-				end
-				-- Farthest texture point from the growth origin (corner, or middle of the edge)
-				local reachX = targetW
-				if spec.point == "TOP" or spec.point == "BOTTOM" then
-					reachX = targetW * 0.5
-				end
-				local fullMask = 2 * msqrt(reachX * reachX + targetH * targetH) * FROST_CONTENT_REACH
-					/ FROST_MASK_FULL_RADIUS
-				for j = 1, #region.layers do
-					local layer = region.layers[j]
-					local def = layer.def
-					local tex = layer.texture
+		if coldChanging then
+			running = true
+		end
+		if coldLastAlpha ~= P.coldAlpha or coldLastCombat ~= P.coldCombatFactor
+			or coldLastIntensity ~= intensity or coldLastW ~= w or coldLastH ~= h then
+			coldLastAlpha, coldLastCombat, coldLastIntensity, coldLastW, coldLastH =
+				P.coldAlpha, P.coldCombatFactor, intensity, w, h
+			local overallScale = intensity * P.coldCombatFactor
+			for i = 1, #coldFrostRegions do
+				local region = coldFrostRegions[i]
+				local spec = region.spec
+				local span = spec.fullAt - spec.startAt
+				local growth = span > 0 and Clamp((P.coldAlpha - spec.startAt) / span, 0, 1) or 0
+				local targetH = h * spec.sizeH
+				local targetW = targetH * spec.aspect
+				if growth > 0.002 then
+					local sized = mabs(targetW - region.lastW) >= 0.5 or mabs(targetH - region.lastH) >= 0.5
 					if sized then
-						tex:SetSize(targetW, targetH)
+						region.lastW = targetW
+						region.lastH = targetH
 					end
-					if moved then
-						tex:SetPoint(spec.point, P.overlay, spec.point, region.lastOffX, 0)
-					end
-					local lg = Clamp((growth - def.lag) / (1 - def.lag), 0, 1)
-					if lg > 0.002 then
-						-- The front creeps out at an even pace; opacity builds up slowly behind it.
-						local maskSize = mmax(1, fullMask * lg)
-						if mabs(maskSize - layer.lastMask) >= 0.5 then
-							layer.lastMask = maskSize
-							layer.mask:SetSize(maskSize, maskSize)
+					local moved = false
+					if spec.xOff ~= 0 then
+						local offX = w * spec.xOff
+						if not region.lastOffX or mabs(offX - region.lastOffX) >= 0.5 then
+							region.lastOffX = offX
+							moved = true
 						end
-						local start = Clamp(lg / 0.04, 0, 1)
-						local build = lg * lg * (3 - 2 * lg)
-						local opacity = (def.alphaFrom + (1 - def.alphaFrom) * build) * start * start * (3 - 2 * start)
-						tex:SetAlpha(spec.alpha * opacity * overallScale)
-						if not layer.shown then
-							layer.shown = true
-							tex:Show()
-						end
-					elseif layer.shown then
-						layer.shown = false
-						tex:Hide()
 					end
+					-- Farthest texture point from the growth origin (corner, or middle of the edge)
+					local reachX = targetW
+					if spec.point == "TOP" or spec.point == "BOTTOM" then
+						reachX = targetW * 0.5
+					end
+					local fullMask = 2 * msqrt(reachX * reachX + targetH * targetH) * FROST_CONTENT_REACH
+						/ FROST_MASK_FULL_RADIUS
+					for j = 1, #region.layers do
+						local layer = region.layers[j]
+						local def = layer.def
+						local tex = layer.texture
+						if sized then
+							tex:SetSize(targetW, targetH)
+						end
+						if moved then
+							tex:SetPoint(spec.point, P.overlay, spec.point, region.lastOffX, 0)
+						end
+						local lg = Clamp((growth - def.lag) / (1 - def.lag), 0, 1)
+						if lg > 0.002 then
+							-- The front creeps out at an even pace; opacity builds up slowly behind it.
+							local maskSize = mmax(1, fullMask * lg)
+							if mabs(maskSize - layer.lastMask) >= 0.5 then
+								layer.lastMask = maskSize
+								layer.mask:SetSize(maskSize, maskSize)
+							end
+							local start = Clamp(lg / 0.04, 0, 1)
+							local build = lg * lg * (3 - 2 * lg)
+							local opacity = (def.alphaFrom + (1 - def.alphaFrom) * build) * start * start * (3 - 2 * start)
+							local alpha = spec.alpha * opacity * overallScale
+							if not layer.lastAlpha or mabs(alpha - layer.lastAlpha) >= 0.001 then
+								layer.lastAlpha = alpha
+								tex:SetAlpha(alpha)
+							end
+							if not layer.shown then
+								layer.shown = true
+								tex:Show()
+							end
+						elseif layer.shown then
+							layer.shown = false
+							layer.lastAlpha = nil
+							tex:Hide()
+						end
+					end
+				else
+					HideRegion(region)
 				end
-			else
-				HideRegion(region)
 			end
 		end
 	else

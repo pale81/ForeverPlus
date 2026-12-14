@@ -117,7 +117,7 @@ local RunFadeUpdate = ns.Measured("QoL: fade update", function(check, elapsed)
 	end
 end)
 
-ns.SetUpdate(driver, "QoL: mouseover driver", function(_, elapsed)
+driver:SetScript("OnUpdate", function(_, elapsed)
 	elapsedSinceCheck = elapsedSinceCheck + elapsed
 	local check = elapsedSinceCheck >= CHECK_INTERVAL
 	if check then
@@ -268,11 +268,16 @@ end
 
 local function TargetTextFont(fs)
 	local family = ns.FontObject and ns.FontObject(TARGET_TEXT_SIZE, "OUTLINE")
+	local face = not family and (ns.GetFontFace and ns.GetFontFace() or STANDARD_TEXT_FONT) or nil
+	local key = family or face
+	if fs.fpTargetTextFont == key then
+		return
+	end
+	fs.fpTargetTextFont = key
 	if family and fs.SetFontObject then
 		fs:SetFontObject(family)
 		return
 	end
-	local face = ns.GetFontFace and ns.GetFontFace() or STANDARD_TEXT_FONT
 	if fs.SetFont then
 		fs:SetFont(face, TARGET_TEXT_SIZE, "OUTLINE")
 	end
@@ -336,14 +341,34 @@ local function GetTargetTextOverlay(plate)
 	return overlay
 end
 
-local function IsTargetPlate(plate, unit)
+local NO_TARGET_PLATE = {}
+
+local function CurrentTargetPlate()
 	if not UnitExists("target") then
 		return false
 	end
 	if C_NamePlate and C_NamePlate.GetNamePlateForUnit then
-		local targetPlate = C_NamePlate.GetNamePlateForUnit("target")
-		if targetPlate then
-			return plate == targetPlate
+		return C_NamePlate.GetNamePlateForUnit("target") or NO_TARGET_PLATE
+	end
+	return NO_TARGET_PLATE
+end
+
+local function IsTargetPlate(plate, unit, targetPlate)
+	if targetPlate == false then
+		return false
+	end
+	if targetPlate ~= nil and targetPlate ~= NO_TARGET_PLATE then
+		return plate == targetPlate
+	end
+	if targetPlate == nil then
+		if not UnitExists("target") then
+			return false
+		end
+		if C_NamePlate and C_NamePlate.GetNamePlateForUnit then
+			local resolved = C_NamePlate.GetNamePlateForUnit("target")
+			if resolved then
+				return plate == resolved
+			end
 		end
 	end
 	local same = unit and UnitIsUnit and UnitIsUnit(unit, "target")
@@ -351,28 +376,41 @@ local function IsTargetPlate(plate, unit)
 end
 
 -- The plate of the target (when it is in range and has one).
-local function TargetPlate()
-	if QoL.db.nameplatesTargetFull and UnitExists("target") then
-		local plate = C_NamePlate.GetNamePlateForUnit("target")
+local function TargetPlate(targetPlate)
+	if QoL.db.nameplatesTargetFull and targetPlate ~= false and targetPlate ~= NO_TARGET_PLATE and UnitExists("target") then
+		local plate = targetPlate or C_NamePlate.GetNamePlateForUnit("target")
 		return plate and not plate:IsForbidden() and plate or nil
 	end
 end
 
-local function PlateAlpha(plate)
+local function PlateAlpha(plate, targetPlate)
 	local db = QoL.db
-	if not db.nameplatesFade or (plate and plate == TargetPlate()) or (inCombat and not db.nameplatesFadeCombat) then
+	if not db.nameplatesFade or (plate and plate == TargetPlate(targetPlate)) or (inCombat and not db.nameplatesFadeCombat) then
 		return 1
 	end
 	return 1 - db.nameplatesFadeAmount / 100
 end
 
+local function SetAlphaIfChanged(frame, alpha)
+	if not frame.GetAlpha or ns.Number(frame:GetAlpha(), -1) ~= alpha then
+		frame:SetAlpha(alpha)
+	end
+end
+
+local function SetOverlayAlpha(overlay, alpha)
+	if overlay.fpAlpha ~= alpha then
+		overlay.fpAlpha = alpha
+		overlay:SetAlpha(alpha)
+	end
+end
+
 local function FadePlate(plate, alpha)
 	if CanTouchPlate(plate) then
 		if activeTextPlates[plate] then
-			plate.UnitFrame:SetAlpha(0)
+			SetAlphaIfChanged(plate.UnitFrame, 0)
 			local overlay = targetTextOverlays[plate]
 			if overlay and overlay:IsShown() then
-				overlay:SetAlpha(alpha)
+				SetOverlayAlpha(overlay, alpha)
 			end
 			return
 		end
@@ -380,8 +418,12 @@ local function FadePlate(plate, alpha)
 			ns.SetHiddenPlateRestoreAlpha(plate, alpha)
 			return
 		end
-		plate.UnitFrame:SetAlpha(alpha)
+		SetAlphaIfChanged(plate.UnitFrame, alpha)
 	end
+end
+
+function ns.IsTextNameplateUnitFrame(frame)
+	return frame ~= nil and activeTextUnitFrames[frame] ~= nil
 end
 
 local function ClearTextPlate(plate)
@@ -390,7 +432,10 @@ local function ClearTextPlate(plate)
 	end
 	local overlay = targetTextOverlays[plate]
 	if overlay then
-		overlay:Hide()
+		overlay.fpName = nil
+		if overlay:IsShown() then
+			overlay:Hide()
+		end
 	end
 	local wasActive = activeTextPlates[plate]
 	activeTextPlates[plate] = nil
@@ -399,6 +444,9 @@ local function ClearTextPlate(plate)
 	end
 	if wasActive then
 		FadePlate(plate, PlateAlpha(plate))
+		if plate.UnitFrame and ns.RoleplayRepaintPlate then
+			ns.RoleplayRepaintPlate(plate.UnitFrame)
+		end
 	end
 end
 
@@ -412,7 +460,7 @@ local function ClearAllTextPlates()
 	end
 end
 
-local function UpdateTextPlate(plate, unit)
+local function UpdateTextPlate(plate, unit, targetPlate)
 	if not QoL.db.nameplatesTargetText or not CanTouchPlate(plate) then
 		ClearTextPlate(plate)
 		return false
@@ -426,12 +474,12 @@ local function UpdateTextPlate(plate, unit)
 		ClearTextPlate(plate)
 		return false
 	end
-	if not IsTargetPlate(plate, unit) then
+	if not IsTargetPlate(plate, unit, targetPlate) then
 		activeTextPlates[plate] = true
 		activeTextUnitFrames[plate.UnitFrame] = plate
-		plate.UnitFrame:SetAlpha(0)
+		SetAlphaIfChanged(plate.UnitFrame, 0)
 		local overlay = targetTextOverlays[plate]
-		if overlay then
+		if overlay and overlay:IsShown() then
 			overlay:Hide()
 		end
 		return true
@@ -443,13 +491,22 @@ local function UpdateTextPlate(plate, unit)
 	end
 	activeTextPlates[plate] = true
 	activeTextUnitFrames[plate.UnitFrame] = plate
-	plate.UnitFrame:SetAlpha(0)
+	SetAlphaIfChanged(plate.UnitFrame, 0)
 	local overlay = GetTargetTextOverlay(plate)
 	TargetTextFont(overlay.Text)
-	overlay.Text:SetTextColor(TargetTextColor(unit))
-	overlay.Text:SetText(name)
-	overlay:SetAlpha(PlateAlpha(plate))
-	overlay:Show()
+	local r, g, b = TargetTextColor(unit)
+	if overlay.fpR ~= r or overlay.fpG ~= g or overlay.fpB ~= b then
+		overlay.fpR, overlay.fpG, overlay.fpB = r, g, b
+		overlay.Text:SetTextColor(r, g, b)
+	end
+	if overlay.fpName ~= name then
+		overlay.fpName = name
+		overlay.Text:SetText(name)
+	end
+	SetOverlayAlpha(overlay, PlateAlpha(plate, targetPlate))
+	if not overlay:IsShown() then
+		overlay:Show()
+	end
 	return true
 end
 
@@ -460,22 +517,22 @@ function ns.OnHiddenPlateRestored(plate)
 	end
 end
 
-local function UpdateAllTextPlates()
+local function UpdateAllTextPlates(targetPlate)
 	if not QoL.db.nameplatesTargetText then
 		ClearAllTextPlates()
 		return
 	end
+	if targetPlate == nil then
+		targetPlate = CurrentTargetPlate()
+	end
 	local seen = {}
 	for _, plate in ipairs(C_NamePlate and C_NamePlate.GetNamePlates and C_NamePlate.GetNamePlates() or {}) do
 		seen[plate] = true
-		UpdateTextPlate(plate)
+		UpdateTextPlate(plate, nil, targetPlate)
 	end
-	if UnitExists("target") and C_NamePlate and C_NamePlate.GetNamePlateForUnit then
-		local targetPlate = C_NamePlate.GetNamePlateForUnit("target")
-		if targetPlate and not seen[targetPlate] then
-			seen[targetPlate] = true
-			UpdateTextPlate(targetPlate, "target")
-		end
+	if targetPlate and targetPlate ~= NO_TARGET_PLATE and not seen[targetPlate] then
+		seen[targetPlate] = true
+		UpdateTextPlate(targetPlate, "target", targetPlate)
 	end
 	local stale = {}
 	for plate in pairs(activeTextPlates) do
@@ -490,9 +547,12 @@ end
 
 QoL.RefreshRoleplayTextPlates = UpdateAllTextPlates
 
-local function FadeAllPlates()
+local function FadeAllPlates(targetPlate)
+	if targetPlate == nil then
+		targetPlate = CurrentTargetPlate()
+	end
 	for _, plate in ipairs(C_NamePlate.GetNamePlates() or {}) do
-		FadePlate(plate, PlateAlpha(plate))
+		FadePlate(plate, PlateAlpha(plate, targetPlate))
 	end
 end
 
@@ -566,12 +626,13 @@ function ns.OnFriendlyPlatesReleased()
 end
 
 local function OnTargetChanged()
+	local targetPlate = (QoL.db.nameplatesTargetText or QoL.db.nameplatesFade) and CurrentTargetPlate() or nil
 	if QoL.db.nameplatesTargetText then
 		SyncTargetFriendlyNpcPlateCVar()
-		UpdateAllTextPlates()
+		UpdateAllTextPlates(targetPlate)
 	end
 	if QoL.db.nameplatesFade then
-		FadeAllPlates()
+		FadeAllPlates(targetPlate)
 	end
 end
 
@@ -598,7 +659,7 @@ local function EnforceTextUnitFrame(frame)
 	if frame.IsForbidden and frame:IsForbidden() then
 		return
 	end
-	frame:SetAlpha(0)
+	SetAlphaIfChanged(frame, 0)
 end
 
 local function SyncFriendlyPlayerNameCVars(enable)

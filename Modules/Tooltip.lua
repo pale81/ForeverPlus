@@ -651,13 +651,21 @@ local function UpdateHover(frame, elapsed)
 	sinceMaskUpdate = sinceMaskUpdate + (elapsed or 0)
 	if sinceMaskUpdate >= 0.1 or elapsed == 0 then
 		sinceMaskUpdate = 0
-		frame:SetAlpha(OverWorld() and 1 or 0)
+		local alpha = OverWorld() and 1 or 0
+		if frame.lastHoverAlpha ~= alpha then
+			frame.lastHoverAlpha = alpha
+			frame:SetAlpha(alpha)
+		end
 		UpdateHealthMask(frame)
 	end
 	local x, y = GetCursorPosition()
 	local scale = frame:GetEffectiveScale()
-	frame:ClearAllPoints()
-	frame:SetPoint("BOTTOM", P.wanderlustHover and WorldFrame or UIParent, "BOTTOMLEFT", x / scale, y / scale + 18)
+	local parent = P.wanderlustHover and WorldFrame or UIParent
+	if x ~= frame.lastHoverX or y ~= frame.lastHoverY or scale ~= frame.lastHoverScale or parent ~= frame.lastHoverParent then
+		frame.lastHoverX, frame.lastHoverY, frame.lastHoverScale, frame.lastHoverParent = x, y, scale, parent
+		frame:ClearAllPoints()
+		frame:SetPoint("BOTTOM", parent, "BOTTOMLEFT", x / scale, y / scale + 18)
+	end
 end
 
 local function GetHover()

@@ -369,11 +369,12 @@ local function SetupCalendar()
 	cal:HookScript("OnHide", ns.Measured("AccountTimers: calendar hide", function()
 		calendarHovered = false
 	end))
-	cal:HookScript("OnUpdate", ns.Measured("AccountTimers: calendar tooltip", function(self)
+	local updateCalendar = ns.Measured("AccountTimers: calendar tooltip", AddCalendarTooltipLines)
+	cal:HookScript("OnUpdate", function(self)
 		if calendarHovered then
-			AddCalendarTooltipLines(self)
+			updateCalendar(self)
 		end
-	end))
+	end)
 end
 AccountTimers.SetupCalendar = SetupCalendar
 

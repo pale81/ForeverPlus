@@ -4,7 +4,8 @@ local L = ns.L
 local Items = ns:GetModule("Items")
 local P = ns.ItemsPrivate
 local BagComparisonState, BagExcludesJunk, ClearWeighCaches = P.BagComparisonState, P.BagExcludesJunk, P.ClearWeighCaches
-local ClearWeights, IsJunkItem, IsKept, JunkKey, JunkLists = P.ClearWeights, P.IsJunkItem, P.IsKept, P.JunkKey, P.JunkLists
+local ClearWeights, ComputeBestBagUpgrades = P.ClearWeights, P.ComputeBestBagUpgrades
+local IsJunkItem, IsKept, JunkKey, JunkLists = P.IsJunkItem, P.IsKept, P.JunkKey, P.JunkLists
 local LinkUpgradeState, Report = P.LinkUpgradeState, P.Report
 
 ---------------------------------------------------------------------------
@@ -109,8 +110,48 @@ local function UpdateButton(button, excludedBags)
 	end
 end
 
+local function ApplyWinnersToFrame(frame, winners)
+	if not frame or not frame:IsShown() then
+		return
+	end
+	for _, button in frame:EnumerateValidItems() do
+		local bag = button.UpgradeIcon and button:GetBagID()
+		if bag and bag >= BACKPACK_CONTAINER and bag <= NUM_TOTAL_EQUIPPED_BAG_SLOTS then
+			SetUpgradeArrow(button.UpgradeIcon, winners[bag * 1000 + button:GetID()] or false)
+		end
+	end
+end
+
+local function AnyBagFrameShown()
+	if ContainerFrameCombinedBags and ContainerFrameCombinedBags:IsShown() then
+		return true
+	end
+	if ContainerFrameContainer and ContainerFrameContainer.ContainerFrames then
+		for _, frame in ipairs(ContainerFrameContainer.ContainerFrames) do
+			if frame and frame:IsShown() then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+local function ApplyBestBagFilter(reusePartnerCache)
+	if not (Items.db and Items.db.upgradeArrow and Items.db.upgradeBestOnly and AnyBagFrameShown()) then
+		return
+	end
+	local winners = ComputeBestBagUpgrades(reusePartnerCache)
+	ApplyWinnersToFrame(ContainerFrameCombinedBags, winners)
+	if ContainerFrameContainer and ContainerFrameContainer.ContainerFrames then
+		for _, frame in ipairs(ContainerFrameContainer.ContainerFrames) do
+			ApplyWinnersToFrame(frame, winners)
+		end
+	end
+end
+
 -- Buttons whose weighing ran out of budget (frame -> list) and the frames whose follow-up timer waits.
 local deferredButtons, weighTimerQueued = {}, {}
+local suppressBestFilter = false
 local ContinueWeighing
 
 -- After a pass: the buttons over budget are weighed a moment later, in one timer per frame.
@@ -122,6 +163,8 @@ local function FinishWeighing(frame, deferred)
 		ns.After("Items: UpdateContainerFrame (timer)", 0.05, function()
 			ContinueWeighing(frame)
 		end)
+	elseif not deferred[1] and not suppressBestFilter and Items.db and Items.db.upgradeArrow and Items.db.upgradeBestOnly then
+		ApplyBestBagFilter(true)
 	end
 end
 
@@ -130,7 +173,9 @@ local function UpdateContainerFrame(frame)
 		return
 	end
 	local excludedBags, deferred = {}, {}
-	wipe(P.partnerCache)
+	if not suppressBestFilter then
+		wipe(P.partnerCache)
+	end
 	P.weighStart, P.weighDone, P.weighActive = debugprofilestop(), 0, true
 	for _, button in frame:EnumerateValidItems() do
 		P.weighDeferred = false
@@ -163,11 +208,17 @@ ContinueWeighing = function(frame)
 end
 
 local function UpdateAllBags()
+	suppressBestFilter = true
+	wipe(P.partnerCache)
 	if ContainerFrameCombinedBags then
 		UpdateContainerFrame(ContainerFrameCombinedBags)
 	end
 	for _, frame in ipairs(ContainerFrameContainer.ContainerFrames) do
 		UpdateContainerFrame(frame)
+	end
+	suppressBestFilter = false
+	if not next(deferredButtons) and Items.db and Items.db.upgradeArrow and Items.db.upgradeBestOnly then
+		ApplyBestBagFilter(true)
 	end
 end
 
@@ -445,7 +496,8 @@ local MENU_SECTIONS_BAG = {
 	{ L.ITEMS_BAGS, { { "Items", "autoSort", "ITEMS_AUTOSORT" }, { "Items", "moneyPickup", "ITEMS_MONEY_PICKUP" },
 		{ "GoldLedger", "bagTooltip", "GOLD_BAG_TOOLTIP" }, { "BankView", "enabled", "BANKVIEW_ENABLE" } } },
 	{ L.ITEMS_DISPLAY, {
-		{ "Items", "upgradeArrow", "ITEMS_UPGRADE" }, { "Items", "upgradePercent", "ITEMS_UPGRADE_PERCENT_OPTION" },
+		{ "Items", "upgradeArrow", "ITEMS_UPGRADE" }, { "Items", "upgradeBestOnly", "ITEMS_UPGRADE_BEST_ONLY" },
+		{ "Items", "upgradePercent", "ITEMS_UPGRADE_PERCENT_OPTION" },
 		{ "Items", "rewardUpgrade", "ITEMS_REWARD_UPGRADE" }, { "Items", "upgradeScore", "ITEMS_SCORE" },
 		{ "Items", "upgradePopup", "ITEMS_UPGRADE_POPUP" },
 	} },
@@ -566,6 +618,7 @@ local function PostUpdateItems(frame)
 end
 
 -- For the Items*.lua files loaded after this one.
+P.ApplyBestBagFilter = ApplyBestBagFilter
 P.HookBagFrameMenu = HookBagFrameMenu
 P.OnLootItemData = OnLootItemData
 P.PostUpdateItems = PostUpdateItems

@@ -23,6 +23,7 @@ local Items = ns:NewModule("Items", {
 		questReward = true,
 		rewardPreselect = true, -- the best reward by the rating (else the most valuable) is chosen in the dialog bubble
 		upgradeArrow = true,
+		upgradeBestOnly = true,
 		upgradePercent = true,
 		rewardUpgrade = true,
 		moneyPickup = true,

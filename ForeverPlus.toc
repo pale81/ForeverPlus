@@ -91,6 +91,7 @@ Modules\Items.lua
 Modules\ItemsWeights.lua
 Modules\ItemsRating.lua
 Modules\ItemsPopup.lua
+Modules\ItemsBagBest.lua
 Modules\ItemsBags.lua
 Modules\ItemsMerchant.lua
 Modules\ItemsSort.lua

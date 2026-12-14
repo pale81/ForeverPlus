@@ -15,7 +15,7 @@ local moneyAreas, upgradeQueue = P.moneyAreas, P.upgradeQueue
 
 -- The weapons in the bags at the last refresh; nil while there was nothing to refresh (bags closed, combined bag,
 -- no two-hand weapon worn), so the first update after that weighs again.
-local lastHandItems
+local lastHandItems, lastBagEquippables
 
 local function AnySeparateBagShown()
 	if ContainerFrameCombinedBags and ContainerFrameCombinedBags:IsShown() then
@@ -32,14 +32,30 @@ end
 local RefreshBagPartners = ns.Measured("Items: bag partner refresh", function()
 	-- A change to one separate bag can affect the weapon ratings in the others, but only when the weapons,
 	-- shields or off hands in the bags changed (the bag that changed is updated by the game anyway).
-	if not (AnySeparateBagShown() and P.HasEquippedTwoHand()) then
-		lastHandItems = nil
+	if not AnySeparateBagShown() then
+		lastHandItems, lastBagEquippables = nil, nil
 		return
 	end
-	local hands = P.HandItemsSignature()
-	if hands ~= lastHandItems then
-		lastHandItems = hands
-		UpdateAllBags()
+	if P.HasEquippedTwoHand() then
+		local hands = P.HandItemsSignature()
+		if hands ~= lastHandItems then
+			lastHandItems = hands
+			lastBagEquippables = Items.db.upgradeBestOnly and P.BagEquippablesSignature() or nil
+			UpdateAllBags()
+			return
+		end
+	else
+		lastHandItems = nil
+	end
+	-- A change in a closed separate bag can also change which item is the best upgrade per slot in open bags.
+	if Items.db.upgradeBestOnly then
+		local equippables = P.BagEquippablesSignature()
+		if equippables ~= lastBagEquippables then
+			lastBagEquippables = equippables
+			P.ApplyBestBagFilter(true)
+		end
+	else
+		lastBagEquippables = nil
 	end
 end)
 
@@ -106,6 +122,7 @@ function Items:Refresh()
 		end
 	end
 	self:ToggleEvent("PLAYER_EQUIPMENT_CHANGED", UsesGearScores(), function()
+		lastHandItems, lastBagEquippables = nil, nil
 		ClearWeighCaches()
 		UpdateAllBags()
 		UpdateLootUpgrades()
@@ -255,6 +272,8 @@ Items.options = {
 	{ key = "rewardPreselect", type = "toggle", name = L.ITEMS_REWARD_PRESELECT, desc = L.ITEMS_REWARD_PRESELECT_DESC,
 		new = true },
 	{ key = "upgradeArrow", type = "toggle", name = L.ITEMS_UPGRADE, desc = L.ITEMS_UPGRADE_DESC },
+	{ key = "upgradeBestOnly", type = "toggle", name = L.ITEMS_UPGRADE_BEST_ONLY, desc = L.ITEMS_UPGRADE_BEST_ONLY_DESC,
+		parent = "upgradeArrow", new = true },
 	{ key = "upgradePercent", type = "toggle", name = L.ITEMS_UPGRADE_PERCENT_OPTION, desc = L.ITEMS_UPGRADE_PERCENT_OPTION_DESC,
 		parent = "upgradeArrow", new = true },
 	{ key = "rewardUpgrade", type = "toggle", name = L.ITEMS_REWARD_UPGRADE, desc = L.ITEMS_REWARD_UPGRADE_DESC, new = true },

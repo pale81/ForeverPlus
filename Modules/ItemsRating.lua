@@ -535,10 +535,11 @@ end
 -- During a bag weigh pass the bags are searched once per hand: the lists wait in P.partnerCache under the
 -- keys true and false (the item results there have link strings as keys) until the next full pass empties it.
 local function BestPartner(link, main)
-	local list = P.weighActive and P.partnerCache[main]
+	local cacheable = P.weighActive or P.partnerCacheActive
+	local list = cacheable and P.partnerCache[main]
 	if not list then
 		list = PartnerCandidates(main)
-		if P.weighActive then
+		if cacheable then
 			P.partnerCache[main] = list
 		end
 	end
@@ -686,8 +687,9 @@ local WEIGH_BUDGET = 0.6 -- ms per bag update: the rest of the new items is weig
 P.weighStart, P.weighDone, P.weighDeferred, P.weighActive = 0, 0, false, false
 
 local function BagComparisonState(bag, slot, link)
+	local cacheable = P.weighActive or P.partnerCacheActive
 	local cached = upgradeCache[link]
-	if cached == nil and P.weighActive then
+	if cached == nil and cacheable then
 		cached = P.partnerCache[link]
 	end
 	if cached ~= nil then
@@ -710,7 +712,7 @@ local function BagComparisonState(bag, slot, link)
 	end
 	if not partnerDependent then
 		upgradeCache[link] = result
-	elseif P.weighActive then
+	elseif cacheable then
 		P.partnerCache[link] = result
 	end
 	return result
@@ -985,4 +987,5 @@ P.HasEquippedTwoHand = HasEquippedTwoHand
 P.LinkComparisonState = LinkComparisonState
 P.LinkUpgradeState = LinkUpgradeState
 P.LinkUseBlock = LinkUseBlock
+P.Score = Score
 P.ScoreDirection = ScoreDirection

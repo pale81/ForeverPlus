@@ -336,6 +336,20 @@ local function GetTargetTextOverlay(plate)
 	return overlay
 end
 
+local function IsTargetPlate(plate, unit)
+	if not UnitExists("target") then
+		return false
+	end
+	if C_NamePlate and C_NamePlate.GetNamePlateForUnit then
+		local targetPlate = C_NamePlate.GetNamePlateForUnit("target")
+		if targetPlate then
+			return plate == targetPlate
+		end
+	end
+	local same = unit and UnitIsUnit and UnitIsUnit(unit, "target")
+	return not ns.Secret(same) and same == true
+end
+
 -- The plate of the target (when it is in range and has one).
 local function TargetPlate()
 	if QoL.db.nameplatesTargetFull and UnitExists("target") then
@@ -357,7 +371,7 @@ local function FadePlate(plate, alpha)
 		if activeTextPlates[plate] then
 			plate.UnitFrame:SetAlpha(0)
 			local overlay = targetTextOverlays[plate]
-			if overlay then
+			if overlay and overlay:IsShown() then
 				overlay:SetAlpha(alpha)
 			end
 			return
@@ -411,6 +425,16 @@ local function UpdateTextPlate(plate, unit)
 	if not unit or not UnitExists(unit) or not MatchesTargetTextScope(unit) then
 		ClearTextPlate(plate)
 		return false
+	end
+	if not IsTargetPlate(plate, unit) then
+		activeTextPlates[plate] = true
+		activeTextUnitFrames[plate.UnitFrame] = plate
+		plate.UnitFrame:SetAlpha(0)
+		local overlay = targetTextOverlays[plate]
+		if overlay then
+			overlay:Hide()
+		end
+		return true
 	end
 	local name = ns.RoleplayUnitLabel(unit) or UnitName(unit)
 	if not name or ns.Secret(name) or name == "" then

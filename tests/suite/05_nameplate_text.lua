@@ -98,45 +98,55 @@
 	local enemyOv = TrackText(enemyPlate)
 	local nearbyOv = TrackText(nearbyEnemyPlate)
 
-	-- Friendly NPC: UnitFrame hidden, plain text shown in reaction colour even without being targeted.
+	-- Friendly NPC: unselected plate is hidden completely (neither bar nor text).
 	qol.db.nameplatesTargetText = true
 	qol.db.nameplatesTargetTextScope = "friendly"
 	qol.db.nameplatesFade = true
 	qol.db.nameplatesFadeAmount = 70
 	currentTarget = nil
 	qol:UpdateNameplates()
-	assert(friendlyPlate.UnitFrame.a == 0, "nearby friendly UnitFrame hidden")
-	assert(ov:IsShown() and ov.Text._text == "Nori Pridedrift", "nearby friendly overlay shown")
-	assert(math.abs(ov._a - 0.3) < 1e-6, "non-target text plate uses fade alpha")
+	assert(friendlyPlate.UnitFrame.a == 0, "unselected friendly UnitFrame hidden")
+	assert(not ov:IsShown(), "unselected friendly overlay hidden")
 	assert(enemyPlate.UnitFrame.a > 0 and not enemyOv:IsShown(), "enemies stay normal in friendly scope")
 
-	-- Targeting the friendly NPC makes its text overlay fully visible.
+	-- Targeting the friendly NPC shows its text overlay fully visible.
 	currentTarget = friendlyPlate
 	onTargetChanged()
+	assert(ov:IsShown() and ov.Text._text == "Nori Pridedrift", "targeted friendly overlay shown")
 	assert(ov._a == 1, "target text overlay fully visible")
 	assert(ov.Text._color and math.abs(ov.Text._color[2] - 0.9) < 1e-4, "friendly NPC uses reaction colour")
 	fadeAll()
-	assert(friendlyPlate.UnitFrame.a == 0 and ov._a == 1, "FadeAllPlates keeps target text UnitFrame hidden and overlay full")
+	assert(friendlyPlate.UnitFrame.a == 0 and ov:IsShown() and ov._a == 1, "FadeAllPlates keeps target text UnitFrame hidden and overlay full")
 
-	-- Friendly player uses class colour.
+	-- Deselecting hides the text overlay again while keeping UnitFrame hidden.
+	currentTarget = nil
+	onTargetChanged()
+	assert(friendlyPlate.UnitFrame.a == 0 and not ov:IsShown(), "deselecting friendly hides overlay and keeps UnitFrame hidden")
+
+	-- Friendly player uses class colour when targeted and stays hidden when unselected.
 	unitInfo.nameplate1 = { name = "Uther", friend = true, attack = false, player = true, classFile = "PALADIN" }
 	onTargetChanged()
-	assert(ov.Text._text == "Uther", "friendly player name set")
+	assert(friendlyPlate.UnitFrame.a == 0 and not ov:IsShown(), "unselected friendly player stays hidden")
+	currentTarget = friendlyPlate
+	onTargetChanged()
+	assert(ov:IsShown() and ov.Text._text == "Uther", "friendly player name set")
 	assert(ov.Text._color and math.abs(ov.Text._color[1] - 0.96) < 1e-4, "friendly player uses class colour")
 
-	-- Scope "all" converts targeted AND nearby non-target enemies to plain text.
+	-- Scope "all" shows plain text on the targeted enemy and hides unselected enemies.
 	currentTarget = enemyPlate
 	qol.db.nameplatesTargetTextScope = "all"
 	qol:UpdateNameplates()
 	assert(enemyPlate.UnitFrame.a == 0 and enemyOv:IsShown() and enemyOv._a == 1, "target enemy shown as full text in all scope")
-	assert(nearbyEnemyPlate.UnitFrame.a == 0 and nearbyOv:IsShown() and nearbyOv.Text._text == "Trogg", "nearby enemy also shown as text in all scope")
-	assert(math.abs(nearbyOv._a - 0.3) < 1e-6, "nearby non-target enemy text uses fade alpha")
+	assert(nearbyEnemyPlate.UnitFrame.a == 0 and not nearbyOv:IsShown(), "unselected nearby enemy hidden in all scope")
 
-	-- Newly added plate in range converts immediately.
+	-- Newly added unselected plate stays hidden; targeting it shows its text immediately.
 	nearbyOv:Hide()
 	nearbyEnemyPlate.UnitFrame.a = 1
 	onPlateAdded(nil, "NAME_PLATE_UNIT_ADDED", "nameplate3")
-	assert(nearbyEnemyPlate.UnitFrame.a == 0 and nearbyOv:IsShown(), "OnPlateAdded converts nearby plate immediately")
+	assert(nearbyEnemyPlate.UnitFrame.a == 0 and not nearbyOv:IsShown(), "OnPlateAdded hides unselected plate")
+	currentTarget = nearbyEnemyPlate
+	onPlateAdded(nil, "NAME_PLATE_UNIT_ADDED", "nameplate3")
+	assert(nearbyEnemyPlate.UnitFrame.a == 0 and nearbyOv:IsShown() and nearbyOv.Text._text == "Trogg", "OnPlateAdded shows targeted plate immediately")
 
 	-- First appearance race: NAME_PLATE_UNIT_ADDED before Blizzard acquires plate.UnitFrame,
 	-- followed by NamePlateDriverFrame:OnNamePlateAdded acquiring it.
@@ -178,6 +188,7 @@
 	NamePlateDriverFrame:OnNamePlateAdded("preview")
 	onPlateAdded(nil, "NAME_PLATE_UNIT_ADDED", "nameplate5")
 	assert(not overlays[freshPlate], "before AcquireUnitFrame no overlay yet")
+	currentTarget = freshPlate
 	NamePlateDriverFrame:OnNamePlateAdded("nameplate5")
 	assert(freshUF.a == 0 and overlays[freshPlate] and overlays[freshPlate]:IsShown(),
 		"post-hook on NamePlateDriverFrame:OnNamePlateAdded hides fresh UnitFrame on first appearance")
@@ -186,6 +197,7 @@
 	C_NamePlate.GetNamePlateForUnit = oldGetForUnit
 
 	-- Secret name keeps normal plate instead of blank text.
+	currentTarget = enemyPlate
 	unitInfo.nameplate2.name = "__SECRET__"
 	onTargetChanged()
 	assert(not enemyOv:IsShown(), "secret name hides overlay")
@@ -220,8 +232,14 @@
 	assert(not badTokenCalled, "UNIT_FACTION/UNIT_NAME_UPDATE skips party/raid tokens")
 	C_NamePlate.GetNamePlateForUnit = prevGetPlate
 
-	-- CompactUnitFrame_UpdateCenterStatusIcon alpha reset on grouped friendly players is immediately re-hidden.
+	-- CompactUnitFrame_UpdateCenterStatusIcon alpha reset on grouped friendly players is immediately re-hidden (targeted and unselected).
 	local enforce = uv(uv(qol.UpdateNameplates, "EnsureNamePlateDriverHook"), "EnforceTextUnitFrame")
+	currentTarget = nil
+	onTargetChanged()
+	assert(friendlyPlate.UnitFrame.a == 0 and not ov:IsShown(), "unselected friendly player hidden before range update")
+	friendlyPlate.UnitFrame.a = 0.55 -- simulates CompactUnitFrame_UpdateInRange / UpdateCenterStatusIcon
+	enforce(friendlyPlate.UnitFrame)
+	assert(friendlyPlate.UnitFrame.a == 0, "EnforceTextUnitFrame re-hides unselected UnitFrame after Blizzard alpha reset")
 	currentTarget = friendlyPlate
 	onTargetChanged()
 	assert(friendlyPlate.UnitFrame.a == 0, "friendly player hidden before range update")

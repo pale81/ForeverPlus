@@ -253,6 +253,92 @@ local function StartReveal(view, fs, text, top)
 	ns.SetUpdate(P.bubble, "Dialog: text reveal", RevealStep)
 end
 
+local TOOLTIP_GAP = 4
+local TOOLTIP_PAD = 8
+
+local function SafeNumber(fn, object)
+	if not fn then return nil end
+	local ok, value = pcall(fn, object)
+	if not ok then return nil end
+	return ns.Number(value)
+end
+
+local function PlaceTooltip(owner, tooltip)
+	local uiScale = SafeNumber(UIParent and UIParent.GetEffectiveScale, UIParent) or 1
+	if uiScale <= 0 then uiScale = 1 end
+	local screenW = SafeNumber(UIParent and UIParent.GetWidth, UIParent)
+	local screenH = SafeNumber(UIParent and UIParent.GetHeight, UIParent)
+	local tipScale = SafeNumber(tooltip.GetEffectiveScale, tooltip) or uiScale
+	if tipScale <= 0 then tipScale = uiScale end
+	local tipRatio = tipScale / uiScale
+	local tipW = (SafeNumber(tooltip.GetWidth, tooltip) or 0) * tipRatio
+	local tipH = (SafeNumber(tooltip.GetHeight, tooltip) or 0) * tipRatio
+
+	local left = SafeNumber(owner.GetLeft, owner)
+	local right = SafeNumber(owner.GetRight, owner)
+	local top = SafeNumber(owner.GetTop, owner)
+	local ownerScale = SafeNumber(owner.GetEffectiveScale, owner) or uiScale
+	if left and right and top then
+		local ownerRatio = ownerScale / uiScale
+		left = left * ownerRatio
+		right = right * ownerRatio
+		top = top * ownerRatio
+	else
+		-- Bubble hangs on a restricted nameplate: fall back to the cursor that triggered OnEnter.
+		local ok, cx, cy = pcall(GetCursorPosition)
+		if ok then
+			cx, cy = ns.Number(cx), ns.Number(cy)
+			if cx and cy then
+				left = cx / uiScale
+				right = left
+				top = cy / uiScale
+			end
+		end
+	end
+
+	local toLeft = false
+	if screenW and screenW > 0 and right and left and tipW > 0 then
+		if right + TOOLTIP_GAP + tipW > screenW - TOOLTIP_PAD and left - TOOLTIP_GAP - tipW >= TOOLTIP_PAD then
+			toLeft = true
+		end
+	end
+
+	local yOff = 0
+	if screenH and screenH > 0 and top and tipH > 0 then
+		local clampedTop = top
+		if clampedTop - tipH < TOOLTIP_PAD then
+			clampedTop = TOOLTIP_PAD + tipH
+		end
+		if clampedTop > screenH - TOOLTIP_PAD then
+			clampedTop = screenH - TOOLTIP_PAD
+		end
+		yOff = (clampedTop - top) / tipRatio
+	end
+
+	tooltip:ClearAllPoints()
+	if toLeft then
+		tooltip:SetPoint("TOPRIGHT", owner, "TOPLEFT", -TOOLTIP_GAP, yOff)
+	else
+		tooltip:SetPoint("TOPLEFT", owner, "TOPRIGHT", TOOLTIP_GAP, yOff)
+	end
+end
+
+-- Bubble tooltips grow downward beside their row and shift into the screen (ANCHOR_RIGHT grows upward and
+-- clips past the top edge when anchored to a nameplate-attached bubble).
+function Dialog.ShowTooltip(owner, fill)
+	if not owner or not GameTooltip then return end
+	GameTooltip:SetOwner(owner, "ANCHOR_NONE")
+	if GameTooltip.SetClampedToScreen then
+		pcall(GameTooltip.SetClampedToScreen, GameTooltip, true)
+	end
+	GameTooltip:ClearAllPoints()
+	if fill then
+		fill(GameTooltip)
+	end
+	GameTooltip:Show()
+	PlaceTooltip(owner, GameTooltip)
+end
+
 -- For the Dialog*.lua files loaded after this one.
 P.BLOCK_GAP = BLOCK_GAP
 P.BOOK_RIM = BOOK_RIM

@@ -39,9 +39,9 @@ local function CreateBasketOverflow(frame)
 	local hover = CreateFrame("Frame", nil, frame)
 	hover:SetMouseMotionEnabled(true)
 	hover:SetScript("OnEnter", ns.Measured("Dialog: basket tooltip", function(self)
-		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-		GameTooltip:AddLine(self.total, 1, 1, 1, true)
-		GameTooltip:Show()
+		Dialog.ShowTooltip(self, function(tooltip)
+			tooltip:AddLine(self.total, 1, 1, 1, true)
+		end)
 	end))
 	local hideTooltip = ns.Measured("Dialog: basket tooltip hide", function(self)
 		if GameTooltip:IsOwned(self) then
@@ -237,9 +237,7 @@ local function CreateRow(frame)
 		-- A group heading of the merchant list is no ware: no light under the mouse.
 		button.Highlight:SetShown(not button.header)
 		if button.tooltip then
-			GameTooltip:SetOwner(button, "ANCHOR_RIGHT")
-			button.tooltip(GameTooltip)
-			GameTooltip:Show()
+			Dialog.ShowTooltip(button, button.tooltip)
 		end
 	end)
 	row:SetScript("OnLeave", function(button)
@@ -299,9 +297,7 @@ local function CreateItem(frame)
 	item.Chosen:Hide()
 	item:SetScript("OnEnter", function(self)
 		if self.tooltip then
-			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-			self.tooltip(GameTooltip)
-			GameTooltip:Show()
+			Dialog.ShowTooltip(self, self.tooltip)
 		end
 	end)
 	item:SetScript("OnLeave", GameTooltip_Hide)
@@ -324,9 +320,7 @@ local function CreateButton(frame)
 	-- Some buttons explain themselves (the total price of "train all").
 	button:SetScript("OnEnter", function(self)
 		if self.tooltip then
-			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-			self.tooltip(GameTooltip)
-			GameTooltip:Show()
+			Dialog.ShowTooltip(self, self.tooltip)
 		end
 	end)
 	button:SetScript("OnLeave", GameTooltip_Hide)

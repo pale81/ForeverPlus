@@ -68,7 +68,7 @@ local function CreateTab(header, key)
 	tab.Underline:SetHeight(1)
 	tab.Underline:SetPoint("BOTTOMLEFT", 3, 0)
 	tab.Underline:SetPoint("BOTTOMRIGHT", -3, 0)
-	tab:SetScript("OnClick", function()
+	tab:SetScript("OnClick", ns.Measured("Quests: tracker tab", function()
 		local world, instance = TabCounts()
 		if (key == "instance" and instance or world) == 0 then
 			ns.Print(key == "instance" and L.QUESTS_TAB_EMPTY_INSTANCE or L.QUESTS_TAB_EMPTY_WORLD)
@@ -79,7 +79,7 @@ local function CreateTab(header, key)
 			P.UpdateTabs(world, instance)
 		end
 		P.SortTracker(true)
-	end)
+	end))
 	return tab
 end
 
@@ -116,13 +116,13 @@ local function CreateSortButton()
 		icon:SetTexture([[Interface\ChatFrame\ChatFrameExpandArrow]])
 	end
 	button:SetHighlightAtlas("ui-questtrackerbutton-yellow-highlight", "ADD")
-	button:SetScript("OnClick", ShowSortMenu)
-	button:SetScript("OnEnter", function(self)
+	button:SetScript("OnClick", ns.Measured("Quests: sort menu", ShowSortMenu))
+	button:SetScript("OnEnter", ns.Measured("Quests: sort tooltip", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_LEFT")
 		GameTooltip_SetTitle(GameTooltip, L.QUESTS_SORT)
 		GameTooltip_AddNormalLine(GameTooltip, L["QUESTS_SORT_" .. Quests.db.trackerSort])
 		GameTooltip:Show()
-	end)
+	end))
 	button:SetScript("OnLeave", GameTooltip_Hide)
 
 	-- Only quests that are ready to be turned in; the same setting as in the options.
@@ -133,15 +133,15 @@ local function CreateSortButton()
 	readyButton.Icon:SetAllPoints()
 	readyButton.Icon:SetAtlas("common-icon-checkmark")
 	readyButton:SetHighlightAtlas("ui-questtrackerbutton-yellow-highlight", "ADD")
-	readyButton:SetScript("OnClick", function()
+	readyButton:SetScript("OnClick", ns.Measured("Quests: ready toggle", function()
 		ns.SetOption("Quests", "readyOnly", not Quests.db.readyOnly)
-	end)
-	readyButton:SetScript("OnEnter", function(self)
+	end))
+	readyButton:SetScript("OnEnter", ns.Measured("Quests: ready tooltip", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_LEFT")
 		GameTooltip_SetTitle(GameTooltip, L.QUESTS_READY_ONLY)
 		GameTooltip_AddNormalLine(GameTooltip, Quests.db.readyOnly and L.QUESTS_READY_ON or L.QUESTS_READY_OFF)
 		GameTooltip:Show()
-	end)
+	end))
 	readyButton:SetScript("OnLeave", GameTooltip_Hide)
 
 	tabs = { world = CreateTab(header, "world"), instance = CreateTab(header, "instance") }
@@ -351,7 +351,7 @@ local function MarkQuestLog()
 			elseif mode == "COLOR" then
 				if not hookedTitles[button] then
 					hookedTitles[button] = true
-					button:HookScript("OnLeave", RecolorTitle)
+					button:HookScript("OnLeave", ns.Measured("Quests: recolor title", RecolorTitle))
 				end
 				RecolorTitle(button)
 			end

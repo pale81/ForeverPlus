@@ -583,11 +583,11 @@ function ProfessionPlan.HookList()
 	-- Blizzard builds a new list on every change (learned recipe, filter, skill): ours is added to each.
 	hooksecurefunc(box, "SetDataProvider", ns.Measured("ProfessionPlan: list", Inject))
 	ScrollUtil.AddAcquiredFrameCallback(box, ns.Measured("ProfessionPlan: acquired row", OnAcquired), ProfessionPlan)
-	box:HookScript("OnHide", function()
+	box:HookScript("OnHide", ns.Measured("ProfessionPlan: list hide", function()
 		if CancelScan() then
 			refreshOnShow = true
 		end
-	end)
+	end))
 	box:HookScript("OnShow", ns.Measured("ProfessionPlan: list show", function()
 		if refreshOnShow then
 			Inject()
@@ -684,11 +684,11 @@ local function OnRecipeRowInit(button, node)
 		button:HookScript("OnShow", ns.Measured("ProfessionPlan: show recipe arrow", function(self)
 			QueueRecipeArrow(self, self.Label)
 		end))
-		button:HookScript("OnMouseUp", function(self, mouseButton)
+		button:HookScript("OnMouseUp", ns.Measured("ProfessionPlan: preview recipe", function(self, mouseButton)
 			if mouseButton == "LeftButton" and ns.RecipePreviewOn() and IsModifiedClick("DRESSUP") then
 				ns.TryOnRecipe(PreviewLink(self))
 			end
-		end)
+		end))
 	end
 	QueueRecipeArrow(button, button.Label)
 end

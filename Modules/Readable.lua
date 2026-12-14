@@ -246,9 +246,9 @@ local function PageButton(parent, forward)
 	button:SetNormalTexture([[Interface\Buttons\UI-SpellbookIcon-]] .. name .. "-Up")
 	button:SetPushedTexture([[Interface\Buttons\UI-SpellbookIcon-]] .. name .. "-Down")
 	button:SetHighlightTexture([[Interface\Buttons\UI-Common-MouseHilight]], "ADD")
-	button:SetScript("OnClick", function()
+	button:SetScript("OnClick", ns.Measured("Readable: turn page", function()
 		Readable.Turn(forward)
-	end)
+	end))
 	return button
 end
 
@@ -334,10 +334,10 @@ local function CreateView()
 	-- Esc closes it: own pages have no window of the game behind them (a text of the game closes its window on
 	-- the same key).
 	tinsert(UISpecialFrames, "ForeverPlusReadable")
-	frame:SetScript("OnHide", function()
+	frame:SetScript("OnHide", ns.Measured("Readable: hide", function()
 		dim:Hide()
 		ClearBook()
-	end)
+	end))
 	ns.FadeIn(frame, 0.25)
 	frame.Shadow = frame:CreateTexture(nil, "BACKGROUND", nil, -8)
 	frame.Shadow:SetTexture(MEDIA .. "shadow")
@@ -405,7 +405,7 @@ local function CreateView()
 		frame.QuestButtons[index] = button
 	end
 	-- Right click closes; in a book a click on the left page turns back, on the right page forward.
-	frame:SetScript("OnMouseUp", function(self, button)
+	frame:SetScript("OnMouseUp", ns.Measured("Readable: click", function(self, button)
 		if button == "RightButton" then
 			Readable.Close()
 		elseif self.look == "BOOK" and not questView then
@@ -413,7 +413,7 @@ local function CreateView()
 			local center = ns.Number(self:GetCenter(), 0)
 			Readable.Turn(x > center)
 		end
-	end)
+	end))
 	return frame
 end
 

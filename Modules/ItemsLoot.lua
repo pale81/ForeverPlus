@@ -494,7 +494,7 @@ local function CreateDestroyDialog()
 	frame.Accept:SetSize(150, 22)
 	frame.Accept:SetPoint("BOTTOMRIGHT", frame, "BOTTOM", -4, 12)
 	frame.Accept:SetText(L.ITEMS_DESTROY_PICKUP)
-	frame.Accept:SetScript("OnClick", function()
+	frame.Accept:SetScript("OnClick", ns.Measured("Items: destroy pickup", function()
 		local entry = frame.entry
 		frame:Hide()
 		-- Only if that slot still holds the offered item (the bags may have changed).
@@ -503,7 +503,7 @@ local function CreateDestroyDialog()
 			ClearCursor()
 			C_Container.PickupContainerItem(entry.bag, entry.slot)
 		end
-	end)
+	end))
 	frame.Cancel = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
 	frame.Cancel:SetSize(150, 22)
 	frame.Cancel:SetPoint("BOTTOMLEFT", frame, "BOTTOM", 4, 12)

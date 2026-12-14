@@ -30,12 +30,12 @@ function ns.FadeIn(frame, duration)
 	alpha:SetDuration(duration or 0.25)
 	alpha:SetSmoothing("OUT")
 	group:SetToFinalAlpha(true)
-	frame:HookScript("OnShow", function()
+	frame:HookScript("OnShow", ns.Measured("Widgets: fade in", function()
 		group:Stop()
 		if not (ns.db and ns.db.fadeIn == false) then
 			group:Play()
 		end
-	end)
+	end))
 	return group
 end
 
@@ -396,13 +396,13 @@ local function CreatePopup(name)
 			self:Hide()
 		end
 	end))
-	popup:HookScript("OnShow", function(self)
+	popup:HookScript("OnShow", ns.Measured("Popup: show", function(self)
 		self:RegisterEvent("GLOBAL_MOUSE_DOWN")
-	end)
-	popup:SetScript("OnHide", function(self)
+	end))
+	popup:SetScript("OnHide", ns.Measured("Popup: hide", function(self)
 		self:UnregisterEvent("GLOBAL_MOUSE_DOWN")
 		self.owner, self.build = nil, nil
-	end)
+	end))
 	ns.SetUpdate(popup, "Popup: update", function(self)
 		if self.owner and not self.owner:IsVisible() then
 			self:Hide()

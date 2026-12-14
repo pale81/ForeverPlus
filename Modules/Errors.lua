@@ -238,15 +238,15 @@ local function CreateWindow()
 	end)
 	frame.Next = CreateNavButton(frame, "Next")
 	frame.Next:SetPoint("LEFT", frame.IndexLabel, "RIGHT", 6, 0)
-	frame.Next:SetScript("OnClick", function()
+	frame.Next:SetScript("OnClick", ns.Measured("Errors: next", function()
 		ShowIndex(frame.index + 1)
-	end)
+	end))
 
 	local copy = CreateFrame("Button", nil, frame)
 	copy:SetSize(22, 22)
 	copy:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -12, -32)
 	ns.StyleCopyButton(copy)
-	copy:SetScript("OnClick", SelectAll)
+	copy:SetScript("OnClick", ns.Measured("Errors: copy", SelectAll))
 	copy:SetScript("OnEnter", function(self)
 		ns.SetCopyHot(self, true)
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -264,12 +264,12 @@ local function CreateWindow()
 	issue:SetSize(120, 22)
 	issue:SetPoint("RIGHT", copy, "LEFT", -6, 0)
 	issue:SetText(L.ERRORS_ISSUE)
-	issue:SetScript("OnClick", function()
+	issue:SetScript("OnClick", ns.Measured("Errors: issue link", function()
 		local entry = frame.list and frame.list[frame.index]
 		if entry then
 			ns.ShowEditWindow("ErrorIssue", L.ERRORS_ISSUE_TITLE, IssueUrl(entry), CLOSE, function() end, L.ERRORS_ISSUE_HINT)
 		end
-	end)
+	end))
 	issue:SetScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 		GameTooltip_SetTitle(GameTooltip, L.ERRORS_ISSUE)
@@ -391,7 +391,7 @@ local function CreateButton()
 	fade:SetDuration(0.8)
 	b.Pulse = pulse
 
-	b:SetScript("OnClick", function(self, mouseButton)
+	b:SetScript("OnClick", ns.Measured("Errors: button click", function(self, mouseButton)
 		if IsShiftKeyDown() then
 			ReloadUI()
 		elseif mouseButton == "RightButton" then
@@ -399,8 +399,8 @@ local function CreateButton()
 		else
 			Errors:ShowMenu(self)
 		end
-	end)
-	b:SetScript("OnEnter", function(self)
+	end))
+	b:SetScript("OnEnter", ns.Measured("Errors: button tooltip", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_LEFT")
 		GameTooltip_SetTitle(GameTooltip, L.ERRORS_TITLE)
 		GameTooltip_AddNormalLine(GameTooltip, L.ERRORS_COUNT:format(#entries))
@@ -408,7 +408,7 @@ local function CreateButton()
 		GameTooltip_AddInstructionLine(GameTooltip, L.ERRORS_CLEAR_HINT)
 		GameTooltip_AddInstructionLine(GameTooltip, L.ERRORS_RELOAD_HINT)
 		GameTooltip:Show()
-	end)
+	end))
 	b:SetScript("OnLeave", GameTooltip_Hide)
 	return b
 end

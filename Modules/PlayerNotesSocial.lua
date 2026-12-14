@@ -117,7 +117,7 @@ local function CreateList()
 	scrollBar:SetPoint("BOTTOMLEFT", list, "BOTTOMRIGHT", 4, 0)
 	local view = CreateScrollBoxListLinearView()
 	view:SetElementExtent(24)
-	view:SetElementInitializer("SocialUIIgnoreListEntryTemplate", InitializeRow)
+	view:SetElementInitializer("SocialUIIgnoreListEntryTemplate", ns.Measured("PlayerNotes: init social row", InitializeRow))
 	ScrollUtil.InitScrollBoxListWithScrollBar(list, scrollBar, view)
 	panel.List = list
 

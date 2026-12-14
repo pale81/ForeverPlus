@@ -149,11 +149,11 @@ local function HookTab(tab)
 		return
 	end
 	hookedTabs[tab] = true
-	tab:HookScript("OnMouseUp", function(_, mouseButton)
+	tab:HookScript("OnMouseUp", ns.Measured("Chat: language click", function(_, mouseButton)
 		if mouseButton == "MiddleButton" and Chat.db.languageClick then
 			NextLanguage()
 		end
-	end)
+	end))
 end
 
 ---------------------------------------------------------------------------
@@ -551,16 +551,16 @@ local function CreateCopyButton(chatFrame)
 	button:SetPoint("TOPRIGHT", chatFrame.Background or chatFrame, "TOPRIGHT", -24, -2)
 	button:SetFrameLevel(chatFrame:GetFrameLevel() + 5)
 	ns.StyleCopyButton(button)
-	button:SetScript("OnClick", function()
+	button:SetScript("OnClick", ns.Measured("Chat: copy click", function()
 		Chat:CopyChat(chatFrame)
-	end)
-	button:SetScript("OnEnter", function(self)
+	end))
+	button:SetScript("OnEnter", ns.Measured("Chat: copy tooltip", function(self)
 		ns.SetCopyHot(self, true)
 		GameTooltip:SetOwner(self, "ANCHOR_LEFT")
 		GameTooltip_SetTitle(GameTooltip, L.CHAT_COPY)
 		GameTooltip_AddInstructionLine(GameTooltip, L.CHAT_COPY_CLICK)
 		GameTooltip:Show()
-	end)
+	end))
 	button:SetScript("OnLeave", function(self)
 		ns.SetCopyHot(self, false)
 		GameTooltip_Hide()

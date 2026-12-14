@@ -615,12 +615,12 @@ local function CreateBagButton(parent)
 		GameTooltip:Show()
 	end))
 	button:SetScript("OnLeave", GameTooltip_Hide)
-	button:SetScript("OnHide", function(self)
+	button:SetScript("OnHide", ns.Measured("BankView: button hide", function(self)
 		HideOwnedTooltip(self)
 		if self == owner then
 			window:Hide()
 		end
-	end)
+	end))
 	buttons[#buttons + 1] = button
 end
 

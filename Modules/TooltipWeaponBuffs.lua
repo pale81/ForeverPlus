@@ -198,13 +198,17 @@ function P.OnWeaponBuffAura(tooltip, tooltipData)
 	local info = tooltip.GetPrimaryTooltipInfo and tooltip:GetPrimaryTooltipInfo()
 	local args, getter = P.WeaponBuffAuraArgs(info)
 	local id = args and ns.Number(args[2])
-	if not id then return end
-	local aura
+	if not id or ns.AurasAreSecret() or not C_UnitAuras then return end
+	local ok, aura
 	if getter == "GetUnitAuraByAuraInstanceID" or getter == "GetUnitBuffByAuraInstanceID" then
-		aura = C_UnitAuras.GetAuraDataByAuraInstanceID("player", id)
+		if type(C_UnitAuras.GetAuraDataByAuraInstanceID) == "function" then
+			ok, aura = pcall(C_UnitAuras.GetAuraDataByAuraInstanceID, "player", id)
+		end
 	elseif getter == "GetUnitAura" or getter == "GetUnitBuff" then
-		aura = C_UnitAuras.GetAuraDataByIndex("player", id, args[3] or "HELPFUL")
+		if type(C_UnitAuras.GetAuraDataByIndex) == "function" then
+			ok, aura = pcall(C_UnitAuras.GetAuraDataByIndex, "player", id, args[3] or "HELPFUL")
+		end
 	end
-	local spellID = type(aura) == "table" and not IsSecretData(aura) and ns.Number(aura.spellId)
+	local spellID = ok and type(aura) == "table" and not IsSecretData(aura) and ns.Number(aura.spellId)
 	if spellID then SpellEffect(tooltip, spellID, true) end
 end

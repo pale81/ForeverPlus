@@ -849,6 +849,31 @@
 	assert(_G.ForeverPlusConsumeMacrosButton, "Supply button created directly inside MacroFrame")
 	assert(pickedUp == nil, "no macro picked up until clicked")
 
+	-- 9. Secret auras never raise Lua errors in ReadActiveBuffs or HasItemBuff.
+	do
+		local savedSecrets = rawget(_G, "C_Secrets")
+		local savedGetByIdx, savedGetBySpell = C_UnitAuras.GetAuraDataByIndex, C_UnitAuras.GetPlayerAuraBySpellID
+		local auraCalls = 0
+		C_UnitAuras.GetAuraDataByIndex = function()
+			auraCalls = auraCalls + 1
+			error("GetAuraDataByIndex(): Auras cannot be accessed when secret while tainted by 'ForeverPlus'")
+		end
+		C_UnitAuras.GetPlayerAuraBySpellID = function()
+			auraCalls = auraCalls + 1
+			error("GetPlayerAuraBySpellID(): Auras cannot be accessed when secret while tainted by 'ForeverPlus'")
+		end
+		C_Secrets = { ShouldAurasBeSecret = function() return true end }
+		local okSecret = pcall(Mod.UpdateNow, false)
+		assert(okSecret and auraCalls == 0,
+			"ConsumeMacros skips C_UnitAuras completely while C_Secrets.ShouldAurasBeSecret() is true")
+		C_Secrets = { ShouldAurasBeSecret = function() return false end }
+		local okRace, buffsRace = pcall(ns.ConsumeMacrosPrivate.ReadActiveBuffs)
+		assert(okRace and buffsRace and buffsRace.secret == true,
+			"ReadActiveBuffs catches secret-aura errors even if ShouldAurasBeSecret returned false")
+		C_Secrets = savedSecrets
+		C_UnitAuras.GetAuraDataByIndex, C_UnitAuras.GetPlayerAuraBySpellID = savedGetByIdx, savedGetBySpell
+	end
+
 	-- Restore harness globals and module defaults.
 	Mod.db.enabled = false
 	Mod.OnOptionChanged(Mod, "enabled", false)

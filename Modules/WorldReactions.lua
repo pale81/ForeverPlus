@@ -411,12 +411,8 @@ end
 -- Campfire detection (Cozy Fire aura 7353 + tracked campfire proximity)
 ---------------------------------------------------------------------------
 
-local function AurasAreSecret()
-	return C_Secrets and C_Secrets.ShouldAurasBeSecret and C_Secrets.ShouldAurasBeSecret() or false
-end
-
 local function ScanCozyFireAura()
-	if not C_UnitAuras or AurasAreSecret() then
+	if not C_UnitAuras or ns.AurasAreSecret() then
 		return nil
 	end
 	if C_UnitAuras.GetPlayerAuraBySpellID then

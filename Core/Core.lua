@@ -96,6 +96,15 @@ function ns.Secret(value)
 	return issecretvalue and issecretvalue(value) or false
 end
 
+-- Whether aura queries are currently restricted by the client's secret-value rules.
+function ns.AurasAreSecret()
+	if not (C_Secrets and type(C_Secrets.ShouldAurasBeSecret) == "function") then
+		return false
+	end
+	local ok, secret = pcall(C_Secrets.ShouldAurasBeSecret)
+	return not ok or ns.Secret(secret) or secret == true
+end
+
 -- The page of a quest, an item, an NPC … on Wowhead (its WoW Forever part) in the language of the client.
 function ns.WowheadURL(kind, id)
 	local locale = ({ deDE = "de/", frFR = "fr/", esES = "es/", esMX = "mx/", ptBR = "pt/", ruRU = "ru/", koKR = "ko/",

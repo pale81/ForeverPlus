@@ -274,14 +274,22 @@ P.ReadZoneContext = ReadZoneContext
 
 local function ReadActiveBuffs()
 	local spellIDs, names = {}, {}
+	if ns.AurasAreSecret() then
+		return { spellIDs = spellIDs, names = names, secret = true }
+	end
 	if C_UnitAuras and type(C_UnitAuras.GetAuraDataByIndex) == "function" then
 		for index = 1, 40 do
-			local aura = C_UnitAuras.GetAuraDataByIndex("player", index, "HELPFUL")
+			local ok, aura = pcall(C_UnitAuras.GetAuraDataByIndex, "player", index, "HELPFUL")
+			if not ok then
+				return { spellIDs = spellIDs, names = names, secret = true }
+			end
 			if not aura then break end
-			local sid = ns.Number(aura.spellId)
-			if sid then spellIDs[sid] = true end
-			local name = PlainString(aura.name)
-			if name then names[Normalize(name)] = true end
+			if not ns.Secret(aura) and type(aura) == "table" then
+				local sid = ns.Number(aura.spellId)
+				if sid then spellIDs[sid] = true end
+				local name = PlainString(aura.name)
+				if name then names[Normalize(name)] = true end
+			end
 		end
 	end
 	return { spellIDs = spellIDs, names = names }
@@ -289,11 +297,13 @@ end
 P.ReadActiveBuffs = ReadActiveBuffs
 
 local function HasAnySpell(buffs, spellSet)
+	local canQuery = not buffs.secret and not ns.AurasAreSecret()
+		and C_UnitAuras and type(C_UnitAuras.GetPlayerAuraBySpellID) == "function"
 	for sid in pairs(spellSet) do
 		if buffs.spellIDs[sid] then return true end
-		if C_UnitAuras and type(C_UnitAuras.GetPlayerAuraBySpellID) == "function" then
+		if canQuery then
 			local ok, aura = pcall(C_UnitAuras.GetPlayerAuraBySpellID, sid)
-			if ok and aura then return true end
+			if ok and aura and not ns.Secret(aura) then return true end
 		end
 	end
 	return false
@@ -312,9 +322,10 @@ local function HasItemBuff(item, buffs)
 	if not buffs then return false end
 	if item.spellID then
 		if buffs.spellIDs[item.spellID] then return true end
-		if C_UnitAuras and type(C_UnitAuras.GetPlayerAuraBySpellID) == "function" then
+		if not buffs.secret and not ns.AurasAreSecret()
+			and C_UnitAuras and type(C_UnitAuras.GetPlayerAuraBySpellID) == "function" then
 			local ok, aura = pcall(C_UnitAuras.GetPlayerAuraBySpellID, item.spellID)
-			if ok and aura then return true end
+			if ok and aura and not ns.Secret(aura) then return true end
 		end
 	end
 	if item.spellName and buffs.names[Normalize(item.spellName)] then

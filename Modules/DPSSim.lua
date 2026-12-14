@@ -64,8 +64,9 @@ local function EquipmentKey()
 end
 
 local function BuffKey()
-	local auras = C_UnitAuras.GetUnitAuras("player", "HELPFUL")
-	if type(auras) ~= "table" or ns.Secret(auras) then return end
+	if ns.AurasAreSecret() or not (C_UnitAuras and type(C_UnitAuras.GetUnitAuras) == "function") then return end
+	local ok, auras = pcall(C_UnitAuras.GetUnitAuras, "player", "HELPFUL")
+	if not ok or type(auras) ~= "table" or ns.Secret(auras) then return end
 	local parts = {}
 	for _, aura in ipairs(auras) do
 		if ns.Secret(aura) then return end

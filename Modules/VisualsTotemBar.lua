@@ -227,8 +227,8 @@ do
 		end
 		local icons = {}
 		if C_UnitAuras.GetUnitAuras then
-			local auras = C_UnitAuras.GetUnitAuras("player", "HELPFUL")
-			if type(auras) ~= "table" or ns.Secret(auras) then
+			local ok, auras = pcall(C_UnitAuras.GetUnitAuras, "player", "HELPFUL")
+			if not ok or type(auras) ~= "table" or ns.Secret(auras) then
 				return nil
 			end
 			for _, aura in ipairs(auras) do
@@ -241,7 +241,10 @@ do
 		elseif C_UnitAuras.GetAuraDataByIndex then
 			local index = 1
 			while true do
-				local aura = C_UnitAuras.GetAuraDataByIndex("player", index, "HELPFUL")
+				local ok, aura = pcall(C_UnitAuras.GetAuraDataByIndex, "player", index, "HELPFUL")
+				if not ok then
+					return nil
+				end
 				if not aura then
 					break
 				end

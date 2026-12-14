@@ -198,24 +198,24 @@ local function CreateMenu()
 	menu.PortalLine:SetColorTexture(1, 0.82, 0, 0.35)
 	menu.PortalLine:SetHeight(1)
 	rows = {}
-	menu:SetScript("OnEvent", function(self)
+	menu:SetScript("OnEvent", ns.Measured("Teleports: outside click", function(self)
 		if not self:IsMouseOver() and not (Teleports.trigger and Teleports.trigger:IsMouseOver()) then
 			self:Hide()
 		end
-	end)
-	menu:HookScript("OnShow", function(self)
+	end))
+	menu:HookScript("OnShow", ns.Measured("Teleports: menu show", function(self)
 		self:RegisterEvent("GLOBAL_MOUSE_DOWN")
 		if Teleports.db.cooldowns and not ticker then
 			ticker = ns.NewTicker("Teleports: cooldowns", 1, UpdateCooldowns)
 		end
-	end)
-	menu:HookScript("OnHide", function(self)
+	end))
+	menu:HookScript("OnHide", ns.Measured("Teleports: menu hide", function(self)
 		self:UnregisterEvent("GLOBAL_MOUSE_DOWN")
 		if ticker then
 			ticker:Cancel()
 			ticker = nil
 		end
-	end)
+	end))
 end
 
 function Teleports:ShowMenu()

@@ -389,26 +389,26 @@ function Quests.HookWowheadMenus()
 		return
 	end
 	-- The tracker's menu carries no quest: it is the block under the mouse (OnBlockHeaderEnter).
-	Menu.ModifyMenu("MENU_QUEST_OBJECTIVE_TRACKER", function(_, rootDescription)
+	Menu.ModifyMenu("MENU_QUEST_OBJECTIVE_TRACKER", ns.Measured("Quests: tracker menu", function(_, rootDescription)
 		Quests.AddWowheadEntry(rootDescription, Quests.hoveredQuest)
-	end)
+	end))
 	-- The quest log's menu belongs to the title button, which holds the quest (the waypoint menu with the same
 	-- tag has none and gets no entry).
-	Menu.ModifyMenu("MENU_QUEST_MAP_LOG_TITLE", function(owner, rootDescription)
+	Menu.ModifyMenu("MENU_QUEST_MAP_LOG_TITLE", ns.Measured("Quests: log menu", function(owner, rootDescription)
 		Quests.AddWowheadEntry(rootDescription, type(owner) == "table" and owner.questID)
-	end)
+	end))
 end
 
 local function HookPreview()
 	for _, tracker in ipairs({ QuestObjectiveTracker or false, CampaignQuestObjectiveTracker or false }) do
 		if tracker and tracker.OnBlockHeaderEnter then
-			hooksecurefunc(tracker, "OnBlockHeaderEnter", function(_, block)
+			hooksecurefunc(tracker, "OnBlockHeaderEnter", ns.Measured("Quests: hover tracker", function(_, block)
 				Quests.hoveredQuest = block and block.id
-			end)
+			end))
 		end
 		if tracker and tracker.OnBlockHeaderEnter and tracker.OnBlockHeaderLeave then
 			hooksecurefunc(tracker, "OnBlockHeaderEnter", ns.Measured("Quests: tracker preview", OnHeaderEnter))
-			hooksecurefunc(tracker, "OnBlockHeaderLeave", ns.QuestPreview.Hide)
+			hooksecurefunc(tracker, "OnBlockHeaderLeave", ns.Measured("Quests: tracker preview hide", ns.QuestPreview.Hide))
 		end
 	end
 end
@@ -450,11 +450,11 @@ function Quests:OnLogin()
 		hooksecurefunc("QuestMapFrame_ShowQuestDetails", ns.Measured("Quests: Forever watermark", UpdateWatermark))
 	end
 	if QuestMapFrame and QuestMapFrame.DetailsFrame then
-		QuestMapFrame.DetailsFrame:HookScript("OnHide", function()
+		QuestMapFrame.DetailsFrame:HookScript("OnHide", ns.Measured("Quests: hide watermark", function()
 			if watermark then
 				watermark:Hide()
 			end
-		end)
+		end))
 	end
 	ns.OnAddOnLoaded("Blizzard_ObjectiveTracker", function()
 		if QuestObjectiveTracker and QuestObjectiveTracker.Update then

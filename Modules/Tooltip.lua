@@ -224,7 +224,7 @@ local function ColorBorder(tooltip, data)
 	end
 	if not defaultBorder[tooltip] then
 		defaultBorder[tooltip] = { nineSlice:GetBorderColor() }
-		tooltip:HookScript("OnTooltipCleared", ResetBorder)
+		tooltip:HookScript("OnTooltipCleared", ns.Measured("Tooltip: reset border", ResetBorder))
 	end
 	local quality = C_Item.GetItemQualityByID(data.hyperlink or data.id)
 	-- Grey and white items keep the normal border; the quality frame starts at green.
@@ -254,7 +254,7 @@ local function BronzeBorder(tooltip)
 	end
 	if not defaultBorder[tooltip] then
 		defaultBorder[tooltip] = { nineSlice:GetBorderColor() }
-		tooltip:HookScript("OnTooltipCleared", ResetBorder)
+		tooltip:HookScript("OnTooltipCleared", ns.Measured("Tooltip: reset border", ResetBorder))
 	end
 	nineSlice:SetBorderColor(TOOLTIP_DEFAULT_COLOR:GetRGBA())
 end

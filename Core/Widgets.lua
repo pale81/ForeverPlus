@@ -240,13 +240,13 @@ function ns.ShowEditWindow(key, title, text, buttonText, onAccept, hint, extras)
 		frame.Hint:SetJustifyV("BOTTOM")
 		frame.Button = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
 		frame.Button:SetSize(130, 22)
-		frame.Button:SetScript("OnClick", function()
+		frame.Button:SetScript("OnClick", ns.Measured("Widgets: edit window accept", function()
 			local callback = frame.onAccept
 			frame:Hide()
 			if callback then
 				callback(strtrim(frame.EditBox:GetText() or ""))
 			end
-		end)
+		end))
 		frame.Extras = {}
 	end
 	frame.TitleText:SetText(title)
@@ -265,11 +265,11 @@ function ns.ShowEditWindow(key, title, text, buttonText, onAccept, hint, extras)
 		if not button then
 			button = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
 			button:SetSize(width, 22)
-			button:SetScript("OnClick", function(self)
+			button:SetScript("OnClick", ns.Measured("Widgets: edit window action", function(self)
 				if self.action then
 					self.action(strtrim(frame.EditBox:GetText() or ""))
 				end
-			end)
+			end))
 			frame.Extras[index] = button
 		end
 		button:SetText(info.text)
@@ -337,23 +337,23 @@ local function PopupRow(popup, index)
 	row.Text:SetPoint("RIGHT", row.Check, "LEFT", -4, 0)
 	row.Text:SetJustifyH("LEFT")
 	row.Text:SetWordWrap(false)
-	row:SetScript("OnEnter", function(self)
+	row:SetScript("OnEnter", ns.Measured("Popup: row tooltip", function(self)
 		local item = self.item
 		if item and item.tooltip then
 			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 			item.tooltip(GameTooltip)
 			GameTooltip:Show()
 		end
-	end)
+	end))
 	row:SetScript("OnLeave", GameTooltip_Hide)
-	row:SetScript("OnClick", function(self)
+	row:SetScript("OnClick", ns.Measured("Popup: row click", function(self)
 		local item = self.item
 		if item and item.onClick then
 			GameTooltip_Hide()
 			item.onClick()
 			popup:Refresh()
 		end
-	end)
+	end))
 	popup.rows[index] = row
 	return row
 end
@@ -363,12 +363,12 @@ local function PopupFooter(popup, index)
 	if not button then
 		button = CreateFrame("Button", nil, popup, "UIPanelButtonTemplate")
 		button:SetSize(120, 20)
-		button:SetScript("OnClick", function(self)
+		button:SetScript("OnClick", ns.Measured("Popup: footer click", function(self)
 			if self.action then
 				self.action()
 				popup:Refresh()
 			end
-		end)
+		end))
 		popup.footer[index] = button
 	end
 	return button
@@ -387,15 +387,15 @@ local function CreatePopup(name)
 	popup.totals = {}
 	popup.Empty = popup:CreateFontString(nil, "OVERLAY", "GameFontDisable")
 	popup.Empty:SetPoint("TOPLEFT", popup.Title, "BOTTOMLEFT", 2, -8)
-	popup:SetScript("OnMouseWheel", function(self, delta)
+	popup:SetScript("OnMouseWheel", ns.Measured("Popup: scroll", function(self, delta)
 		self.offset = self.offset - delta * 3
 		self:Refresh()
-	end)
-	popup:SetScript("OnEvent", function(self)
+	end))
+	popup:SetScript("OnEvent", ns.Measured("Popup: outside click", function(self)
 		if not self:IsMouseOver() and not (self.owner and self.owner:IsMouseOver()) then
 			self:Hide()
 		end
-	end)
+	end))
 	popup:HookScript("OnShow", function(self)
 		self:RegisterEvent("GLOBAL_MOUSE_DOWN")
 	end)

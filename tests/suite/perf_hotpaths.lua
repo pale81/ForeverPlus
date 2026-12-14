@@ -262,5 +262,97 @@
 		landing:Apply()
 	end
 
+	-- 7. ns.SetOption and RunOutOfCombat attribute spikes cleanly with nested self-time accounting.
+	do
+		local savedClock, savedTime, savedMeasuring = debugprofilestop, GetTime, ns.measuring
+		local clock, now = 100, 9000
+		debugprofilestop = function() return clock end
+		GetTime = function() return now end
+		ns.SetMeasuring(true)
+		now = now + 1
+
+		local mod = ns:GetModule("Info")
+		local savedVal = mod.db.perfColors
+		local savedChanged = mod.OnOptionChanged
+		local inner = ns.Measured("Test: nested option child", function()
+			clock = clock + 4
+		end)
+		mod.OnOptionChanged = function()
+			clock = clock + 2
+			inner()
+			clock = clock + 1
+		end
+		ns.SetOption("Info", "perfColors", not savedVal)
+		local optTiming = ns.timings["Option: Info.perfColors"]
+		local childTiming = ns.timings["Test: nested option child"]
+		assert(optTiming and optTiming.count == 1 and math.abs(optTiming.max - 3) < 0.01,
+			"ns.SetOption records exclusive self-time excluding nested ns.Measured children")
+		assert(childTiming and childTiming.count == 1 and math.abs(childTiming.max - 4) < 0.01,
+			"nested ns.Measured call inside ns.SetOption keeps its own full timing")
+
+		mod.OnOptionChanged = savedChanged
+		mod.db.perfColors = savedVal
+		ns.SetMeasuring(savedMeasuring)
+		debugprofilestop, GetTime = savedClock, savedTime
+	end
+
+	-- 8. Player-only UNIT_SPELLCAST_* modules use playerListeners rather than global listeners.
+	do
+		local globalListeners = upv(ns.RegisterEvent, "listeners")
+		local playerListeners = upv(ns.RegisterPlayerEvent, "playerListeners")
+		local wanderlust = ns:GetModule("Wanderlust")
+		local lootSources = ns:GetModule("LootSources")
+		local scout = ns:GetModule("Scout")
+		local timers = ns:GetModule("AccountTimers")
+		assert(playerListeners.UNIT_SPELLCAST_SUCCEEDED and playerListeners.UNIT_SPELLCAST_SUCCEEDED[timers],
+			"AccountTimers registers UNIT_SPELLCAST_SUCCEEDED on playerEventFrame")
+		assert(not (globalListeners.UNIT_SPELLCAST_SUCCEEDED and globalListeners.UNIT_SPELLCAST_SUCCEEDED[timers]),
+			"AccountTimers does not register global UNIT_SPELLCAST_SUCCEEDED")
+		local savedWL, savedLS, savedSc = wanderlust.db.enabled, lootSources.db.record, scout.db.gatherRecord
+		local savedNewTimer, savedNewTicker, savedAfter = ns.NewTimer, ns.NewTicker, ns.After
+		ns.NewTimer = function() return { Cancel = function() end } end
+		ns.NewTicker = function() return { Cancel = function() end } end
+		ns.After = function() end
+		wanderlust.db.enabled, lootSources.db.record, scout.db.gatherRecord = true, true, true
+		wanderlust:Apply()
+		lootSources:Apply()
+		scout:OnOptionChanged()
+		assert(playerListeners.UNIT_SPELLCAST_START and playerListeners.UNIT_SPELLCAST_START[wanderlust],
+			"Wanderlust registers player-scoped UNIT_SPELLCAST_START")
+		assert(not (globalListeners.UNIT_SPELLCAST_START and globalListeners.UNIT_SPELLCAST_START[wanderlust]),
+			"Wanderlust does not register global UNIT_SPELLCAST_START")
+		assert(playerListeners.UNIT_SPELLCAST_SENT and playerListeners.UNIT_SPELLCAST_SENT[lootSources]
+			and playerListeners.UNIT_SPELLCAST_SENT[scout],
+			"LootSources and Scout register player-scoped UNIT_SPELLCAST_SENT")
+		assert(not (globalListeners.UNIT_SPELLCAST_SENT and (globalListeners.UNIT_SPELLCAST_SENT[lootSources]
+			or globalListeners.UNIT_SPELLCAST_SENT[scout])),
+			"LootSources and Scout do not register global UNIT_SPELLCAST_SENT")
+		wanderlust.db.enabled, lootSources.db.record, scout.db.gatherRecord = savedWL, savedLS, savedSc
+		wanderlust:Apply()
+		lootSources:Apply()
+		scout:OnOptionChanged()
+		ns.NewTimer, ns.NewTicker, ns.After = savedNewTimer, savedNewTicker, savedAfter
+	end
+
+	-- 9. Durability skips UpdateAll while PaperDollFrame is hidden.
+	do
+		local dura = ns:GetModule("Durability")
+		local updateAll = upv(dura.Apply, "UpdateAll")
+		local savedPaperDoll, savedGetDur = PaperDollFrame, GetInventoryItemDurability
+		local calls = 0
+		GetInventoryItemDurability = function()
+			calls = calls + 1
+			return 50, 100
+		end
+		PaperDollFrame = NewFrame("Frame")
+		PaperDollFrame:Hide()
+		updateAll()
+		assert(calls == 0, "Durability skips scanning slots while PaperDollFrame is hidden")
+		PaperDollFrame:Show()
+		updateAll()
+		assert(calls > 0, "Durability updates slots when PaperDollFrame is shown")
+		PaperDollFrame, GetInventoryItemDurability = savedPaperDoll, savedGetDur
+	end
+
 	print("performance hot paths OK")
 end)()

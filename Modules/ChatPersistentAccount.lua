@@ -420,7 +420,7 @@ function Chat:OnLogin()
 		end
 	end
 	EventRegistry:RegisterCallback("ChatFrame.OnHyperlinkEnter", ns.Measured("Chat: channel tooltip", OnChannelLinkEnter), self)
-	EventRegistry:RegisterCallback("ChatFrame.OnHyperlinkLeave", OnChannelLinkLeave, self)
+	EventRegistry:RegisterCallback("ChatFrame.OnHyperlinkLeave", ns.Measured("Chat: channel tooltip leave", OnChannelLinkLeave), self)
 	-- The saved lines come first, then this session's lines are recorded.
 	if self.db.chatLog then
 		RestoreLog()
@@ -448,9 +448,9 @@ function Chat:OnLogin()
 	self:UpdateTabFade()
 
 	-- Font size changes keep the flags; reapply in case something reset them.
-	hooksecurefunc("FCF_SetChatWindowFontSize", function(_, chatFrame)
+	hooksecurefunc("FCF_SetChatWindowFontSize", ns.Measured("Chat: font size", function(_, chatFrame)
 		StyleFont(chatFrame or FCF_GetCurrentChatFrame())
-	end)
+	end))
 	-- Whisper/temporary windows are created on demand.
 	local styleAll = ns.Measured("Chat: StyleAll", StyleAll)
 	hooksecurefunc("FCF_OpenTemporaryWindow", styleAll)

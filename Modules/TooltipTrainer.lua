@@ -420,7 +420,7 @@ function Tooltip:OnInitialize()
 	end
 	-- The sell price line comes from a tooltip line rule that calls this global.
 	if GameTooltip_OnTooltipAddMoney then
-		hooksecurefunc("GameTooltip_OnTooltipAddMoney", OnTooltipAddMoney)
+		hooksecurefunc("GameTooltip_OnTooltipAddMoney", ns.Measured("Tooltip: unit price money", OnTooltipAddMoney))
 	end
 	local foodBuffs = ns.Measured("Tooltip: food buffs", FormatFoodTooltip)
 	if TooltipDataProcessor.AllTypes then

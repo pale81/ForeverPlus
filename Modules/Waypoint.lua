@@ -291,11 +291,12 @@ local function RefreshArrivalMonitor(target)
 		-- Keep checking while Wanderlust hides UIParent or Guiding Wind replaces the arrow.
 		arrivalMonitor = CreateFrame("Frame", nil, WorldFrame or UIParent)
 		arrivalMonitor.wait = 0
-		ns.SetUpdate(arrivalMonitor, "Waypoint: arrival", function(self, elapsed)
+		local checkArrival = ns.Measured("Waypoint: arrival", Waypoint.CheckArrival)
+		arrivalMonitor:SetScript("OnUpdate", function(self, elapsed)
 			self.wait = self.wait - elapsed
 			if self.wait > 0 then return end
 			self.wait = 0.1
-			Waypoint.CheckArrival()
+			checkArrival()
 		end)
 	end
 	if arrivalMonitor then arrivalMonitor:SetShown(active) end

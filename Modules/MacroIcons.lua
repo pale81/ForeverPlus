@@ -487,7 +487,7 @@ local function Build(popup)
 	search:SetPoint("RIGHT", border.IconTypeDropdown, "LEFT", -12, 0)
 	search:SetAutoFocus(false)
 	search.Instructions:SetText(L.MACROICONS_SEARCH)
-	search:HookScript("OnTextChanged", Schedule)
+	search:HookScript("OnTextChanged", ns.Measured("MacroIcons: search input", Schedule))
 	search:HookScript("OnEnterPressed", function(self) self:ClearFocus() end)
 	search:HookScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_TOP")
@@ -516,13 +516,14 @@ local function Build(popup)
 	emptyText:SetText(L.MACROICONS_NONE)
 	grid:Hide()
 
-	popup:HookScript("OnShow", Clear)
-	popup:HookScript("OnHide", Clear)
+	local clear = ns.Measured("MacroIcons: clear", Clear)
+	popup:HookScript("OnShow", clear)
+	popup:HookScript("OnHide", clear)
 	-- Blizzard's spell/item filter changes the list: rebuild index and search it again.
-	hooksecurefunc(popup, "SetIconFilterInternal", function()
+	hooksecurefunc(popup, "SetIconFilterInternal", ns.Measured("MacroIcons: icon filter", function()
 		pickerCache = nil
 		if search:IsShown() and (search:GetText() or "") ~= "" then Schedule() end
-	end)
+	end))
 end
 
 function MacroIcons:Apply()

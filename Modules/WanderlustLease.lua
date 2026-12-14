@@ -445,11 +445,11 @@ function Wanderlust:Apply()
 	self:ToggleEvent("PLAYER_TARGET_CHANGED", watchTarget, RefreshActivity)
 	self:ToggleEvent("PLAYER_FOCUS_CHANGED", watchTarget, RefreshActivity)
 	for _, event in ipairs({ "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_SUCCEEDED" }) do
-		self:ToggleEvent(event, enabled, OnSpellCast)
+		self:TogglePlayerEvent(event, enabled, OnSpellCast)
 	end
 	for _, event in ipairs({ "UNIT_SPELLCAST_STOP", "UNIT_SPELLCAST_CHANNEL_STOP", "UNIT_SPELLCAST_FAILED",
 		"UNIT_SPELLCAST_FAILED_QUIET", "UNIT_SPELLCAST_INTERRUPTED" }) do
-		self:ToggleEvent(event, enabled and self.db.hideTeleports, OnTeleportStopped)
+		self:TogglePlayerEvent(event, enabled and self.db.hideTeleports, OnTeleportStopped)
 	end
 	for _, event in ipairs({ "SPELLS_CHANGED", "SKILL_LINES_CHANGED" }) do
 		self:ToggleEvent(event, enabled and not self.db.showProfessions, InvalidateProfessions)

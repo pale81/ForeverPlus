@@ -50,8 +50,12 @@
 		end
 	end
 	local listeners = uv(ns.RegisterEvent, "listeners")
+	local playerListeners = uv(ns.RegisterPlayerEvent, "playerListeners")
 	local function Send(event, ...)
 		for owner, fn in pairs(listeners[event] or {}) do
+			fn(owner, event, ...)
+		end
+		for owner, fn in pairs(playerListeners[event] or {}) do
 			fn(owner, event, ...)
 		end
 	end

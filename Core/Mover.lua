@@ -307,12 +307,12 @@ local function UpdateWindowWheel(frame, key)
 			return
 		end
 		wheelWindows[frame] = true
-		frame:HookScript("OnMouseWheel", function(self, delta)
+		frame:HookScript("OnMouseWheel", ns.Measured("Mover: window wheel", function(self, delta)
 			local name = self:GetName()
 			if Mover.db.enabled and name and not IsLocked(name) and GetMouseFoci()[1] == self then
 				P.ScaleFrame(self, name, delta)
 			end
-		end)
+		end))
 	end
 	if wheelWindows[frame] then
 		frame:EnableMouseWheel(Mover.db.enabled and not IsLocked(key))

@@ -253,7 +253,7 @@ function Waypoint:OnInitialize()
 end
 
 function Waypoint:OnLogin()
-	EventRegistry:RegisterCallback("SetItemRef", function(_, link)
+	EventRegistry:RegisterCallback("SetItemRef", ns.Measured("Waypoint: chat link", function(_, link)
 		if type(link) ~= "string" or link:sub(1, #LINK_PREFIX) ~= LINK_PREFIX then
 			return
 		end
@@ -262,7 +262,7 @@ function Waypoint:OnLogin()
 		if x and y and Waypoint.db.enabled then
 			Waypoint.Set(x, y)
 		end
-	end, self)
+	end), self)
 	EventRegistry:RegisterCallback("MapCanvas.QuestPin.OnEnter", ns.Measured("Waypoint: quest pin tooltip", OnQuestPinEnter), self)
 	ns.OnAddOnLoaded("Blizzard_POIButton", HookQuestPOI)
 	-- "/way 23 34" as web pages give it, unless another addon owns that command.

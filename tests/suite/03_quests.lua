@@ -735,7 +735,7 @@ end)()
 		end
 		assert(not frames[1], "the frame steps come to an end")
 	end
-	local event = uv(ns.RegisterEvent, "eventFrame"):GetScript("OnEvent")
+	local event = function(s, e, ...) uv(ns.RegisterEvent, "eventFrame"):GetScript("OnEvent")(s, e, ...) local pf = uv(ns.RegisterPlayerEvent, "playerEventFrame") if pf then pf:GetScript("OnEvent")(s, e, ...) end end
 	UIParent:Show()
 	ns.SetOption("Helpers", "fishingHideUI", true)
 	ns.SetOption("Helpers", "fishingSound", true)

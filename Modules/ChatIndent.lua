@@ -368,7 +368,7 @@ local function Hook(frame)
 	hooked[frame] = true
 	lastWidths[frame] = FrameWidth(frame)
 	hooksecurefunc(frame, "AddMessage", ns.Measured("Chat: indented wrap", OnAddMessage))
-	frame:HookScript("OnSizeChanged", OnSizeChanged)
+	frame:HookScript("OnSizeChanged", ns.Measured("Chat: indented resize", OnSizeChanged))
 end
 
 local function RedoAll()

@@ -193,9 +193,9 @@ local function MainCheckbox(variable, key, default, name, desc, onChange)
 	end
 	local setting = Settings.RegisterAddOnSetting(mainCategory, variable, key, ns.db, Settings.VarType.Boolean, name, default)
 	if onChange then
-		setting:SetValueChangedCallback(function(_, value)
+		setting:SetValueChangedCallback(ns.Measured("Settings: Main." .. tostring(key), function(_, value)
 			onChange(value)
-		end)
+		end))
 	end
 	local initializer = Settings.CreateCheckbox(mainCategory, setting, desc)
 	AddSearchTags(initializer, name, desc, key, "ForeverPlus")
@@ -227,12 +227,12 @@ local function AddOption(module, category, layout, opt, initializers)
 	local variable = ("ForeverPlus_%s_%s"):format(module.name, key)
 	local name = OptionName(opt)
 	local setting = Settings.RegisterAddOnSetting(category, variable, opt.key, tbl, VarType(default), name, default)
-	setting:SetValueChangedCallback(function(_, value)
+	setting:SetValueChangedCallback(ns.Measured("Settings: " .. module.name .. "." .. tostring(opt.key), function(_, value)
 		if module.OnOptionChanged then
 			module:OnOptionChanged(opt.key, value, opt)
 		end
 		ns.NotifyOptionChanged(module.name, opt.key, value)
-	end)
+	end))
 
 	local init
 	if opt.type == "toggle" then
@@ -583,19 +583,19 @@ local function HookBadges()
 		-- While the panel is open the labels are looked after twice a second (entries are made anew when the list
 		-- is opened, closed or scrolled; no event is relied on).
 		local ticker
-		SettingsPanel:HookScript("OnShow", function()
+		SettingsPanel:HookScript("OnShow", ns.Measured("Settings: panel show", function()
 			ns.After("Settings: RefreshBadges", 0, RefreshBadges)
 			if ticker then
 				ticker:Cancel()
 			end
 			ticker = ns.NewTicker("Settings: RefreshBadges", 0.5, RefreshBadges)
-		end)
-		SettingsPanel:HookScript("OnHide", function()
+		end))
+		SettingsPanel:HookScript("OnHide", ns.Measured("Settings: panel hide", function()
 			if ticker then
 				ticker:Cancel()
 				ticker = nil
 			end
-		end)
+		end))
 	end
 	local list = SettingsPanel.CategoryList
 	local scrollBox = list and (list.ScrollBox or list.scrollBox)
@@ -604,9 +604,9 @@ local function HookBadges()
 		pcall(scrollBox.RegisterCallback, scrollBox, event, ns.Measured("Settings: RefreshBadges", RefreshBadges), ns)
 	end
 	if GameMenuFrame and type(GameMenuFrame.HookScript) == "function" then
-		GameMenuFrame:HookScript("OnShow", function()
+		GameMenuFrame:HookScript("OnShow", ns.Measured("Settings: game menu show", function()
 			ns.After("Settings: RefreshBadges", 0, RefreshBadges)
-		end)
+		end))
 	end
 end
 

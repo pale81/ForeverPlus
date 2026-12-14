@@ -140,15 +140,16 @@ local function HookMoneyFrame(moneyFrame)
 		-- still tells us (hooks only add, nothing of the game's click is changed).
 		if button and not hookedMoney[button] then
 			hookedMoney[button] = true
-			button:HookScript("OnMouseDown", function()
+			button:HookScript("OnMouseDown", ns.Measured("Items: money press", function()
 				characterWasShown = CharacterFrame and CharacterFrame:IsShown() or false
+			end))
+			local onMoney = ns.Measured("Items: money click", function(_, mouseButton)
+				if Items.db.moneyPickup and (mouseButton == nil or mouseButton == "LeftButton") then
+					MoneyClick(moneyFrame, true)
+				end
 			end)
 			for _, script in ipairs({ "OnClick", "OnMouseUp" }) do
-				button:HookScript(script, function(_, mouseButton)
-					if Items.db.moneyPickup and (mouseButton == nil or mouseButton == "LeftButton") then
-						MoneyClick(moneyFrame, true)
-					end
-				end)
+				button:HookScript(script, onMoney)
 			end
 		end
 	end
@@ -328,7 +329,7 @@ local function CreateSellButton()
 	-- Disabled buttons get no OnEnter; keep the tooltip anyway.
 	P.sellButton:SetMotionScriptsWhileDisabled(true)
 	P.sellButton:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-	P.sellButton:SetScript("OnClick", function(self, mouseButton)
+	P.sellButton:SetScript("OnClick", ns.Measured("Items: sell junk click", function(self, mouseButton)
 		if mouseButton == "RightButton" then
 			if Items.db.bagMenu then
 				Items:ShowMerchantMenu(self)
@@ -336,8 +337,8 @@ local function CreateSellButton()
 		elseif P.merchantOpen then
 			StartSelling()
 		end
-	end)
-	P.sellButton:SetScript("OnEnter", function(self)
+	end))
+	P.sellButton:SetScript("OnEnter", ns.Measured("Items: sell junk tooltip", function(self)
 		local count, value = JunkValue()
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 		GameTooltip:SetText(SELL_ALL_JUNK_ITEMS)
@@ -349,10 +350,11 @@ local function CreateSellButton()
 			GameTooltip_AddInstructionLine(GameTooltip, L.ITEMS_MERCHANT_MENU_HINT)
 		end
 		GameTooltip:Show()
-	end)
+	end))
 	P.sellButton:SetScript("OnLeave", GameTooltip_Hide)
-	P.sellButton:SetScript("OnShow", UpdateSellButton)
-	hooksecurefunc("MerchantFrame_Update", ns.Measured("Items: sell button", UpdateSellButton))
+	local updateSell = ns.Measured("Items: sell button", UpdateSellButton)
+	P.sellButton:SetScript("OnShow", updateSell)
+	hooksecurefunc("MerchantFrame_Update", updateSell)
 end
 
 function Items:MERCHANT_SHOW()

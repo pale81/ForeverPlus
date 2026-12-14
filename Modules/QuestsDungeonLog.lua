@@ -355,7 +355,7 @@ function Quests.HookDungeonLogMenu()
 		return
 	end
 	menuHooked = true
-	Menu.ModifyMenu("MENU_QUEST_MAP_FRAME_SETTINGS", function(_, rootDescription)
+	Menu.ModifyMenu("MENU_QUEST_MAP_FRAME_SETTINGS", ns.Measured("Quests: map settings menu", function(_, rootDescription)
 		rootDescription:CreateDivider()
 		ns.AddSortedMenuEntries(rootDescription, function(menu)
 			menu:CreateCheckbox(L.QUESTS_DUNGEON_LOG_SHORT, function()
@@ -364,7 +364,7 @@ function Quests.HookDungeonLogMenu()
 				ns.SetOption("Quests", "dungeonLogQuests", not Quests.db.dungeonLogQuests)
 			end)
 		end)
-	end)
+	end))
 end
 
 local function IsLogVisible()

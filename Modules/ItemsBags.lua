@@ -523,7 +523,7 @@ local function HookBagMenu(owner, frame)
 		return
 	end
 	bagMenuHooked[owner] = true
-	owner:HookScript("OnMouseDown", function(self, button)
+	owner:HookScript("OnMouseDown", ns.Measured("Items: bag menu click", function(self, button)
 		if button ~= "RightButton" or not Items.db.bagMenu then
 			return
 		end
@@ -532,7 +532,7 @@ local function HookBagMenu(owner, frame)
 			frame.PortraitButton:CloseMenu()
 		end
 		Items:ShowBagMenu(frame.PortraitButton or self)
-	end)
+	end))
 end
 
 local function HookBagFrameMenu(frame)
@@ -554,7 +554,7 @@ local function PostUpdateItems(frame)
 	for _, button in frame:EnumerateValidItems() do
 		if not hookedButtons[button] then
 			hookedButtons[button] = true
-			button:HookScript("OnMouseUp", OnItemMouseUp)
+			button:HookScript("OnMouseUp", ns.Measured("Items: bag slot click", OnItemMouseUp))
 		end
 		P.weighDeferred = false
 		UpdateButton(button, excludedBags)

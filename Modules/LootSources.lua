@@ -824,9 +824,9 @@ function LootSources:Apply()
 	self:ToggleEvent("LOOT_OPENED", self.db.record, OnLootOpened)
 	self:ToggleEvent("LOOT_READY", self.db.record, OnLootReady)
 	self:ToggleEvent("LOOT_CLOSED", self.db.record, OnLootClosed)
-	self:ToggleEvent("UNIT_SPELLCAST_SENT", self.db.record, OnSpellSent)
-	self:ToggleEvent("UNIT_SPELLCAST_FAILED", self.db.record, OnSpellFailed)
-	self:ToggleEvent("UNIT_SPELLCAST_INTERRUPTED", self.db.record, OnSpellFailed)
+	self:TogglePlayerEvent("UNIT_SPELLCAST_SENT", self.db.record, OnSpellSent)
+	self:TogglePlayerEvent("UNIT_SPELLCAST_FAILED", self.db.record, OnSpellFailed)
+	self:TogglePlayerEvent("UNIT_SPELLCAST_INTERRUPTED", self.db.record, OnSpellFailed)
 	if not self.db.record then
 		lastNonCorpseCast, lastLootCastGUID, lastObjectHover = nil, nil, nil
 		fishingCaptured = false

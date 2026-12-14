@@ -401,11 +401,12 @@ local function CreateMapCoords()
 	end)
 	frame:SetScript("OnLeave", GameTooltip_Hide)
 	local elapsed = 0
-	ns.SetUpdate(frame, "Minimap: coordinates update", function(_, delta)
+	local updateMapCoords = ns.Measured("Minimap: coordinates update", UpdateMapCoords)
+	frame:SetScript("OnUpdate", function(_, delta)
 		elapsed = elapsed + delta
 		if elapsed >= MAP_INTERVAL then
 			elapsed = 0
-			UpdateMapCoords()
+			updateMapCoords()
 		end
 	end)
 	ns:RegisterDisplay(frame, "MapCoords", function(self)

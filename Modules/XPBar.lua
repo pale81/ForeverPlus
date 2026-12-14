@@ -492,8 +492,8 @@ local function HookBars()
 			expBars[bar] = true
 			hooksecurefunc(bar, "UpdateCurrentText", updateText)
 			hooksecurefunc(bar, "Update", updateOverlay)
-			bar:HookScript("OnEnter", ShimmerOn)
-			bar:HookScript("OnLeave", ShimmerOff)
+			bar:HookScript("OnEnter", ns.Measured("XPBar: shimmer on", ShimmerOn))
+			bar:HookScript("OnLeave", ns.Measured("XPBar: shimmer off", ShimmerOff))
 			if bar.UpdateStatusBarTextures then
 				hooksecurefunc(bar, "UpdateStatusBarTextures", updateOverlay)
 			end

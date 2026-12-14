@@ -141,7 +141,7 @@ local function PostUpdateItems(frame)
 	for _, button in frame:EnumerateValidItems() do
 		if not hooked[button] then
 			hooked[button] = true
-			button:HookScript("OnMouseUp", OnItemMouseUp)
+			button:HookScript("OnMouseUp", ns.Measured("Restock: bag slot click", OnItemMouseUp))
 		end
 		UpdateButton(button, marks)
 	end

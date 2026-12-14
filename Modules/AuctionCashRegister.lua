@@ -473,7 +473,7 @@ function Auction:OnLogin()
 	end)
 	-- The filter's switch in Blizzard's search filter menu.
 	if Menu and Menu.ModifyMenu then
-		Menu.ModifyMenu("MENU_AUCTION_HOUSE_SEARCH_FILTER", function(_, rootDescription)
+		Menu.ModifyMenu("MENU_AUCTION_HOUSE_SEARCH_FILTER", ns.Measured("Auction: filter menu", function(_, rootDescription)
 			rootDescription:CreateDivider()
 			ns.AddSortedMenuEntries(rootDescription, function(menu)
 				ns.CreateOptionCheckbox(menu, L.AUCTION_VENDOR_BUY_FILTER_MENU:format(Auction.db.vendorMinMargin or 0),
@@ -487,7 +487,7 @@ function Auction:OnLogin()
 				ns.CreateOptionCheckbox(menu, L.AUCTION_HIDE_VENDOR_ITEMS, "Auction", "hideVendorItems",
 					L.AUCTION_HIDE_VENDOR_ITEMS_DESC)
 			end)
-		end)
+		end))
 	end
 	ns.OnAddOnLoaded("Blizzard_AuctionHouseUI", function()
 		-- Cells are created from these mixins after the addon loaded.
@@ -523,11 +523,12 @@ function Auction:OnLogin()
 			if bar and bar.FilterButton and bar.FilterButton.Reset then
 				hooksecurefunc(bar.FilterButton, "Reset", ns.Measured("Auction: clear filters", Auction.ClearOwnFilters))
 			end
+			local updateClear = ns.Measured("Auction: update clear button", P.UpdateClearButton)
 			if bar and bar.UpdateClearFiltersButton then
-				hooksecurefunc(bar, "UpdateClearFiltersButton", P.UpdateClearButton)
+				hooksecurefunc(bar, "UpdateClearFiltersButton", updateClear)
 			end
 			if bar and bar.HookScript then
-				bar:HookScript("OnShow", P.UpdateClearButton)
+				bar:HookScript("OnShow", updateClear)
 			end
 			HookSellFrames()
 			HookBuyFrames()

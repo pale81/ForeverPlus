@@ -202,7 +202,7 @@ local function CreateOverlay()
 		HideOverlay()
 	end)
 	-- After processing the item may be gone; hide until the mouse enters again.
-	overlay:HookScript("PostClick", HideOverlay)
+	overlay:HookScript("PostClick", ns.Measured("Helpers: hide open overlay", HideOverlay))
 end
 
 local hookedButtons = {}
@@ -211,10 +211,10 @@ local function HookBagButtons()
 	for _, button in ipairs(BagButtons()) do
 		if not hookedButtons[button] then
 			hookedButtons[button] = true
-			button:HookScript("OnEnter", function(self)
+			button:HookScript("OnEnter", ns.Measured("Helpers: bag button enter", function(self)
 				hovered = self
 				ShowOverlay(self)
-			end)
+			end))
 			button:HookScript("OnLeave", function(self)
 				if hovered == self and not (overlay and overlay:IsMouseOver()) then
 					hovered = nil

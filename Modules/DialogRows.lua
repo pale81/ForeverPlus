@@ -224,7 +224,7 @@ local function CreateRow(frame)
 	row.ButtonBack:Hide()
 	row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 	row:EnableMouseWheel(true)
-	row:SetScript("OnMouseWheel", function(_, delta)
+	row:SetScript("OnMouseWheel", ns.Measured("Dialog: scroll", function(_, delta)
 		if P.bubble and P.current and P.current.view.kind == "TRAINER_SHOW" then
 			Dialog.TrainerScroll(delta)
 		elseif P.bubble and P.current and P.current.view.kind == "MERCHANT_SHOW" then
@@ -232,19 +232,19 @@ local function CreateRow(frame)
 		elseif P.current and ScreenDialog(P.current.view) then
 			Dialog.ScrollContent(delta)
 		end
-	end)
-	row:SetScript("OnEnter", function(button)
+	end))
+	row:SetScript("OnEnter", ns.Measured("Dialog: row tooltip", function(button)
 		-- A group heading of the merchant list is no ware: no light under the mouse.
 		button.Highlight:SetShown(not button.header)
 		if button.tooltip then
 			Dialog.ShowTooltip(button, button.tooltip)
 		end
-	end)
+	end))
 	row:SetScript("OnLeave", function(button)
 		button.Highlight:Hide()
 		GameTooltip_Hide()
 	end)
-	row:SetScript("OnClick", function(button, mouseButton)
+	row:SetScript("OnClick", ns.Measured("Dialog: row click", function(button, mouseButton)
 		-- Ctrl + click on what a recipe makes tries it on, as on items elsewhere.
 		if button.link and ns.TryOnRecipe(button.link) then
 			return
@@ -257,7 +257,7 @@ local function CreateRow(frame)
 		if button.action then
 			button.action(mouseButton)
 		end
-	end)
+	end))
 	return row
 end
 
@@ -295,34 +295,34 @@ local function CreateItem(frame)
 	pulse:SetDuration(0.8)
 	pulse:SetSmoothing("IN_OUT")
 	item.Chosen:Hide()
-	item:SetScript("OnEnter", function(self)
+	item:SetScript("OnEnter", ns.Measured("Dialog: item tooltip", function(self)
 		if self.tooltip then
 			Dialog.ShowTooltip(self, self.tooltip)
 		end
-	end)
+	end))
 	item:SetScript("OnLeave", GameTooltip_Hide)
-	item:SetScript("OnClick", function(self)
+	item:SetScript("OnClick", ns.Measured("Dialog: item click", function(self)
 		if self.action then
 			self.action()
 		end
-	end)
+	end))
 	return item
 end
 
 local function CreateButton(frame)
 	local button = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
 	button:SetHeight(22)
-	button:SetScript("OnClick", function(self)
+	button:SetScript("OnClick", ns.Measured("Dialog: button click", function(self)
 		if self.action then
 			self.action()
 		end
-	end)
+	end))
 	-- Some buttons explain themselves (the total price of "train all").
-	button:SetScript("OnEnter", function(self)
+	button:SetScript("OnEnter", ns.Measured("Dialog: button tooltip", function(self)
 		if self.tooltip then
 			Dialog.ShowTooltip(self, self.tooltip)
 		end
-	end)
+	end))
 	button:SetScript("OnLeave", GameTooltip_Hide)
 	return button
 end

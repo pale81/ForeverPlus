@@ -439,12 +439,12 @@ local function CreateButton(index)
 	-- Act on press so the mouse wheel binding (which has no release) works too.
 	button:RegisterForClicks("AnyUp", "AnyDown")
 	button:SetAttribute("useOnKeyDown", true)
-	button:HookScript("PreClick", function(self, mouseButton, down)
+	button:HookScript("PreClick", ns.Measured("Buffs: pre click", function(self, mouseButton, down)
 		local unit = self:GetAttribute("unit")
 		Trace(L.BUFFS_TRACE_CLICK, tostring(mouseButton), down and L.BUFFS_TRACE_PRESS or L.BUFFS_TRACE_RELEASE,
 			Plain(self.spellID and SpellName(self.spellID)), Plain(self:GetAttribute("spell")), tostring(unit),
 			Plain(unit and UnitName(unit)))
-	end)
+	end))
 	button:HookScript("PostClick", ns.Measured("Buffs: middle click", function(self, mouseButton, down)
 		self:SetChecked(false)
 		if mouseButton == "MiddleButton" and not down and not InCombatLockdown() then
@@ -456,7 +456,7 @@ local function CreateButton(index)
 			end
 		end
 	end))
-	button:SetScript("OnEnter", ButtonOnEnter)
+	button:SetScript("OnEnter", ns.Measured("Buffs: tooltip", ButtonOnEnter))
 	button:SetScript("OnLeave", GameTooltip_Hide)
 	if button.HotKey then
 		button.HotKey:SetText("")

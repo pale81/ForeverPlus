@@ -255,11 +255,12 @@ local function CreateRouteHUD()
 	end))
 
 	local elapsed = 0
-	ns.SetUpdate(routeHUD, "RoutePlanner: HUD update", function(_, delta)
+	local refreshHUD = ns.Measured("RoutePlanner: HUD update", P.RefreshHUD)
+	routeHUD:SetScript("OnUpdate", function(_, delta)
 		elapsed = elapsed + delta
 		if elapsed >= HUD_REFRESH_INTERVAL then
 			elapsed = 0
-			P.RefreshHUD()
+			refreshHUD()
 		end
 	end)
 

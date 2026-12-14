@@ -441,11 +441,11 @@ end
 function Errors:OnLogin()
 	button = CreateButton()
 	if ScriptErrorsFrame and ScriptErrorsFrame.DisplayMessageInternal then
-		hooksecurefunc(ScriptErrorsFrame, "DisplayMessageInternal", function(frame, message, messageType, stack)
+		hooksecurefunc(ScriptErrorsFrame, "DisplayMessageInternal", ns.Measured("Errors: capture lua error", function(frame, message, messageType, stack)
 			if self.db.enabled then
 				OnScriptError(frame, message, messageType, stack)
 			end
-		end)
+		end))
 		-- Errors that happened before we were loaded.
 		for index = 1, ScriptErrorsFrame:GetCount() do
 			if not luaIndex[index] then

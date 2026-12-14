@@ -131,7 +131,7 @@ local function SetCellProfit(cell, itemID, unitPrice, quantity, totalPrice)
 		return
 	end
 	if not profitHooks[cell] then
-		cell:HookScript("OnEnter", ShowVendorProfit)
+		cell:HookScript("OnEnter", ns.Measured("Auction: vendor profit tooltip", ShowVendorProfit))
 		cell:HookScript("OnLeave", function(self)
 			if GameTooltip:GetOwner() == self then
 				GameTooltip_Hide()

@@ -271,11 +271,12 @@ local function UpdatePeekDriver()
 	if active and not peekDriver then
 		peekDriver = CreateFrame("Frame")
 		local elapsedSinceCheck = 0
-		ns.SetUpdate(peekDriver, "Wanderlust: minimap mouseover", function(_, elapsed)
+		local checkPeek = ns.Measured("Wanderlust: minimap mouseover", P.CheckPeek)
+		peekDriver:SetScript("OnUpdate", function(_, elapsed)
 			elapsedSinceCheck = elapsedSinceCheck + elapsed
 			if elapsedSinceCheck >= PEEK_INTERVAL then
 				elapsedSinceCheck = 0
-				P.CheckPeek()
+				checkPeek()
 			end
 		end)
 	end

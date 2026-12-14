@@ -716,7 +716,7 @@ end
 local function SetRollCount(button, names)
 	if not rollHooked[button] then
 		rollHooked[button] = true
-		button:HookScript("OnEnter", ShowRollNames)
+		button:HookScript("OnEnter", ns.Measured("Items: roll tooltip", ShowRollNames))
 	end
 	local label = rollLabels[button]
 	if not label then
@@ -767,10 +767,11 @@ function Items:LOOT_HISTORY_UPDATE_DROP(_, encounterID, lootListKey)
 end
 
 local function HookRollFrames()
+	local resetRoll = ns.Measured("Items: reset roll frame", ResetRollFrame)
 	for index = 1, 4 do
 		local frame = _G["GroupLootFrame" .. index]
 		if frame then
-			frame:HookScript("OnShow", ResetRollFrame)
+			frame:HookScript("OnShow", resetRoll)
 		end
 	end
 end

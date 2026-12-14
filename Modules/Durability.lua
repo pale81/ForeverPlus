@@ -138,10 +138,10 @@ local function CreateFigure(parent)
 		frame.parts[name] = { texture = texture, slot = part[13] }
 	end
 	frame:RegisterForClicks("LeftButtonUp")
-	frame:SetScript("OnClick", function()
+	frame:SetScript("OnClick", ns.Measured("Durability: toggle", function()
 		ns.SetOption("Durability", "enabled", not Durability.db.enabled)
-	end)
-	frame:SetScript("OnEnter", function(self)
+	end))
+	frame:SetScript("OnEnter", ns.Measured("Durability: tooltip", function(self)
 		local lowest, sum, count = 100, 0, 0
 		for _, part in pairs(self.parts) do
 			local percent = Durability.Raw(part.slot)
@@ -158,7 +158,7 @@ local function CreateFigure(parent)
 		GameTooltip_AddBlankLineToTooltip(GameTooltip)
 		GameTooltip_AddInstructionLine(GameTooltip, Durability.db.enabled and L.DURABILITY_CLICK_OFF or L.DURABILITY_CLICK_ON)
 		GameTooltip:Show()
-	end)
+	end))
 	frame:SetScript("OnLeave", GameTooltip_Hide)
 	return frame
 end
@@ -249,6 +249,9 @@ local function UpdateFigure()
 end
 
 local function UpdateAll()
+	if PaperDollFrame and not PaperDollFrame:IsShown() then
+		return
+	end
 	for _, name in ipairs(SLOT_BUTTONS) do
 		local button = _G[name]
 		if button then
@@ -270,11 +273,11 @@ function Durability:OnLogin()
 	if PaperDollFrame then
 		figure = CreateFigure(PaperDollFrame)
 		figure:Hide()
-		PaperDollFrame:HookScript("OnShow", function()
+		PaperDollFrame:HookScript("OnShow", ns.Measured("Durability: show", function()
 			PlaceFigureLater(20)
 			UpdateAll()
-		end)
-		PaperDollFrame:HookScript("OnHide", UpdateFigure)
+		end))
+		PaperDollFrame:HookScript("OnHide", ns.Measured("Durability: hide", UpdateFigure))
 	end
 	self:Apply()
 end

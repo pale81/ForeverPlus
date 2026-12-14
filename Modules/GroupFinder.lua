@@ -790,7 +790,7 @@ function GroupFinder:OnLogin()
 		end
 	end)
 	if QuestLogQuests_Update then
-		hooksecurefunc("QuestLogQuests_Update", QueueLogUpdate)
+		hooksecurefunc("QuestLogQuests_Update", ns.Measured("GroupFinder: queue log update", QueueLogUpdate))
 	end
 end
 

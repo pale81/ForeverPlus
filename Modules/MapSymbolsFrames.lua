@@ -37,9 +37,9 @@ local function Acquire()
 		frame.Mask = frame:CreateMaskTexture()
 		frame.Mask:SetTexture(ROUND_MASK, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
 		frame.Mask:SetAllPoints(frame.Icon)
-		frame:SetScript("OnEnter", OnEnter)
+		frame:SetScript("OnEnter", ns.Measured("Map symbols: tooltip", OnEnter))
 		frame:SetScript("OnLeave", GameTooltip_Hide)
-		frame:SetScript("OnMouseUp", OnMouseUp)
+		frame:SetScript("OnMouseUp", ns.Measured("Map symbols: click", OnMouseUp))
 		frames[P.used] = frame
 	end
 	frame:SetFrameLevel(P.layer:GetFrameLevel() + 1)
@@ -368,8 +368,9 @@ function Symbols.Setup()
 			end
 		end)
 	end
+	local queueRefresh = ns.Measured("Map symbols: queue refresh", QueueRefresh)
 	local hooks = {
-		OnMapChanged = QueueRefresh,
+		OnMapChanged = queueRefresh,
 		OnCanvasScaleChanged = position,
 		OnCanvasSizeChanged = position,
 	}
@@ -378,7 +379,7 @@ function Symbols.Setup()
 			hooksecurefunc(WorldMapFrame, method, fn)
 		end
 	end
-	WorldMapFrame:HookScript("OnShow", QueueRefresh)
+	WorldMapFrame:HookScript("OnShow", queueRefresh)
 	WorldMapFrame:HookScript("OnHide", ns.Measured("Map symbols: stop drawing", function()
 		CancelDraw()
 		StopCalendarTimer()

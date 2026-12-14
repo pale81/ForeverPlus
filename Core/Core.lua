@@ -342,16 +342,20 @@ function ns.NotifyOptionChanged(moduleName, key, value)
 	end
 end
 
-function ns.SetOption(moduleName, key, value)
-	local module = ns:GetModule(moduleName)
-	if not (module and module.db) then
-		return
-	end
+local function ApplyOption(module, moduleName, key, value)
 	module.db[key] = value
 	if module.OnOptionChanged then
 		module:OnOptionChanged(key, value)
 	end
 	ns.NotifyOptionChanged(moduleName, key, value)
+end
+
+function ns.SetOption(moduleName, key, value)
+	local module = ns:GetModule(moduleName)
+	if not (module and module.db) then
+		return
+	end
+	P.MeasureCall("Option: " .. tostring(moduleName) .. "." .. tostring(key), ApplyOption, module, moduleName, key, value)
 end
 
 function ns.CreateOptionCheckbox(parent, text, moduleName, key, tooltip)
@@ -374,7 +378,8 @@ end
 -- A choice in a menu that keeps the menu open after picking it, so another choice is one click away
 -- (Blizzard's radio buttons close every menu by default).
 function ns.CreateMenuRadio(parent, text, isSelected, setSelected, data)
-	local radio = parent:CreateRadio(text, isSelected, setSelected, data)
+	local onSelect = type(setSelected) == "function" and ns.Measured("Menu: " .. tostring(text), setSelected) or setSelected
+	local radio = parent:CreateRadio(text, isSelected, onSelect, data)
 	if radio and radio.SetResponse then
 		radio:SetResponse(MenuResponse.Refresh)
 	end
@@ -752,6 +757,29 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
 	DispatchEvent(listeners[event], event, ...)
 end)
 
+local function MeasureCall(label, fn, ...)
+	if ns.measuring then
+		local measurement = ActiveMeasurement()
+		local memory = collectgarbage("count")
+		local start = PushMeasure()
+		fn(...)
+		local elapsed = PopMeasure(start)
+		if measurement and measurement == ns.spikes and ns.measuring then
+			ns.RecordTiming(SpikeName(label, elapsed, memory), elapsed)
+		else
+			RecordSessionCall(SpikeName(label, elapsed, memory), elapsed)
+		end
+		return
+	end
+	if not P.sessionSampler then
+		fn(...)
+		return
+	end
+	local start = PushMeasure()
+	fn(...)
+	RecordSessionCall(label, PopMeasure(start))
+end
+
 -- Sets an OnUpdate script that shows up in the measurement.
 function ns.SetUpdate(frame, name, fn)
 	frame:SetScript("OnUpdate", fn and ns.Measured(name, fn) or nil)
@@ -957,6 +985,7 @@ P.ActiveMeasurement = ActiveMeasurement
 P.CopyDefaults = CopyDefaults
 P.DispatchEvent = DispatchEvent
 P.ErrorHandler = ErrorHandler
+P.MeasureCall = MeasureCall
 P.RecordFrameCall = RecordFrameCall
 P.RecordSessionCall = RecordSessionCall
 P.addonName = addonName

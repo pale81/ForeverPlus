@@ -66,10 +66,10 @@ end)()
 	end
 	ns.db.lootSources, loot.count, loot.merged = {}, 0, nil
 	loot.db.record, items.db.fastLoot = true, true
-	local handlers = {}
+	local handlers, savedPlayerToggle = {}, loot.TogglePlayerEvent
 	loot.ToggleEvent = function(_, event, _, fn) handlers[event] = fn end
-	loot:Apply()
-	loot.ToggleEvent = savedToggle
+	loot.TogglePlayerEvent = loot.ToggleEvent; loot:Apply()
+	loot.ToggleEvent, loot.TogglePlayerEvent = savedToggle, savedPlayerToggle
 	local first = "Creature-0-1-2-3-999981-0001"
 	local second = "Creature-0-1-2-3-999981-0002"
 	local third = "Creature-0-1-2-3-999982-0001"

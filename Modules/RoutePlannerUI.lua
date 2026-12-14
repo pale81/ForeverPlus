@@ -523,11 +523,12 @@ local function CreateMapPanel()
 	end))
 
 	local elapsed = 0
-	ns.SetUpdate(panel, "RoutePlanner: map panel update", function(_, delta)
+	local refreshMapPanel = ns.Measured("RoutePlanner: map panel update", P.RefreshMapPanel)
+	panel:SetScript("OnUpdate", function(_, delta)
 		elapsed = elapsed + delta
 		if elapsed >= MAP_REFRESH_INTERVAL then
 			elapsed = 0
-			P.RefreshMapPanel()
+			refreshMapPanel()
 		end
 	end)
 	P.mapPanel = panel

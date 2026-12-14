@@ -829,17 +829,17 @@ function MinimapCoords:OnLogin()
 	P.campfireHolder:SetFrameLevel(Minimap:GetFrameLevel() + 6)
 	self:ToggleEvent("UNIT_SPELLCAST_SUCCEEDED", self.db.campfires)
 	if C_Minimap.ClearAllTracking then
-		hooksecurefunc(C_Minimap, "ClearAllTracking", function()
+		hooksecurefunc(C_Minimap, "ClearAllTracking", ns.Measured("Minimap: clear tracking", function()
 			wipe(forced)
-		end)
+		end))
 	end
 	if Menu and Menu.ModifyMenu then
-		Menu.ModifyMenu("MENU_MINIMAP_TRACKING", function(_, rootDescription)
+		Menu.ModifyMenu("MENU_MINIMAP_TRACKING", ns.Measured("Minimap: tracking menu", function(_, rootDescription)
 			wipe(forced)
 			pcall(FixHunterTracking, rootDescription)
 			AddIconInitializers(rootDescription)
 			AddForeverPlusEntries(rootDescription)
-		end)
+		end))
 	end
 	-- Small frame around the text: movable and lockable like a window.
 	local holder = CreateFrame("Frame", nil, Minimap)

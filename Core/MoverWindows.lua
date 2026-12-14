@@ -182,23 +182,23 @@ function ns:RegisterDisplay(frame, key, placeDefault, relativeTo)
 	frame:SetClampedToScreen(true)
 	frame:EnableMouse(true)
 	frame:RegisterForDrag("LeftButton")
-	frame:SetScript("OnDragStart", function(display)
+	frame:SetScript("OnDragStart", ns.Measured("Mover: display drag start", function(display)
 		if Mover.db.enabled and not P.moving and not IsLocked(entry.key) then
 			StartMoving(display, entry.key)
 		end
-	end)
-	frame:SetScript("OnDragStop", StopMoving)
-	frame:HookScript("OnMouseUp", function(_, mouseButton)
+	end))
+	frame:SetScript("OnDragStop", ns.Measured("Mover: display drag stop", StopMoving))
+	frame:HookScript("OnMouseUp", ns.Measured("Mover: display click", function(_, mouseButton)
 		-- Alt + right-click is handled by the global mouse handler.
 		if mouseButton == "RightButton" and Mover.db.enabled and not IsAltKeyDown() and not P.altToggled then
 			ToggleLock(entry.key)
 		end
-	end)
-	frame:SetScript("OnMouseWheel", function(display, delta)
+	end))
+	frame:SetScript("OnMouseWheel", ns.Measured("Mover: display wheel", function(display, delta)
 		if not IsLocked(entry.key) then
 			P.ScaleFrame(display, entry.key, delta)
 		end
-	end)
+	end))
 	ApplyDisplay(entry)
 	P.RefreshDisplays()
 	return entry
@@ -365,12 +365,12 @@ local function CreateSelection(entry)
 		frame:SetMovable(true)
 		frame:StartMoving()
 	end))
-	sel:SetScript("OnDragStop", function()
+	sel:SetScript("OnDragStop", ns.Measured("Mover: finish Edit Mode drag", function()
 		frame:StopMovingOrSizing()
 		frame:SetUserPlaced(false)
 		entry.db.x, entry.db.y = frame:GetLeft(), frame:GetTop()
 		ApplyEditPosition(entry)
-	end)
+	end))
 	sel:SetScript("OnMouseDown", ns.Measured("Mover: press Edit Mode selection", function(self, button)
 		if button == "LeftButton" then
 			dragged = false

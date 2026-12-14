@@ -299,7 +299,7 @@ local function CreateUpgradeFrame()
 	equip:SetSize(132, 24)
 	equip:SetPoint("TOPLEFT", frame, "BOTTOM", 3, 2)
 	equip:SetText(L.ITEMS_UPGRADE_POPUP_EQUIP)
-	equip:SetScript("OnClick", function()
+	equip:SetScript("OnClick", ns.Measured("Items: equip upgrade click", function()
 		local entry = table.remove(upgradeQueue, 1)
 		-- Only if the item is still in the bags (sorting may have moved it).
 		if entry and not InCombatLockdown() and C_Item.GetItemCount(entry.link) > 0 then
@@ -311,7 +311,7 @@ local function CreateUpgradeFrame()
 			end
 		end
 		ShowNextUpgrade()
-	end)
+	end))
 	local later = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
 	later:SetSize(132, 24)
 	later:SetPoint("TOPRIGHT", frame, "BOTTOM", -3, 2)

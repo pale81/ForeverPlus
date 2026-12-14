@@ -78,8 +78,8 @@ local function OnQuickBuyCell(cell, rowData)
 		button:SetSize(52, 18)
 		button:SetPoint("LEFT", cell, "LEFT", 0, 0)
 		button:SetText(L.AUCTION_QUICK_BUY)
-		button:SetScript("OnClick", OnQuickBuyClick)
-		button:SetScript("OnEnter", ShowQuickBuyTooltip)
+		button:SetScript("OnClick", ns.Measured("Auction: quick buy click", OnQuickBuyClick))
+		button:SetScript("OnEnter", ns.Measured("Auction: quick buy tooltip", ShowQuickBuyTooltip))
 		button:SetScript("OnLeave", GameTooltip_Hide)
 		quickButtons[cell] = button
 	end
@@ -205,7 +205,7 @@ local function UpdateSellWarning(frame, unitPrice)
 		-- A font string takes no mouse: a frame over it carries the tooltip with the calculation.
 		info.hover = CreateFrame("Frame", nil, frame)
 		info.hover:SetAllPoints(info)
-		info.hover:SetScript("OnEnter", ShowSellTooltip)
+		info.hover:SetScript("OnEnter", ns.Measured("Auction: sell profit tooltip", ShowSellTooltip))
 		info.hover:SetScript("OnLeave", GameTooltip_Hide)
 		sellVendorInfo[frame] = info
 	end

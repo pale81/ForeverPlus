@@ -195,6 +195,7 @@ function ns:NewModule(name, spec)
 		showBags = spec.defaults.showBags, showBubbles = spec.defaults.showBubbles,
 		hideTeleports = spec.defaults.hideTeleports }
 	function spec:ToggleEvent(event, enabled, fn) events[event] = enabled and fn or nil end
+	spec.TogglePlayerEvent = spec.ToggleEvent
 	return spec
 end
 function ns.FormatToPattern() end -- Loading Chat here does not exercise its message filters.
@@ -292,6 +293,7 @@ env = setmetatable({
 		end
 		assert(not parent and not peekDriver, "one parentless driver checks the cursor")
 		peekDriver = { shown = true, shownCalls = 0 }
+		function peekDriver:SetScript(script, fn) if script == "OnUpdate" then self.onUpdate = fn end end
 		function peekDriver:SetShown(shown)
 			self.shown = shown
 			self.shownCalls = self.shownCalls + 1

@@ -454,7 +454,7 @@ function WorldMap:Apply()
 		pin = FindPin()
 		if pin then
 			local queue = ns.Measured("WorldMap: queue draw", QueueDraw)
-			hooksecurefunc(pin, "RemoveAllData", Release)
+			hooksecurefunc(pin, "RemoveAllData", ns.Measured("WorldMap: release overlays", Release))
 			hooksecurefunc(pin, "RefreshOverlays", queue)
 			-- A change of the options while the map was closed drew nothing: draw when it opens.
 			WorldMapFrame:HookScript("OnShow", queue)
@@ -672,9 +672,9 @@ function WorldMap:OnLogin()
 		ns.MapGroupFocus.Setup()
 	end)
 	if Menu and Menu.ModifyMenu then
-		Menu.ModifyMenu("MENU_WORLD_MAP_TRACKING", function(_, rootDescription)
+		Menu.ModifyMenu("MENU_WORLD_MAP_TRACKING", ns.Measured("WorldMap: filter menu", function(_, rootDescription)
 			WorldMap.AddFilterMenu(rootDescription)
-		end)
+		end))
 	end
 end
 

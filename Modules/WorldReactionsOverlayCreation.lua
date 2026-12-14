@@ -46,12 +46,12 @@ local function EnsureOverlay()
 	P.overlay:EnableMouse(false)
 	P.overlay:SetFrameStrata("BACKGROUND")
 	P.overlay:SetFrameLevel(1)
-	P.overlay:SetScript("OnSizeChanged", function()
+	P.overlay:SetScript("OnSizeChanged", ns.Measured("WorldReactions: resize", function()
 		RefreshOverlaySize()
 		if P.coldDesired or (P.coldAlpha or 0) > 0.001 then
 			P.EnsureAnimationRunning()
 		end
-	end)
+	end))
 	P.overlay:Hide()
 	RefreshOverlaySize()
 

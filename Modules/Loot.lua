@@ -482,22 +482,22 @@ function Loot:OnLogin()
 	local function LinkId(link)
 		return type(link) == "string" and link:sub(1, #LINK_PREFIX) == LINK_PREFIX and tonumber(link:sub(#LINK_PREFIX + 1))
 	end
-	EventRegistry:RegisterCallback("ChatFrame.OnHyperlinkEnter", function(_, _, link)
+	EventRegistry:RegisterCallback("ChatFrame.OnHyperlinkEnter", ns.Measured("Loot: summary hover", function(_, _, link)
 		local id = LinkId(link)
 		local popup = _G.ForeverPlusPopupLoot
 		if id and not (popup and popup:IsShown() and not popup.hover) then
 			ShowSummary(id, true)
 		end
-	end, self)
-	EventRegistry:RegisterCallback("ChatFrame.OnHyperlinkLeave", function()
+	end), self)
+	EventRegistry:RegisterCallback("ChatFrame.OnHyperlinkLeave", ns.Measured("Loot: summary leave", function()
 		ns.HidePopupHover("Loot")
-	end, self)
-	EventRegistry:RegisterCallback("SetItemRef", function(_, link)
+	end), self)
+	EventRegistry:RegisterCallback("SetItemRef", ns.Measured("Loot: summary click", function(_, link)
 		local id = type(link) == "string" and link:sub(1, #LINK_PREFIX) == LINK_PREFIX and tonumber(link:sub(#LINK_PREFIX + 1))
 		if id then
 			ShowSummary(id)
 		end
-	end, self)
+	end), self)
 	self:Update()
 end
 

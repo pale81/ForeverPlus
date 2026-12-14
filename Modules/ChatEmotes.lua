@@ -850,14 +850,14 @@ function Emotes:OnLogin()
 	end
 	-- Selecting another chat tab closes the emote list.
 	if _G.FCF_Tab_OnClick then
-		hooksecurefunc("FCF_Tab_OnClick", function(_, mouseButton)
+		hooksecurefunc("FCF_Tab_OnClick", ns.Measured("ChatEmotes: close on tab", function(_, mouseButton)
 			if mouseButton == "LeftButton" then
 				Close()
 			end
-		end)
+		end))
 	end
 	if _G.FCF_SelectDockFrame then
-		hooksecurefunc("FCF_SelectDockFrame", Close)
+		hooksecurefunc("FCF_SelectDockFrame", ns.Measured("ChatEmotes: close on dock", Close))
 	end
 	local syncTab = ns.Measured("ChatEmotes: sync tab", SyncTabAppearance)
 	for _, name in ipairs({ "FCF_FadeInChatFrame", "FCF_FadeOutChatFrame", "FCFTab_UpdateAlpha" }) do

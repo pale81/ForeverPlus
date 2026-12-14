@@ -357,13 +357,13 @@ function Fonts:OnLogin()
 	if fontsChanged then
 		ApplyChatWindows()
 	end
-	local function OnNewWindow()
+	local onNewWindow = ns.Measured("Fonts: new chat window", function()
 		if fontsChanged then
 			ApplyChatWindows()
 		end
-	end
-	hooksecurefunc("FCF_OpenTemporaryWindow", OnNewWindow)
-	hooksecurefunc("FCF_OpenNewWindow", OnNewWindow)
+	end)
+	hooksecurefunc("FCF_OpenTemporaryWindow", onNewWindow)
+	hooksecurefunc("FCF_OpenNewWindow", onNewWindow)
 end
 
 function Fonts:OnOptionChanged()

@@ -723,12 +723,12 @@ local function HookBuyFilter()
 	-- Every query (new search, new sort order) starts the view and the page budget afresh.
 	for _, name in ipairs({ "SendBrowseQuery", "SearchForFavorites" }) do
 		if C_AuctionHouse[name] then
-			hooksecurefunc(C_AuctionHouse, name, function()
+			hooksecurefunc(C_AuctionHouse, name, ns.Measured("Auction: query reset", function()
 				if ViewActive() then
 					ResetFilter()
 					EnsureProvider(browseFrame)
 				end
-			end)
+			end))
 		end
 	end
 	if ViewActive() then

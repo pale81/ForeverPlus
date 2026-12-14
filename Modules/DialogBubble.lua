@@ -409,7 +409,7 @@ local function CreateBubble()
 		self.Icon:SetVertexColor(self.armed and 1 or 0.8, self.armed and 0.4 or 0.8, self.armed and 0.4 or 0.8)
 		GameTooltip_Hide()
 	end)
-	frame.Abandon:SetScript("OnClick", function(self)
+	frame.Abandon:SetScript("OnClick", ns.Measured("Dialog: abandon click", function(self)
 		if not self.armed then
 			self.armed = true
 			self.Icon:SetVertexColor(1, 0.4, 0.4)
@@ -420,11 +420,11 @@ local function CreateBubble()
 			return
 		end
 		Dialog.AbandonQuest(self.questID)
-	end)
+	end))
 	-- Space takes the main step (accept, continue, complete), like in the parchment windows.
 	frame:EnableKeyboard(true)
 	frame:SetPropagateKeyboardInput(true)
-	frame:SetScript("OnKeyDown", function(self, key)
+	frame:SetScript("OnKeyDown", ns.Measured("Dialog: key", function(self, key)
 		-- In combat the game does not let an addon change what a key does (SetPropagateKeyboardInput): the keys
 		-- stay with the game, and each key that was taken is given back when it is released (OnKeyUp below).
 		if InCombatLockdown() then
@@ -475,12 +475,12 @@ local function CreateBubble()
 		if action then
 			action()
 		end
-	end)
-	frame:SetScript("OnKeyUp", function(self)
+	end))
+	frame:SetScript("OnKeyUp", ns.Measured("Dialog: key up", function(self)
 		if not InCombatLockdown() then
 			self:SetPropagateKeyboardInput(true)
 		end
-	end)
+	end))
 	frame.pools = { text = {}, row = {}, item = {}, button = {} }
 	-- The text of a conversation step in a clipped area; an arrow at its lower right shows there is more.
 	frame.Scroll = CreateFrame("ScrollFrame", nil, frame)
@@ -524,16 +524,16 @@ local function CreateBubble()
 		self.hover = nil
 		Dialog.UpdateFilter()
 	end)
-	filter:SetScript("OnClick", function()
+	filter:SetScript("OnClick", ns.Measured("Dialog: filter click", function()
 		ns.SetOption("Dialog", "merchantHide", not Dialog.db.merchantHide)
 		Dialog.OnConversation(Dialog, "MERCHANT_UPDATE")
-	end)
-	filter:HookScript("OnEnter", function(self)
+	end))
+	filter:HookScript("OnEnter", ns.Measured("Dialog: filter tooltip", function(self)
 		Dialog.ShowTooltip(self, function(tooltip)
 			GameTooltip_SetTitle(tooltip, L.DIALOG_MERCHANT_HIDE)
 			GameTooltip_AddNormalLine(tooltip, Dialog.db.merchantHide and L.DIALOG_FILTER_ON or L.DIALOG_FILTER_OFF)
 		end)
-	end)
+	end))
 	filter:HookScript("OnLeave", GameTooltip_Hide)
 	filter:Hide()
 	frame.Filter = filter
@@ -543,21 +543,21 @@ local function CreateBubble()
 		local tool = CreateFrame("Button", nil, frame)
 		tool:SetSize(14, 14)
 		ns.SetRoundGreyIcon(tool, texture)
-		tool:SetScript("OnEnter", function(self)
+		tool:SetScript("OnEnter", ns.Measured("Dialog: tool tooltip", function(self)
 			self.hover = true
 			Dialog.ToolLook(self, key)
 			Dialog.ShowTooltip(self, onTip)
-		end)
+		end))
 		tool:SetScript("OnLeave", function(self)
 			self.hover = nil
 			Dialog.ToolLook(self, key)
 			GameTooltip_Hide()
 		end)
-		tool:SetScript("OnClick", function(self)
+		tool:SetScript("OnClick", ns.Measured("Dialog: tool click", function(self)
 			if Dialog.ToolClickable(key, self.enabledLook) then
 				onClick()
 			end
-		end)
+		end))
 		tool:Hide()
 		frame.Tools[key] = tool
 	end

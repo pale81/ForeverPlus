@@ -289,9 +289,9 @@ local function StyleEditBox(chatFrame)
 	PlaceEditBox(chatFrame)
 	if not editBoxHooked[editBox] then
 		editBoxHooked[editBox] = true
-		editBox:HookScript("OnShow", function()
+		editBox:HookScript("OnShow", ns.Measured("Chat: place editBox", function()
 			PlaceEditBox(chatFrame)
-		end)
+		end))
 	end
 end
 
@@ -378,7 +378,7 @@ local function EnableWheel(chatFrame)
 	if not wheelHooked[chatFrame] then
 		wheelHooked[chatFrame] = true
 		wheelOwn[chatFrame] = not chatFrame:IsMouseWheelEnabled() or nil
-		chatFrame:HookScript("OnMouseWheel", OnChatWheel)
+		chatFrame:HookScript("OnMouseWheel", ns.Measured("Chat: mouse wheel", OnChatWheel))
 	end
 	if wheelOwn[chatFrame] then
 		chatFrame:EnableMouseWheel(Chat.db.mouseScroll and true or false)
@@ -448,11 +448,11 @@ local function HookHistory(editBox)
 	historyHooked[editBox] = true
 	editBox.fpHistoryLines, editBox.fpAltArrows = editBox:GetHistoryLines(), editBox:GetAltArrowKeyMode()
 	ApplyHistoryMode(editBox)
-	hooksecurefunc(editBox, "AddHistoryLine", RecordSent)
-	editBox:HookScript("OnArrowPressed", OnHistoryArrow)
-	editBox:HookScript("OnShow", function(self)
+	hooksecurefunc(editBox, "AddHistoryLine", ns.Measured("Chat: record history", RecordSent))
+	editBox:HookScript("OnArrowPressed", ns.Measured("Chat: history arrow", OnHistoryArrow))
+	editBox:HookScript("OnShow", ns.Measured("Chat: history reset", function(self)
 		historyPos[self] = nil
-	end)
+	end))
 end
 
 ---------------------------------------------------------------------------

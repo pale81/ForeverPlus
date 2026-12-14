@@ -940,9 +940,9 @@ end
 
 local function SyncGatherEvents()
 	local record = Scout.db.gatherRecord
-	Scout:ToggleEvent("UNIT_SPELLCAST_SENT", record, OnSpellSent)
-	Scout:ToggleEvent("UNIT_SPELLCAST_FAILED", record, OnSpellFailed)
-	Scout:ToggleEvent("UNIT_SPELLCAST_INTERRUPTED", record, OnSpellFailed)
+	Scout:TogglePlayerEvent("UNIT_SPELLCAST_SENT", record, OnSpellSent)
+	Scout:TogglePlayerEvent("UNIT_SPELLCAST_FAILED", record, OnSpellFailed)
+	Scout:TogglePlayerEvent("UNIT_SPELLCAST_INTERRUPTED", record, OnSpellFailed)
 	if not record then
 		lastCast, lastObjectHover, lastPoolHover = nil, nil, nil
 	end

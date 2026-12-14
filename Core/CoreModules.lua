@@ -1,9 +1,9 @@
 -- Core: Modules
 local _, ns = ...
 local P = ns.CorePrivate
-local ActiveMeasurement, CopyDefaults, DispatchEvent, ErrorHandler =
-	P.ActiveMeasurement, P.CopyDefaults, P.DispatchEvent, P.ErrorHandler
-local RecordSessionCall, addonName = P.RecordSessionCall, P.addonName
+local CopyDefaults, DispatchEvent, ErrorHandler, MeasureCall =
+	P.CopyDefaults, P.DispatchEvent, P.ErrorHandler, P.MeasureCall
+local addonName = P.addonName
 
 ---------------------------------------------------------------------------
 -- Player-scoped unit events (avoids city/raid bursts from nearby units)
@@ -174,22 +174,12 @@ loader:SetScript("OnEvent", function(self, event, arg1)
 	elseif event == "PLAYER_REGEN_ENABLED" then
 		local queue = P.regenQueue
 		P.regenQueue = {}
-		if #queue > 0 and (ns.measuring or P.sessionSampler) then
-			local measurement = ActiveMeasurement()
-			local start = debugprofilestop()
-			for i = 1, #queue do
-				xpcall(queue[i], ErrorHandler)
-			end
-			local elapsed = debugprofilestop() - start
-			if measurement and measurement == ns.spikes and ns.measuring then
-				ns.RecordTiming("Core: RunOutOfCombat", elapsed)
-			else
-				RecordSessionCall("Core: RunOutOfCombat", elapsed)
-			end
-		else
-			for i = 1, #queue do
-				xpcall(queue[i], ErrorHandler)
-			end
+		if #queue > 0 then
+			MeasureCall("Core: RunOutOfCombat", function()
+				for i = 1, #queue do
+					xpcall(queue[i], ErrorHandler)
+				end
+			end)
 		end
 	end
 end)
@@ -426,20 +416,8 @@ end
 
 SlashCmdList.FOREVERPLUS = function(msg)
 	msg = ns.LowerCommand(strtrim(msg or ""))
-	if not (ns.measuring or P.sessionSampler) then
-		RunSlashCommand(msg)
-		return
-	end
-	local measurement = ActiveMeasurement()
 	local label = "Slash: /fp" .. (msg ~= "" and (" " .. msg) or "")
-	local start = debugprofilestop()
-	RunSlashCommand(msg)
-	local elapsed = debugprofilestop() - start
-	if measurement and measurement == ns.spikes and ns.measuring then
-		ns.RecordTiming(label, elapsed)
-	else
-		RecordSessionCall(label, elapsed)
-	end
+	MeasureCall(label, RunSlashCommand, msg)
 end
 
 -- Short reload command.

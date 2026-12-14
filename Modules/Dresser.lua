@@ -101,7 +101,7 @@ local function HookSlotFrames(panel)
 	for slotFrame in panel.slotPool:EnumerateActive() do
 		if not hookedSlots[slotFrame] then
 			hookedSlots[slotFrame] = true
-			slotFrame:HookScript("OnMouseUp", ToggleSlot)
+			slotFrame:HookScript("OnMouseUp", ns.Measured("Dresser: toggle slot", ToggleSlot))
 		end
 		slotFrame:SetAlpha(hiddenSlots[slotFrame.slotID] and 0.4 or 1)
 	end
@@ -124,14 +124,14 @@ local function Setup()
 	dress:SetFrameLevel(parent:GetFrameLevel() + 10)
 
 	-- A new preview (item link, reset) starts from a clean state.
-	hooksecurefunc("DressUpFrame_Show", function()
+	hooksecurefunc("DressUpFrame_Show", ns.Measured("Dresser: show", function()
 		savedOutfit = nil
 		wipe(hiddenSlots)
-	end)
+	end))
 
 	local panel = frame.CustomSetDetailsPanel
 	if panel and panel.Refresh then
-		hooksecurefunc(panel, "Refresh", HookSlotFrames)
+		hooksecurefunc(panel, "Refresh", ns.Measured("Dresser: hook slots", HookSlotFrames))
 	end
 end
 

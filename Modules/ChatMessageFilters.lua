@@ -536,7 +536,7 @@ end
 
 local function RegisterKeywordAlertMenuItem()
 	if Menu and type(Menu.ModifyMenu) == "function" then
-		Menu.ModifyMenu("MENU_FCF_TAB", AddKeywordAlertMenuItem)
+		Menu.ModifyMenu("MENU_FCF_TAB", ns.Measured("Chat: tab menu", AddKeywordAlertMenuItem))
 	end
 end
 

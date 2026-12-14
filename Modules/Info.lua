@@ -453,7 +453,7 @@ local function SetupProfilerSampler(enabled)
 		profilerSampler:RegisterEvent("PLAYER_ENTERING_WORLD")
 		profilerSampler:RegisterEvent("LOADING_SCREEN_ENABLED")
 		profilerSampler:RegisterEvent("LOADING_SCREEN_DISABLED")
-		profilerSampler:SetScript("OnEvent", OnProfilerEvent)
+		profilerSampler:SetScript("OnEvent", ns.Measured("Info: profiler event", OnProfilerEvent))
 		for i = 1, C_AddOns.GetNumAddOns() do
 			if C_AddOns.IsAddOnLoaded(i) then
 				TrackAddon(C_AddOns.GetAddOnInfo(i))
@@ -927,9 +927,9 @@ function Info:OnLogin()
 			hooksecurefunc("TimeManagerClockButton_UpdateTooltip", ns.Measured("Info: played time", AddPlayedLines))
 			-- Blizzard fills the tooltip only on its next once-per-second update;
 			-- build it right away so the list is there immediately.
-			TimeManagerClockButton:HookScript("OnEnter", function()
+			TimeManagerClockButton:HookScript("OnEnter", ns.Measured("Info: clock tooltip", function()
 				TimeManagerClockButton_UpdateTooltip()
-			end)
+			end))
 		end
 	end)
 	self:UpdatePerformance()

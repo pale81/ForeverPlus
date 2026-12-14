@@ -246,7 +246,8 @@ local function Repaint(frame, unit, native)
 	local font = native:GetFontObject()
 	if state.font ~= font then
 		state.font = font
-		state.height = nil
+		state.height, state.justifyH, state.justifyV = nil, nil, nil
+		state.tr, state.vr, state.overlayAlpha = nil, nil, nil
 		overlay:SetFontObject(font)
 	end
 	local height = ns.Number(native:GetLineHeight())
@@ -264,15 +265,22 @@ local function Repaint(frame, unit, native)
 		state.justifyV = justifyV
 		overlay:SetJustifyV(justifyV)
 	end
-	local tr, tg, tb, ta = native:GetTextColor()
-	if tr ~= state.tr or tg ~= state.tg or tb ~= state.tb or ta ~= state.ta then
-		state.tr, state.tg, state.tb, state.ta = tr, tg, tb, ta
-		overlay:SetTextColor(tr, tg, tb, ta)
+	-- Native alpha is forced to 0 below and leaks into GetTextColor/GetVertexColor alpha; copy RGB only.
+	local tr, tg, tb = native:GetTextColor()
+	if ns.Secret(tr) or ns.Secret(tg) or ns.Secret(tb) then
+		state.tr, state.tg, state.tb, state.overlayAlpha = nil, nil, nil, nil
+		overlay:SetTextColor(tr, tg, tb)
+	elseif tr ~= nil and (tr ~= state.tr or tg ~= state.tg or tb ~= state.tb) then
+		state.tr, state.tg, state.tb, state.overlayAlpha = tr, tg, tb, nil
+		overlay:SetTextColor(tr, tg, tb)
 	end
-	local vr, vg, vb, va = native:GetVertexColor()
-	if vr ~= state.vr or vg ~= state.vg or vb ~= state.vb or va ~= state.va then
-		state.vr, state.vg, state.vb, state.va = vr, vg, vb, va
-		overlay:SetVertexColor(vr, vg, vb, va)
+	local vr, vg, vb = native:GetVertexColor()
+	if ns.Secret(vr) or ns.Secret(vg) or ns.Secret(vb) then
+		state.vr, state.vg, state.vb, state.overlayAlpha = nil, nil, nil, nil
+		overlay:SetVertexColor(vr, vg, vb)
+	elseif vr ~= nil and (vr ~= state.vr or vg ~= state.vg or vb ~= state.vb) then
+		state.vr, state.vg, state.vb, state.overlayAlpha = vr, vg, vb, nil
+		overlay:SetVertexColor(vr, vg, vb)
 	end
 	if state.overlayAlpha ~= state.alpha then
 		state.overlayAlpha = state.alpha

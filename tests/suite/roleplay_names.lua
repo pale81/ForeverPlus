@@ -22,8 +22,15 @@
 		native.GetNumPoints = function() return 1 end
 		native.GetPoint = function() return "BOTTOM" end
 		overlay.SetPoint = function(self, point) self.point = point end
-		native.GetVertexColor = function() return 1, 1, 1, 1 end
-		native.GetTextColor = native.GetVertexColor
+		local vr, vg, vb = 1, 1, 1
+		native.GetVertexColor = function(self) return vr, vg, vb, self:GetAlpha() end
+		native.GetTextColor = function(self) return 1, 0.82, 0, self:GetAlpha() end
+		native.SetVertexColor = function(self, r, g, b, a)
+			vr, vg, vb = r, g, b
+			self:SetAlpha(a or 1)
+		end
+		overlay.SetVertexColor = function(self, _, _, _, a) self:SetAlpha(a or 1) end
+		overlay.SetTextColor = function(self, _, _, _, a) self:SetAlpha(a or 1) end
 		overlay.SetText = function(self, text) self.text = text end
 		native:SetAlpha(0.65)
 		return frame, overlay
@@ -350,7 +357,14 @@
 		guid.target = Creature(999999)
 		assert(names.GetLabel("target") == types[7])
 		Fire("PLAYER_TARGET_CHANGED")
-		assert(targetName:IsShown())
+		assert(targetName:IsShown() and targetName:GetAlpha() == 0.65)
+		-- Repeated repaints after native:SetAlpha(0) must never copy native alpha 0 onto the overlay.
+		targetHook(target)
+		Fire("UNIT_FACTION", "target")
+		assert(targetName:GetAlpha() == 0.65 and targetNative:GetAlpha() == 0)
+		targetNative:SetVertexColor(0.5, 0.5, 0.5, 0)
+		Fire("UNIT_FACTION", "target")
+		assert(targetName:GetAlpha() == 0.65 and targetNative:GetAlpha() == 0)
 		roleplay.db.unknownNames = false
 		roleplay:OnOptionChanged("unknownNames")
 		assert(names.GetLabel("target") == nil and targetNative:GetAlpha() == 0.65)

@@ -52,15 +52,19 @@
 		native.GetLineHeight = function() return 12 end
 		native.GetJustifyH = function() return "CENTER" end
 		native.GetJustifyV = function() return "MIDDLE" end
-		native.GetTextColor = function() return 1, 1, 1, 1 end
-		native.GetVertexColor = function() return 1, 1, 1, 1 end
+		native.GetTextColor = function(self) return 1, 1, 1, self:GetAlpha() end
+		native.GetVertexColor = function(self) return 1, 1, 1, self:GetAlpha() end
 		plate.name = native
+		local overlayRef
 		plate.CreateFontString = function()
 			local fs = NewFrame("FontString")
 			fs.ClearAllPoints = function() clearCount = clearCount + 1 end
 			fs.SetFontObject = function() fontCount = fontCount + 1 end
 			fs.SetTextHeight = function() heightCount = heightCount + 1 end
 			fs.SetText = function(self, t) self.text = t; textCount = textCount + 1 end
+			fs.SetVertexColor = function(self, _, _, _, a) self:SetAlpha(a or 1) end
+			fs.SetTextColor = function(self, _, _, _, a) self:SetAlpha(a or 1) end
+			overlayRef = fs
 			return fs
 		end
 
@@ -93,7 +97,8 @@
 		-- Repeated CompactUnitFrame_UpdateName with identical state performs zero redundant layout/font calls.
 		onCompact(plate)
 		onCompact(plate)
-		assert(clearCount == 1 and fontCount == 1 and heightCount == 1 and textCount == 1,
+		assert(clearCount == 1 and fontCount == 1 and heightCount == 1 and textCount == 1
+			and overlayRef:GetAlpha() == 1,
 			"unchanged RoleplayNames nameplate skips redundant ClearAllPoints/SetFontObject/SetTextHeight/SetText")
 
 		-- When QoL hides the UnitFrame in plain-text mode, OnCompactName skips immediately (zero BattleNet lookups).

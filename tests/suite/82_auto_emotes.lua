@@ -52,6 +52,9 @@
 		calls[#calls + 1] = { token, target, suppress }
 		return false
 	end
+	local voice = ns:GetModule("EmoteVoice")
+	local savedSilence, silenced = voice.Silence, {}
+	voice.Silence = function(token) silenced[#silenced + 1] = token end
 	auto:Apply()
 	local function Emote(text, sender, guid)
 		onText(auto, "CHAT_MSG_TEXT_EMOTE", text, sender, "", "", "", "", 0, 0, "", 0, 0, guid)
@@ -59,6 +62,7 @@
 	Emote("Erik winkt Euch zu.", "Erik-Realm", "Player-1-ERIK")
 	assert(#calls == 1 and calls[1][1] == "WAVE" and calls[1][2] == "Erik-Realm" and calls[1][3] == true,
 		"waves back at the sender, move errors suppressed")
+	assert(#silenced == 1 and silenced[1] == "WAVE", "the wave back is only a gesture, without the farewell line")
 	now = now + 100
 	Emote("Ihr winkt Frida zu.", "", "Player-1-ME")
 	Emote("Frida winkt Euch zu.", "Frida", "Player-1-FRIDA")
@@ -94,6 +98,7 @@
 	assert(#calls == 4, "option off: no hello back")
 	auto.db.greetBack = true
 	GetTime, InCombatLockdown, UnitGUID, C_ChatInfo.PerformEmote, GetLocale, UnitName = unpack(saved)
+	voice.Silence = savedSilence
 	auto:Apply()
 	print("auto emotes OK")
 end)()

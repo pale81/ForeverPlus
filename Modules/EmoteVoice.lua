@@ -133,6 +133,8 @@ local exact, patterns, playOnPerform = {}, {}, {}
 local known = {}
 local lastEmoteVariant = {}
 local soundHandle
+local SILENT_WINDOW = 2 -- seconds an automatic emote waits for its own chat line
+local silentUntil = {} -- token -> GetTime() until which its next line plays no added speech
 
 local loginAt
 local wasResting, notRestingSince
@@ -310,6 +312,19 @@ local function Stop()
 		StopSound(soundHandle)
 		soundHandle = nil
 	end
+end
+
+-- Automatic emotes (AutoEmotes) stay without added speech: the WAVE lines are farewells, which do not fit a wave back.
+function Voice.Silence(token)
+	if type(token) == "string" then
+		silentUntil[token:upper()] = GetTime() + SILENT_WINDOW
+	end
+end
+
+local function TakeSilence(token)
+	local silent = silentUntil[token]
+	silentUntil[token] = nil
+	return silent ~= nil and GetTime() <= silent
 end
 
 local function Play(token)
@@ -565,7 +580,9 @@ function Voice:CHAT_MSG_TEXT_EMOTE(_, text, ...)
 	if token and playOnPerform[token] then
 		return
 	elseif token then
-		Play(token)
+		if not TakeSilence(token) then
+			Play(token)
+		end
 	else
 		Stop()
 	end
@@ -816,7 +833,9 @@ function Voice.OnPerformed(token)
 	if Voice.db.enabled and Voice.IsSupported() and type(token) == "string" and not ns.Secret(token) then
 		token = token:upper()
 		if playOnPerform[token] then
-			Play(token)
+			if not TakeSilence(token) then
+				Play(token)
+			end
 		elseif not known[token] then
 			Stop()
 		end

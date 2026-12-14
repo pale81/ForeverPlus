@@ -85,6 +85,11 @@ local function Perform(token, target)
 	if InCombatLockdown() or UnitIsDeadOrGhost("player") then
 		return
 	end
+	-- Only the gesture: no added speech line (EmoteVoice), e.g. no farewell on a wave back.
+	local voice = ns:GetModule("EmoteVoice")
+	if voice and voice.Silence then
+		voice.Silence(token)
+	end
 	C_ChatInfo.PerformEmote(token, target, true)
 end
 

@@ -166,6 +166,22 @@ local stoppedBefore = #stopped
 env.C_ChatInfo.PerformEmote("THANK")
 assert(#played == before and #stopped == stoppedBefore + 1, "a native voiced emote stops the previous added line")
 
+-- An automatic emote (AutoEmotes) is silenced once: a wave back says no farewell.
+before = #played
+voice.Silence("wave")
+Emit("Ihr winkt.", ownGUID)
+assert(#played == before, "a silenced automatic wave plays no line")
+Emit("Ihr winkt.", ownGUID)
+assert(#played == before + 1, "the silence covers only the next wave")
+voice.Silence("WAVE")
+now = now + 3
+Emit("Ihr winkt.", ownGUID)
+assert(#played == before + 2, "a silence without its chat line expires")
+voice.Silence("RUDE")
+env.C_ChatInfo.PerformEmote("RUDE")
+assert(#played == before + 2, "emotes voiced on perform are silenced as well")
+before = #played
+
 -- English emotes use their own catalogue; situational voice remains male-only.
 locale, race, sex = "enUS", "Dwarf", 2
 voice:Apply()

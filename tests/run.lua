@@ -180,6 +180,7 @@ for _, part in ipairs({
 	"junk_per_character.lua",
 	"dialog_tooltip_clamp.lua",
 	"perf_hotpaths.lua",
+	"blocked_early.lua",
 	"items_bag_best.lua",
 }) do
 	local chunk = assert(loadfile("suite/" .. part))

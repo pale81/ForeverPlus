@@ -107,6 +107,44 @@ function ns:GetModule(name)
 end
 
 ---------------------------------------------------------------------------
+-- Our own blocked calls, from the first moment on: the game's popup names only the addon, and the Errors module
+-- listens only from its OnLogin. The step of the loader is kept with the call; the last ones stay account-wide in
+-- ForeverPlusDB.blockedLog, so they can be read after the game is closed.
+---------------------------------------------------------------------------
+local BLOCKED_KEEP = 20
+local blocked = {}
+local loadStep = "load"
+
+local function KeepBlocked(entry)
+	local db = ns.db
+	if not db then
+		return
+	end
+	local log = type(db.blockedLog) == "table" and db.blockedLog or {}
+	db.blockedLog = log
+	table.insert(log, 1, entry)
+	for i = #log, BLOCKED_KEEP + 1, -1 do
+		log[i] = nil
+	end
+end
+
+function ns.RecordBlocked(event, addon, func)
+	if addon ~= addonName then
+		return
+	end
+	local entry = { event = event, func = tostring(func), step = loadStep, when = date("%Y-%m-%d %H:%M:%S"),
+		stack = debugstack(2, 12, 0) }
+	if #blocked < BLOCKED_KEEP then
+		blocked[#blocked + 1] = entry
+	end
+	KeepBlocked(entry)
+end
+
+function ns.EarlyBlocked()
+	return blocked
+end
+
+---------------------------------------------------------------------------
 -- Saved variables
 ---------------------------------------------------------------------------
 local DB_VERSION = 1
@@ -133,6 +171,9 @@ local function InitDatabase()
 	end
 
 	ns.db, ns.cdb = db, cdb
+	for _, entry in ipairs(blocked) do
+		KeepBlocked(entry)
+	end
 end
 
 local loader = CreateFrame("Frame")
@@ -147,14 +188,17 @@ loader:SetScript("OnEvent", function(self, event, arg1)
 		InitDatabase()
 		for _, module in ipairs(ns.modules) do
 			if module.OnInitialize then
+				loadStep = module.name .. ": OnInitialize"
 				local start = debugprofilestop()
 				securecallfunction(module.OnInitialize, module)
 				ns.RecordLoad(module.name .. ": OnInitialize", debugprofilestop() - start)
 			end
 		end
+		loadStep = "Settings"
 		local start = debugprofilestop()
 		ns:BuildSettings()
 		ns.RecordLoad("Settings", debugprofilestop() - start)
+		loadStep = "ADDON_LOADED done"
 	elseif event == "PLAYER_LOGIN" then
 		-- Select the installed data provider while the loading screen is up,
 		-- instead of on the first tooltip.
@@ -165,11 +209,13 @@ loader:SetScript("OnEvent", function(self, event, arg1)
 		end
 		for _, module in ipairs(ns.modules) do
 			if module.OnLogin then
+				loadStep = module.name .. ": OnLogin"
 				local start = debugprofilestop()
 				securecallfunction(module.OnLogin, module)
 				ns.RecordLoad(module.name .. ": OnLogin", debugprofilestop() - start)
 			end
 		end
+		loadStep = "after PLAYER_LOGIN"
 		self:UnregisterEvent("PLAYER_LOGIN")
 	elseif event == "PLAYER_REGEN_ENABLED" then
 		local queue = P.regenQueue
@@ -182,6 +228,13 @@ loader:SetScript("OnEvent", function(self, event, arg1)
 			end)
 		end
 	end
+end)
+
+local blockedFrame = CreateFrame("Frame")
+blockedFrame:RegisterEvent("ADDON_ACTION_BLOCKED")
+blockedFrame:RegisterEvent("ADDON_ACTION_FORBIDDEN")
+blockedFrame:SetScript("OnEvent", function(_, event, addon, func)
+	ns.RecordBlocked(event, addon, func)
 end)
 
 ---------------------------------------------------------------------------

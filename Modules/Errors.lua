@@ -438,8 +438,18 @@ function Errors:Apply()
 	end)
 end
 
+-- Our own blocked calls from before OnLogin (the loader records them from the first moment).
+function Errors:ImportEarlyBlocked()
+	for _, entry in ipairs(ns.EarlyBlocked()) do
+		AddBlocked(entry.event, ns.name, ("%s [%s]"):format(entry.func, entry.step))
+	end
+end
+
 function Errors:OnLogin()
 	button = CreateButton()
+	if self.db.enabled then
+		self:ImportEarlyBlocked()
+	end
 	if ScriptErrorsFrame and ScriptErrorsFrame.DisplayMessageInternal then
 		hooksecurefunc(ScriptErrorsFrame, "DisplayMessageInternal", ns.Measured("Errors: capture lua error", function(frame, message, messageType, stack)
 			if self.db.enabled then

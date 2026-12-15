@@ -387,7 +387,7 @@ read_globals = {
 	"QuestTextContrast",
 	"max",
 	"min",
-	"securecallfunction",
+	"securecallfunction", "debugstack",
 	"strtrim",
 	"time",
 	"tinsert",

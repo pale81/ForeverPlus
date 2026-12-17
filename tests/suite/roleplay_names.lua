@@ -67,6 +67,7 @@
 	}
 	local overrides = {}
 	local characterFriend, recent, battleNetFriend = false, false, false
+	local recentRequested = false
 	local party, raid, guild
 	local pending, targetHook, plateHook, interacting
 	local savedCharacter = roleplay.cdb
@@ -105,7 +106,10 @@
 			end
 		end },
 		{ _G, "C_FriendList", { IsFriend = function(id) return id == newcomer and characterFriend end } },
-		{ _G, "C_RecentAllies", { IsRecentAllyByGUID = function(id) return id == newcomer and recent end } },
+		{ _G, "C_RecentAllies", { IsRecentAllyByGUID = function(id) return id == newcomer and recent end,
+			-- Restricted API: calling it from addon code raises ADDON_ACTION_FORBIDDEN on a fresh login.
+			IsSystemEnabled = function() return true end, IsRecentAllyDataReady = function() return false end,
+			TryRequestRecentAlliesData = function() recentRequested = true end } },
 		{ Enum, "PlayerInteractionType", { QuestGiver = 4, Merchant = 5, Banker = 8 } },
 		{ _G, "C_PlayerInteractionManager", { IsInteractingWithNpcOfType = function() return interacting == true end } },
 		{ _G, "C_BattleNet", { GetAccountInfoByGUID = function() return { isFriend = battleNetFriend } end } },
@@ -152,6 +156,7 @@
 		assert(names.GetLabel("target") == nil and targetNative:GetAlpha() == 0.65)
 		roleplay.db.unknownNames = true
 		roleplay:OnOptionChanged("unknownNames")
+		assert(not recentRequested, "recent allies data must not be requested from addon code")
 		assert(overrides.UnitNamePlayerGuild == "0" and overrides.UnitNameFriendlyMinionName == "0")
 		assert(cvars.UnitNamePlayerGuild == "1" and cvars.UnitNameGuildTitle == "0")
 		assert(overrides.UnitNameFocused == "0" and overrides.UnitNameNPC == "0" and overrides.UnitNameInteractiveNPC == "0")

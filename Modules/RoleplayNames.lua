@@ -436,10 +436,8 @@ function Names.Apply()
 	for event, handler in pairs(listeners) do
 		if enabled then ns:RegisterEvent(event, Names, handler) else ns:UnregisterEvent(event, Names) end
 	end
-	if enabled and C_RecentAllies and type(C_RecentAllies.TryRequestRecentAlliesData) == "function"
-		and Yes(C_RecentAllies.IsSystemEnabled()) and not Yes(C_RecentAllies.IsRecentAllyDataReady()) then
-		pcall(C_RecentAllies.TryRequestRecentAlliesData)
-	end
+	-- C_RecentAllies.TryRequestRecentAlliesData is restricted (ADDON_ACTION_FORBIDDEN on a fresh login);
+	-- the RECENT_ALLIES_DATA_READY listener refreshes once Blizzard loads the data itself.
 	SyncNativeNames(enabled)
 	Refresh()
 end

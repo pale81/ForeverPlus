@@ -208,6 +208,18 @@
 		quests:RefreshItemWatch()
 		tickerFn()
 		assert(logScans == 2, "RefreshItemWatch re-enables quest-log scanning after QUEST_LOG_UPDATE")
+		-- Leaving Edit Mode hides the button even when questItemsDirty is false and no quest item is active.
+		local edit = true
+		ns.IsEditModeActive = function() return edit end
+		tickerFn()
+		local btn = upv(tickerFn, "itemButton")
+		assert(btn and btn:IsShown(), "quest item button shown in edit mode")
+		edit = false
+		tickerFn()
+		assert(not btn:IsShown(), "quest item button hides after leaving edit mode with no quest items")
+		local scansAfterHide = logScans
+		tickerFn()
+		assert(logScans == scansAfterHide, "quest item button skips quest-log scans again once hidden")
 		C_QuestLog.GetNumQuestLogEntries, GetQuestLogSpecialItemInfo, ns.IsEditModeActive =
 			savedNum, savedSpecial, savedEdit
 		ns.NewTicker, ns.FrameActionButton, quests.db.itemButton = savedTicker, savedFrameBtn, savedOpt

@@ -713,7 +713,7 @@ local function UpdateItemButton()
 	local inCombat = InCombatLockdown()
 	local index = activeItemIndex
 	if not inCombat then
-		if not questItemsDirty and not index and not ns:IsEditModeActive() then
+		if not questItemsDirty and not index and not ns:IsEditModeActive() and not button:IsShown() then
 			return
 		end
 		local hasAny

@@ -636,6 +636,7 @@ Talents.options = {
 	{ key = "planner", type = "toggle", name = L.TALENTS_PLANNER, desc = L.TALENTS_PLANNER_DESC },
 	{ key = "classSwitch", type = "toggle", name = L.TALENTS_CLASS_SWITCH, desc = L.TALENTS_CLASS_SWITCH_DESC, new = true },
 	{ key = "planNext", type = "toggle", name = L.TALENTS_PLAN_ORDER, desc = L.TALENTS_PLAN_ORDER_DESC },
+	{ key = "planLevels", type = "toggle", name = L.TALENTS_PLAN_LEVELS_OPT, desc = L.TALENTS_PLAN_LEVELS_OPT_DESC, new = true },
 	{ key = "legacyPlanner", type = "toggle", name = L.LEGACY_PLANNER, desc = L.LEGACY_PLANNER_DESC, new = true },
 	{ key = "unspentBadge", type = "toggle", name = L.TALENTS_UNSPENT, desc = L.TALENTS_UNSPENT_DESC },
 }

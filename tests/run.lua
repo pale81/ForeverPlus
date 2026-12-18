@@ -85,6 +85,7 @@ for _, part in ipairs({
 	"13_observations.lua",
 	"14_profession_plan.lua",
 	"62_workshop.lua",
+	"profession_browse.lua",
 	"15_visuals.lua",
 	"roleplay_names.lua",
 	"16_tooltip.lua",
@@ -173,15 +174,17 @@ for _, part in ipairs({
 	"84_wind_sense_auto_sheath.lua",
 	"chat_quest_links.lua",
 	"85_tooltip_aura_source.lua",
+	"talent_summary.lua",
+	"talent_planner_ux.lua",
 	"legacy_plan.lua",
 	"spellbook_trainer_ranks.lua",
 	"talents_trainer_read.lua",
 	"rp_quest_plate_icons.lua",
 	"junk_per_character.lua",
 	"dialog_tooltip_clamp.lua",
+	"items_bag_best.lua",
 	"perf_hotpaths.lua",
 	"blocked_early.lua",
-	"items_bag_best.lua",
 }) do
 	local chunk = assert(loadfile("suite/" .. part))
 	setfenv(chunk, env)

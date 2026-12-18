@@ -297,12 +297,24 @@
 		local guardLabel = ns.L.RP_UNKNOWN_GUARD
 		local guardIDs = {
 			68, 727, 853, 1276, 1965, 4262, 4996, 5595, 5624, 9460,
-			12047, 12996, 13076, 253474, 267007, 274935, 278166,
+			12047, 12996, 13076, 14363, 14365, 14367, 14375, 14378,
+			253474, 267007, 274935, 276083, 278166,
 		}
 		for _, id in ipairs(guardIDs) do
 			guid.target = Creature(id)
 			assert(names.GetLabel("target") == guardLabel, ("guard %d"):format(id))
 		end
+		guid.target = Creature(5099)
+		assert(names.GetLabel("target") == labels[3][2], "merged EG build maps Ironforge dwarf banker")
+		local savedSex = UnitSex
+		guid.target = Creature(861)
+		UnitSex = function() return 2 end
+		assert(names.GetLabel("target") == labels[2][1], "same-race both-sexes NPC uses male UnitSex")
+		UnitSex = function() return 3 end
+		assert(names.GetLabel("target") == labels[2][2], "same-race both-sexes NPC uses female UnitSex")
+		UnitSex = function() end
+		assert(names.GetLabel("target") == types[7], "same-race both-sexes NPC falls back without UnitSex")
+		UnitSex = savedSex
 		guid.target = hostileGuard
 		assert(names.GetLabel("target") == guardLabel)
 		guid.target = enemyGrunt

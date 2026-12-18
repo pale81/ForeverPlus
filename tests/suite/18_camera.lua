@@ -817,7 +817,7 @@ end)()
 	now = now + 1.0
 	Frames(blender, 1.0)
 	assert(cvars.test_cameraDynamicPitchBaseFovPad == "0.08" and cvars.test_cameraOverShoulder == "1"
-		and math.abs(zoom - 9.5) < 1e-4,
+		and math.abs(zoom - 6.5) < 1e-4,
 		"merchant bubble settles at zoomed-out, upward-tilted framing")
 	local listeners = uv(ns.RegisterEvent, "listeners")
 	listeners.PLAYER_LEAVING_WORLD[camera]()
@@ -885,7 +885,7 @@ end)()
 	assert(cvars.test_cameraTargetFocusInteractEnable == "1", "full Cinematic Camera also focuses the NPC")
 	now = now + 1.0
 	Frames(blender, 1.0)
-	assert(cvars.test_cameraDynamicPitchBaseFovPad == "0.08" and math.abs(zoom - 9.5) < 1e-4,
+	assert(cvars.test_cameraDynamicPitchBaseFovPad == "0.08" and math.abs(zoom - 6.5) < 1e-4,
 		"full Cinematic Camera reaches merchant bubble framing")
 
 	-- 4) Bubble toolbar toggle switches Camera.db.bubble when Cinematic Camera is on, else Dialog.db.camera.

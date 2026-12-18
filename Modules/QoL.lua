@@ -406,6 +406,10 @@ end
 
 local function FadePlate(plate, alpha)
 	if CanTouchPlate(plate) then
+		if ns.IsPlateHidden and ns.IsPlateHidden(plate) then
+			ns.SetHiddenPlateRestoreAlpha(plate, alpha)
+			return
+		end
 		if activeTextPlates[plate] then
 			SetAlphaIfChanged(plate.UnitFrame, 0)
 			local overlay = targetTextOverlays[plate]
@@ -414,16 +418,19 @@ local function FadePlate(plate, alpha)
 			end
 			return
 		end
-		if ns.IsPlateHidden and ns.IsPlateHidden(plate) then
-			ns.SetHiddenPlateRestoreAlpha(plate, alpha)
-			return
-		end
 		SetAlphaIfChanged(plate.UnitFrame, alpha)
 	end
 end
 
 function ns.IsTextNameplateUnitFrame(frame)
 	return frame ~= nil and activeTextUnitFrames[frame] ~= nil
+end
+
+local function NotifyQuestPlates()
+	local quests = ns:GetModule("Quests")
+	if quests and quests.db and quests.db.questMobArrow and quests.QueueNameplateRefresh then
+		quests:QueueNameplateRefresh()
+	end
 end
 
 local function ClearTextPlate(plate)
@@ -447,6 +454,7 @@ local function ClearTextPlate(plate)
 		if plate.UnitFrame and ns.RoleplayRepaintPlate then
 			ns.RoleplayRepaintPlate(plate.UnitFrame)
 		end
+		NotifyQuestPlates()
 	end
 end
 
@@ -474,6 +482,7 @@ local function UpdateTextPlate(plate, unit, targetPlate)
 		ClearTextPlate(plate)
 		return false
 	end
+	local wasActive = activeTextPlates[plate]
 	if not IsTargetPlate(plate, unit, targetPlate) then
 		activeTextPlates[plate] = true
 		activeTextUnitFrames[plate.UnitFrame] = plate
@@ -481,6 +490,9 @@ local function UpdateTextPlate(plate, unit, targetPlate)
 		local overlay = targetTextOverlays[plate]
 		if overlay and overlay:IsShown() then
 			overlay:Hide()
+		end
+		if not wasActive then
+			NotifyQuestPlates()
 		end
 		return true
 	end
@@ -506,6 +518,9 @@ local function UpdateTextPlate(plate, unit, targetPlate)
 	SetOverlayAlpha(overlay, PlateAlpha(plate, targetPlate))
 	if not overlay:IsShown() then
 		overlay:Show()
+	end
+	if not wasActive then
+		NotifyQuestPlates()
 	end
 	return true
 end
@@ -702,11 +717,22 @@ end
 ---------------------------------------------------------------------------
 -- Combat start/end
 ---------------------------------------------------------------------------
+local function SetEnemyPlates(show)
+	if ns.SetEnemyPlatesDesired then
+		ns.SetEnemyPlatesDesired(show)
+		return
+	end
+	local want = (show == true or show == "1" or show == 1) and "1" or "0"
+	if not InCombatLockdown() and GetCVar(NAMEPLATE_CVAR) ~= want then
+		SetCVar(NAMEPLATE_CVAR, want)
+	end
+end
+
 local function OnCombatStart()
 	inCombat = true
 	-- Setting the CVar makes the engine rebuild its nameplates: only when it changes.
-	if QoL.db.nameplatesCombat and not InCombatLockdown() and GetCVar(NAMEPLATE_CVAR) ~= "1" then
-		SetCVar(NAMEPLATE_CVAR, "1")
+	if QoL.db.nameplatesCombat then
+		SetEnemyPlates(true)
 	end
 	if QoL.db.nameplatesFade then
 		FadeAllPlates()
@@ -715,8 +741,8 @@ end
 
 local function OnCombatEnd()
 	inCombat = false
-	if QoL.db.nameplatesCombat and GetCVar(NAMEPLATE_CVAR) ~= "0" then
-		SetCVar(NAMEPLATE_CVAR, "0")
+	if QoL.db.nameplatesCombat then
+		SetEnemyPlates(false)
 	end
 	if QoL.db.nameplatesFade then
 		FadeAllPlates()
@@ -725,6 +751,7 @@ end
 
 local driverHooked = false
 local centerIconHooked = false
+local hiddenPlatesSubscribed = false
 
 local function EnsureNamePlateDriverHook()
 	if not driverHooked and NamePlateDriverFrame and type(NamePlateDriverFrame.OnNamePlateAdded) == "function" then
@@ -742,6 +769,14 @@ local function EnsureNamePlateDriverHook()
 		-- CompactUnitFrame_UpdateInRange calls CompactUnitFrame_UpdateCenterStatusIcon for grouped friendly
 		-- players and resets UnitFrame alpha; keep text-mode UnitFrames hidden.
 		hooksecurefunc("CompactUnitFrame_UpdateCenterStatusIcon", ns.Measured("QoL: nameplate keep hidden", EnforceTextUnitFrame))
+	end
+	if not hiddenPlatesSubscribed and ns.OnHiddenPlatesChanged then
+		hiddenPlatesSubscribed = true
+		ns.OnHiddenPlatesChanged(function()
+			if QoL.db and QoL.db.nameplatesTargetText then
+				UpdateAllTextPlates()
+			end
+		end)
 	end
 end
 
@@ -766,15 +801,17 @@ function QoL:UpdateNameplates()
 	FadeAllPlates()
 	if db.nameplatesCombat then
 		if db.nameplatesOriginal == nil then
-			db.nameplatesOriginal = GetCVar(NAMEPLATE_CVAR)
+			db.nameplatesOriginal = ns.GetDesiredEnemyPlates and ns.GetDesiredEnemyPlates() or GetCVar(NAMEPLATE_CVAR)
 		end
 		if not InCombatLockdown() then
-			SetCVar(NAMEPLATE_CVAR, "0")
+			SetEnemyPlates(false)
 		end
 	elseif db.nameplatesOriginal ~= nil then
 		ns.RunOutOfCombat(function()
-			SetCVar(NAMEPLATE_CVAR, db.nameplatesOriginal)
-			db.nameplatesOriginal = nil
+			if db.nameplatesOriginal ~= nil then
+				SetEnemyPlates(db.nameplatesOriginal)
+				db.nameplatesOriginal = nil
+			end
 		end)
 	end
 end

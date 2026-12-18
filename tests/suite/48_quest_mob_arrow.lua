@@ -227,6 +227,86 @@
 	units.nameplate2.enemy = true
 	secretVal = nil
 
+	-- 4b. QoL combat-only nameplates + plain-text nameplates must not toggle hidden arrow mode off after combat.
+	do
+		local qol = ns:GetModule("QoL")
+		local rp = ns:GetModule("Roleplay")
+		local qolSaved = {
+			qol.db.nameplatesCombat, qol.db.nameplatesOriginal, qol.db.nameplatesTargetText,
+			qol.db.nameplatesTargetTextScope, qol.db.nameplatesFade,
+			rp.db.enabled, rp.db.unknownNames, rp.db.hideQuestPlateIcons,
+			UnitName, GameTooltip_UnitColor, UnitIsUnit,
+		}
+		UnitName = function(u) return u == "nameplate1" and "Lepragnom" or "Mob" end
+		GameTooltip_UnitColor = function() return 1, 0.2, 0.2 end
+		UnitIsUnit = function() return false end
+		local onCombatStart = uv(qol.UpdateNameplates, "OnCombatStart")
+		local onCombatEnd = uv(qol.UpdateNameplates, "OnCombatEnd")
+		local prevSetCVar = SetCVar
+		-- Fire CVAR_UPDATE just like the game client does when SetCVar changes nameplateShowEnemies.
+		SetCVar = function(name, value)
+			local str = tostring(value)
+			local changed = cvars[name] ~= str
+			cvars[name] = str
+			if changed then
+				onCVar(nil, "CVAR_UPDATE", name, str)
+			end
+		end
+
+		qol.db.nameplatesCombat = true
+		qol.db.nameplatesOriginal = nil
+		qol.db.nameplatesTargetText = true
+		qol.db.nameplatesTargetTextScope = "all"
+		qol.db.nameplatesFade = false
+		rp.db.enabled = true
+		rp.db.unknownNames = true
+		rp.db.hideQuestPlateIcons = true
+		qol:UpdateNameplates()
+		quests:RefreshNameplates()
+		assert(qol.db.nameplatesOriginal == "0", "nameplatesCombat captures underlying disabled CVar")
+		assert(ns.AreEnemyPlatesHidden() and cvars.nameplateShowAll == "1",
+			"UpdateNameplates keeps hidden enemy-plate mode active")
+		assert(qMarker:IsShown() and qMarker.style == "arrow", "arrow stays shown after UpdateNameplates")
+
+		-- Two consecutive combat cycles (first with lockdown true on combat start, second without).
+		for cycle = 1, 2 do
+			inCombat = (cycle == 1)
+			onCombatStart()
+			quests:RefreshNameplates()
+			assert(not ns.AreEnemyPlatesHidden(), "combat reveals enemy plates for QoL (cycle " .. cycle .. ")")
+			assert(ns.IsTextNameplateUnitFrame(questUF), "plain-text nameplate takes over enemy plate in combat")
+			assert(qMarker:IsShown() and qMarker.style == "arrow",
+				"quest arrow stays shown over plain-text enemy plate in combat even with RP icon hiding")
+			inCombat = false
+			local q = ns.CorePrivate.regenQueue
+			while #q > 0 do
+				table.remove(q, 1)()
+			end
+			onCombatEnd()
+			quests:RefreshNameplates()
+			assert(ns.AreEnemyPlatesHidden() and cvars.nameplateShowEnemies == "1" and cvars.nameplateShowAll == "1",
+				"combat end re-enters hidden enemy-plate mode instead of toggling it off (cycle " .. cycle .. ")")
+			assert(insets[1] == 10000 and questUF:GetAlpha() == 0,
+				"enemy plates are hidden and click-through again after combat (cycle " .. cycle .. ")")
+			assert(qMarker:IsShown() and qMarker.style == "arrow",
+				"quest arrow stays visible after combat (cycle " .. cycle .. ")")
+		end
+
+		-- Turning nameplatesCombat off while questMobArrow is on preserves hidden arrow mode when original was "0".
+		qol.db.nameplatesCombat = false
+		qol:UpdateNameplates()
+		quests:RefreshNameplates()
+		assert(qol.db.nameplatesOriginal == nil and ns.AreEnemyPlatesHidden() and cvars.nameplateShowAll == "1",
+			"disabling nameplatesCombat keeps hidden enemy-plate mode active when original was 0")
+
+		SetCVar = prevSetCVar
+		qol.db.nameplatesCombat, qol.db.nameplatesOriginal, qol.db.nameplatesTargetText,
+			qol.db.nameplatesTargetTextScope, qol.db.nameplatesFade,
+			rp.db.enabled, rp.db.unknownNames, rp.db.hideQuestPlateIcons,
+			UnitName, GameTooltip_UnitColor, UnitIsUnit = unpack(qolSaved, 1, 11)
+		qol:UpdateNameplates()
+	end
+
 	-- 5. Turning questMobArrow off during combat defers CVar/inset restore until combat ends.
 	inCombat = true
 	quests.db.questMobArrow = false

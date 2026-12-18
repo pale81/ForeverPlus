@@ -220,38 +220,28 @@ local function UpdatePlan()
 	local state = enabled and State()
 	local plan = ActiveBuild().ranks
 	local steps = state and Steps(state)
-	local texts = state and Talents.db.planNext and Plan.PointTexts(state.nodes, steps, state.learned + 1)
+	local texts = state and Talents.db.planNext and Talents.db.planLevels and Plan.PointTexts(state.nodes, steps, state.learned + 1)
 	local nextID = state and Talents.db.planNext and NextStep(state, steps)
 	for button in panel:EnumerateAllTalentButtons() do
 		HookTooltip(button)
 		local nodeID = button.GetNodeID and button:GetNodeID()
 		local node = state and nodeID and state.nodes[nodeID]
 		local planned = node and plan[nodeID]
-		if planned or button.fpPlan then
-			local overlay = P.PlanOverlay(button)
-			if planned then
-				overlay.Text:SetFormattedText("%d/%d", planned, node.maxRanks)
-				overlay.Text:Show()
-				overlay.Tint:SetShown(planned > node.learned)
-			else
-				overlay.Text:Hide()
-				overlay.Tint:Hide()
-			end
-			overlay.Level:SetText(texts and texts[nodeID] or "")
-			local isNext = nextID ~= nil and nodeID == nextID
-			overlay.Next:SetShown(isNext)
-			if isNext then
-				overlay.Pulse:Play()
-			else
-				overlay.Pulse:Stop()
-			end
+		if planned or P.HasOverlay(button) then
+			P.UpdateOverlay(button, {
+				planned = planned,
+				learned = node and node.learned or 0,
+				maxRanks = node and node.maxRanks or 1,
+				levelText = texts and texts[nodeID],
+				isNext = nextID ~= nil and nodeID == nextID,
+			})
 		end
 	end
 	if planBar then
 		planBar:SetShown(enabled and true or false)
 		if enabled then
 			planBar.Menu:SetText(ActiveBuild().name)
-			local menuWidth = ns.Number(planBar.Menu:GetTextWidth(), 60) + 24
+			local menuWidth = math.max(76, ns.Number(planBar.Menu:GetTextWidth(), 60) + 24)
 			planBar.Menu:SetWidth(menuWidth)
 			planBar.Counter:SetText(Counter(state, plan))
 			planBar:SetWidth(menuWidth + 4 + PLAN_BUTTON_SIZE * 2 + 14 + ns.Number(planBar.Counter:GetStringWidth(), 0))
@@ -544,12 +534,12 @@ local BAR_POINT = { "BOTTOMLEFT", nil, "BOTTOMLEFT", 16, 10 }
 
 local function CreateBar(panel)
 	local bar = CreateFrame("Frame", nil, panel)
-	bar:SetSize(300, 24)
+	bar:SetSize(300, 26)
 	bar:SetFrameLevel(ns.Number(panel:GetFrameLevel(), 0) + 1010)
 	bar.Menu = CreateFrame("Button", nil, bar, "UIPanelButtonTemplate")
 	bar.Menu:SetSize(84, 22)
 	bar.Menu:SetPoint("LEFT", bar, "LEFT", 0, 0)
-	bar.Menu:SetScript("OnClick", ShowMenu)
+	bar.Menu:SetScript("OnClick", ns.Measured("Legacy planner: menu", ShowMenu))
 	bar.Menu:SetScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_TOP")
 		GameTooltip_AddColoredLine(GameTooltip, L.TALENTS_BUILDS, P.PLAN_COLOR)
@@ -566,7 +556,7 @@ local function CreateBar(panel)
 	bar.Counter:SetJustifyH("LEFT")
 	bar.Counter:SetTextColor(P.PLAN_COLOR:GetRGB())
 	bar:EnableMouse(true)
-	bar:SetScript("OnEnter", ShowSummary)
+	bar:SetScript("OnEnter", ns.Measured("Legacy planner: summary tooltip", ShowSummary))
 	bar:SetScript("OnLeave", GameTooltip_Hide)
 	return bar
 end
@@ -580,12 +570,13 @@ local function Setup()
 	planBar:SetPoint(BAR_POINT[1], panel, BAR_POINT[3], BAR_POINT[4], BAR_POINT[5])
 	planBar:Hide()
 	ns:RegisterEditFrame(planBar, "LegacyPlan", L.LEGACY_PLANNER, { BAR_POINT[1], panel, BAR_POINT[3], BAR_POINT[4], BAR_POINT[5] })
+	local queueUpdate = ns.Measured("Legacy planner: queue update", QueueUpdate)
 	EventRegistry:RegisterCallback("TalentButton.OnClick", ns.Measured("Legacy planner: click", OnTalentClick), owner)
-	EventRegistry:RegisterCallback("Legacy.SelectTree", QueueUpdate, owner)
-	panel:HookScript("OnShow", QueueUpdate)
-	panel:HookScript("OnHide", function()
+	EventRegistry:RegisterCallback("Legacy.SelectTree", queueUpdate, owner)
+	panel:HookScript("OnShow", queueUpdate)
+	panel:HookScript("OnHide", ns.Measured("Legacy planner: hide", function()
 		planBar:Hide()
-	end)
+	end))
 	for _, event in ipairs({ "TRAIT_CONFIG_UPDATED", "TRAIT_NODE_CHANGED", "TRAIT_TREE_CURRENCY_INFO_UPDATED" }) do
 		ns:RegisterEvent(event, owner, function()
 			if panel:IsVisible() then

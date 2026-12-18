@@ -34,12 +34,12 @@ local Camera = ns:NewModule("Camera", {
 -- pad: how far the dynamic pitch tilts the view; move: closer standing still, further while moving (option);
 -- rotate: degrees per second around the character; always: no option, applies when nothing else does.
 local MERCHANT_BUBBLE = {
-	key = "merchantBubble", option = "bubble", zoom = 9.5, shoulder = 1, pad = 0.08, cutoff = 0, duration = 0.9,
+	key = "merchantBubble", option = "bubble", zoom = 6.5, shoulder = 1, pad = 0.08, cutoff = 0, duration = 0.9,
 	instant = true, focus = true,
 }
 local DIALOG_BUBBLE = {
-	key = "dialogBubble", option = "bubble", zoom = 8, shoulder = 1.3, pad = 0.14, cutoff = 0, duration = 1,
-	instant = true, focus = true,
+	key = "dialogBubble", option = "bubble", zoom = 4.8, shoulder = 1.35, pad = 0.22, cutoff = 0, duration = 1.2,
+	instant = true, focus = true, ease = "out",
 }
 
 -- A talk as in a film (Dialog, option "profile"): close over the shoulder, the NPC large beside the player; the
@@ -55,12 +55,12 @@ local SITUATIONS = {
 	DIALOG_FILM,
 	MERCHANT_BUBBLE,
 	DIALOG_BUBBLE,
-	{ key = "talk", zoom = 7, shoulder = 1.6, pad = 0.3 },
-	{ key = "combat", shoulder = 0.6, pad = 0.35 },
+	{ key = "talk", zoom = 4.8, shoulder = 1.45, pad = 0.24, focus = true },
+	{ key = "combat", zoomDelta = 4, shoulder = 0.6, pad = 0.35, duration = 1.2, ease = "out" },
 	{ key = "mounted", shoulder = 0.4, pad = 0.35 },
+	{ key = "close", zoom = 3.8, shoulder = 1.25, pad = 0.3, move = true },
 	{ key = "indoors", zoom = 5.5, shoulder = 1, pad = 0.3, move = true },
 	{ key = "resting", shoulder = 1, pad = 0.3 },
-	{ key = "close", zoom = 5, shoulder = 1, pad = 0.3, move = true },
 	{ key = "outdoors", shoulder = 1, pad = 0.3, always = true },
 }
 Camera.SITUATIONS = SITUATIONS
@@ -137,14 +137,22 @@ function Camera.Pick(state, db)
 	return nil
 end
 
--- Smoothstep: slow start, slow end.
-function Camera.Ease(t)
+-- Smoothstep (default) or cubic ease-out ("out": brisk start, soft landing).
+function Camera.Ease(t, mode)
 	t = math.max(0, math.min(1, t))
+	if mode == "out" then
+		local inv = 1 - t
+		return 1 - inv * inv * inv
+	end
 	return t * t * (3 - 2 * t)
 end
 
-function Camera.Blend(from, to, t)
-	return from + (to - from) * Camera.Ease(t)
+function Camera.Blend(from, to, t, mode)
+	return from + (to - from) * Camera.Ease(t, mode)
+end
+
+local function HasOwnZoom(situation)
+	return situation ~= nil and (situation.zoom ~= nil or situation.zoomDelta ~= nil)
 end
 
 -- Whether moving changes the distance in this situation.
@@ -426,7 +434,7 @@ local function OnPlayerZoom(delta)
 	if blend then
 		blend.to[3] = nil
 	end
-	if not current or not current.zoom then
+	if not HasOwnZoom(current) then
 		zoomBefore = nil
 	end
 end
@@ -500,7 +508,7 @@ local function FinishBlend()
 	if blender and not focusPending and not queued[1] then
 		ns.SetUpdate(blender, "Camera: blend", nil)
 	end
-	if not current or not current.zoom then
+	if not HasOwnZoom(current) then
 		-- A bubble opened during the return must still inherit the original distance.
 		zoomBefore = nil
 	end
@@ -532,13 +540,15 @@ function BlendStep()
 	-- At most one SetCVar per frame: shoulder and pad take turns, at the end one after the other.
 	local wroteCVar = false
 	if done or blend.from[1] ~= blend.to[1] then
-		local value = done and blend.to[1] or Quantize(Camera.Blend(blend.from[1], blend.to[1], t), SHOULDER_STEP)
+		local value = done and blend.to[1]
+			or Quantize(Camera.Blend(blend.from[1], blend.to[1], t, blend.ease), SHOULDER_STEP)
 		if Set(SHOULDER, value) then
 			wroteCVar = true
 		end
 	end
 	if (done or blend.from[2] ~= blend.to[2]) and not wroteCVar then
-		local value = done and blend.to[2] or Quantize(Camera.Blend(blend.from[2], blend.to[2], t), PAD_STEP)
+		local value = done and blend.to[2]
+			or Quantize(Camera.Blend(blend.from[2], blend.to[2], t, blend.ease), PAD_STEP)
 		if Set(PAD, value) then
 			wroteCVar = true
 		end
@@ -550,7 +560,7 @@ function BlendStep()
 		return -- the rest next frame
 	end
 	if blend.from[3] and blend.to[3] then
-		local nextZoom = done and blend.to[3] or Camera.Blend(blend.from[3], blend.to[3], t)
+		local nextZoom = done and blend.to[3] or Camera.Blend(blend.from[3], blend.to[3], t, blend.ease)
 		if done or not zoomTarget or math.abs(nextZoom - zoomTarget) >= ZOOM_STEP then
 			ZoomTo(nextZoom, blend.maxZoom)
 		end
@@ -560,7 +570,7 @@ function BlendStep()
 	end
 end
 
-local function BlendTo(shoulder, pad, zoom, duration)
+local function BlendTo(shoulder, pad, zoom, duration, ease)
 	restoring = false
 	local fromShoulder, fromPad = Number(SHOULDER, 0), Number(PAD, 0)
 	local fromZoom = zoomTarget
@@ -576,6 +586,7 @@ local function BlendTo(shoulder, pad, zoom, duration)
 		start = GetTime(),
 		last = GetTime(),
 		duration = duration,
+		ease = ease,
 		maxZoom = MaxZoom(),
 	}
 	blender = blender or CreateFrame("Frame")
@@ -599,6 +610,7 @@ function Camera.Apply(situation, moving)
 			MOVE_DURATION)
 		return
 	end
+	local prev = current
 	current, currentMoving, playerZoom = situation, moving, 0
 	if situation and situation.focus then
 		ApplyInteractionFocus(true)
@@ -611,16 +623,24 @@ function Camera.Apply(situation, moving)
 		Rotate(nil)
 		return
 	end
+	-- Re-sync zoomTarget when idle at the player's own distance so external shifts don't drift.
+	if not blend and not zoomBefore then
+		zoomTarget = Zoom() or zoomTarget
+	end
 	ApplyCutoff(situation.cutoff)
 	local zoom = Camera.ZoomFor(situation, moving, moveOn)
 	local duration = situation.duration or DURATION
-	if zoom then
+	if situation.zoomDelta then
+		zoomBefore = zoomBefore or zoomTarget
+		local base = (prev and prev.key == "close" and zoomTarget) or zoomBefore
+		zoom = base and Camera.StepZoom(base, situation.zoomDelta, MaxZoom()) or nil
+	elseif zoom then
 		zoomBefore = zoomBefore or zoomTarget
 	elseif zoomBefore then
 		-- A situation at the player's own distance: back there, slowly.
 		zoom, duration = zoomBefore, BACK_DURATION
 	end
-	BlendTo(situation.shoulder, situation.pad, zoom, duration)
+	BlendTo(situation.shoulder, situation.pad, zoom, duration, situation.ease)
 	Rotate(situation.rotate)
 end
 

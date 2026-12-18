@@ -482,6 +482,9 @@ local function BuildWindow()
 	window:SetSize(WIDTH, HEIGHT)
 	window:SetPoint("RIGHT", UIParent, "RIGHT", -53, 0)
 	window:SetFrameStrata("DIALOG")
+	if window.SetToplevel then
+		window:SetToplevel(true)
+	end
 	window:SetClampedToScreen(true)
 	window:EnableMouse(true)
 	window:SetPortraitToAsset(NOTE_ICON)
@@ -569,7 +572,41 @@ function Workshop.Open()
 	if not window then BuildWindow() end
 	SelectCurrent(true)
 	window:Show()
+	if window.Raise then
+		window:Raise()
+	end
 	Refresh()
+end
+
+function Workshop.OpenWithRecipe(recipe)
+	if not Workshop.db.enabled then
+		ns.PrintAlways(L.WORKSHOP_DISABLED)
+		return
+	end
+	if not PlainTable(recipe) then
+		Workshop.Open()
+		return
+	end
+	if not window then BuildWindow() end
+	local ingredients = {}
+	if PlainTable(recipe.ingredients) then
+		for id, qty in pairs(recipe.ingredients) do
+			ingredients[id] = qty
+		end
+	end
+	SetEditor({
+		key = recipe.key, name = recipe.name, level = recipe.level, icon = recipe.icon,
+		outputItemID = recipe.outputItemID, yield = recipe.yield or 1, ingredients = ingredients,
+	}, false)
+	window:Show()
+	if window.Raise then
+		window:Raise()
+	end
+	Refresh()
+end
+
+function Workshop.GetShortcut()
+	return shortcut
 end
 
 function Workshop.RefreshIfShown()

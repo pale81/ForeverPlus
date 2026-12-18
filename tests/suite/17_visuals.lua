@@ -789,6 +789,77 @@ end)()
 	print("chat minimize emote list OK")
 end)()
 
+;(function()
+	-- Glass-style chat minimize: clips FontStringContainer without resizing ChatFrame1, fades dock/chrome,
+	-- shows a gradient backdrop pill, adapts smoothly on new message, stays open when scrolled up, and restores.
+	local minimize = ns:GetModule("ChatMinimize")
+	local check = upvalue(minimize.Apply, "Check")
+	local step = upvalue(upvalue(upvalue(check, "SetFold"), "Animate"), "Step")
+	local pills = upvalue(upvalue(step, "MoveHeights"), "UpdatePill")
+	pills = upvalue(pills, "pills")
+	local savedTime, savedDock = GetTime, rawget(_G, "GeneralDockManager")
+	local savedEnabled, savedFade = minimize.db.enabled, minimize.db.fade
+	local savedRun, savedUtil = rawget(_G, "RUN_TICKERS"), rawget(_G, "ChatFrameUtil")
+	local savedCount = rawget(_G, "NUM_CHAT_WINDOWS")
+	local savedOver, savedBottom = rawget(ChatFrame1, "IsMouseOver"), rawget(ChatFrame1, "AtBottom")
+	local savedContainer, savedLines = rawget(ChatFrame1, "FontStringContainer"), rawget(ChatFrame1, "visibleLines")
+	local savedScrollBar, savedBg, savedBgKey = rawget(ChatFrame1, "ScrollBar"), rawget(_G, "ChatFrame1Background"), rawget(ChatFrame1, "Background")
+	local savedSetH, savedGetH = rawget(ChatFrame1, "SetHeight"), rawget(ChatFrame1, "GetHeight")
+	local now, atBottom, lineH, resized, clipH = 2000, true, 28, false, 180
+	RUN_TICKERS = nil
+	GetTime = function() return now end
+	ChatFrameUtil = { GetActiveWindow = function() return nil end }
+	NUM_CHAT_WINDOWS = 1
+	GeneralDockManager = NewFrame("Frame")
+	local bg = NewFrame("Texture")
+	bg:SetAlpha(0.5)
+	_G.ChatFrame1Background = bg
+	ChatFrame1.Background = bg
+	local sb = NewFrame("Frame")
+	sb:SetAlpha(0.6)
+	ChatFrame1.ScrollBar = sb
+	local container = NewFrame("Frame")
+	container.SetHeight = function(_, h) clipH = h end
+	container.GetHeight = function() return clipH end
+	ChatFrame1.FontStringContainer = container
+	local bottomLine = NewFrame("FontString")
+	bottomLine.GetHeight = function() return lineH end
+	ChatFrame1.visibleLines = { bottomLine }
+	ChatFrame1.GetHeight = function() return 180 end
+	ChatFrame1.SetHeight = function() resized = true end
+	ChatFrame1.IsMouseOver = function() return false end
+	GeneralDockManager.IsMouseOver = function() return false end
+	ChatFrame1.AtBottom = function() return atBottom end
+	minimize.db.enabled, minimize.db.fade = true, false
+	minimize:Apply()
+	atBottom = false
+	now = now + 100
+	check()
+	assert(upvalue(check, "foldTarget") == 0, "scrolled-up chat does not fold")
+	atBottom = true
+	now = now + 100
+	check()
+	assert(upvalue(check, "foldTarget") == 1, "idle chat at bottom folds")
+	step(nil, 1.0)
+	assert(not resized and ChatFrame1:GetHeight() == 180, "ChatFrame1 keeps its full height and hover hitbox")
+	assert(clipH == 28, "FontStringContainer clips to live bottom line height")
+	assert(GeneralDockManager:GetAlpha() == 0, "dock fades out while folded")
+	assert(bg:GetAlpha() == 0 and sb:GetAlpha() == 0, "chat chrome fades out while folded")
+	assert(pills[ChatFrame1] and pills[ChatFrame1].shown, "gradient backdrop pill shows behind folded line")
+	minimize.db.enabled, minimize.db.fade = false, false
+	minimize:Apply()
+	assert(GeneralDockManager:GetAlpha() == 1 and bg:GetAlpha() == 0.5 and sb:GetAlpha() == 0.6, "restore brings chrome back")
+	assert(not pills[ChatFrame1].shown, "restore hides gradient backdrop pill")
+	ChatFrame1.SetHeight, ChatFrame1.GetHeight = savedSetH, savedGetH
+	minimize.db.enabled, minimize.db.fade = savedEnabled, savedFade
+	GetTime, GeneralDockManager, RUN_TICKERS, ChatFrameUtil = savedTime, savedDock, savedRun, savedUtil
+	NUM_CHAT_WINDOWS, ChatFrame1.IsMouseOver, ChatFrame1.AtBottom = savedCount, savedOver, savedBottom
+	ChatFrame1.FontStringContainer, ChatFrame1.visibleLines = savedContainer, savedLines
+	ChatFrame1.ScrollBar, _G.ChatFrame1Background, ChatFrame1.Background = savedScrollBar, savedBg, savedBgKey
+	minimize:Apply()
+	print("chat minimize glass-style fold OK")
+end)()
+
 -- Action button range colouring also covers gamepad buttons (RefreshRange) and late-registered buttons
 ;(function()
 	local vis = ns:GetModule("Visuals")

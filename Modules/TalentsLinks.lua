@@ -4,7 +4,7 @@ local L = ns.L
 local Talents = ns:GetModule("Talents")
 local P = ns.TalentsPrivate
 local CheckNode, CheckPlan, CurrentOrder, CurrentPlan = P.CheckNode, P.CheckPlan, P.CurrentOrder, P.CurrentPlan
-local Effective, FIRST_TALENT_LEVEL, GroupOf, PLAN_BUTTON_SIZE = P.Effective, P.FIRST_TALENT_LEVEL, P.GroupOf, P.PLAN_BUTTON_SIZE
+local Effective, FIRST_TALENT_LEVEL, GroupOf = P.Effective, P.FIRST_TALENT_LEVEL, P.GroupOf
 local PLAN_COLOR, PLAN_MAX_LEVEL, PLAN_POINTS, ParseBuild = P.PLAN_COLOR, P.PLAN_MAX_LEVEL, P.PLAN_POINTS, P.ParseBuild
 local PlanOrder, QueuePlanUpdate, RankDescription = P.PlanOrder, P.QueuePlanUpdate, P.RankDescription
 local RefreshTooltip, ShowBuildMenu, StorePlan, TalentsFrame = P.RefreshTooltip, P.ShowBuildMenu, P.StorePlan, P.TalentsFrame
@@ -438,6 +438,130 @@ function P.RecommendPlan()
 	ns.Print(L.TALENTS_TEMPLATE_DONE:format(P.ActiveBuild().name, PLAN_POINTS))
 end
 
+local function RemovePlanRank(nodes, rowOf, names, plan, node)
+	local nodeID = node.ID
+	local planned = plan[nodeID] or 0
+	local learned = node.ranksPurchased or 0
+	if math.max(planned, learned) <= learned then
+		plan[nodeID] = nil
+		if learned > 0 then
+			return false, L.TALENTS_PLAN_LEARNED
+		end
+		return false
+	end
+	local target = math.max(planned, learned) - 1
+	local old = plan[nodeID]
+	plan[nodeID] = target > learned and target or nil
+	local problem = CheckPlan(nodes, rowOf, names, plan)
+	plan[nodeID] = old
+	if problem then
+		return false, L.TALENTS_PLAN_REMOVE_BLOCKED
+	end
+	ns.TalentOrder.RemoveLast(CurrentOrder(), nodeID)
+	plan[nodeID] = target > learned and target or nil
+	return true
+end
+
+local function ApplyNodeAction(nodes, rowOf, names, node, action)
+	local build = P.ActiveBuild()
+	local plan = build.ranks
+	P.PlanUndo.Push(build)
+	local changed, problem = false, nil
+	if action == "add" then
+		changed, problem = AddPlanRank(nodes, rowOf, names, plan, node)
+	elseif action == "remove" then
+		changed, problem = RemovePlanRank(nodes, rowOf, names, plan, node)
+	elseif action == "max" then
+		while Effective(node, plan) < node.maxRanks do
+			local ok, err = AddPlanRank(nodes, rowOf, names, plan, node)
+			if not ok then
+				problem = not changed and err or nil
+				break
+			end
+			changed = true
+		end
+	elseif action == "clear" then
+		local learned = node.ranksPurchased or 0
+		while math.max(plan[node.ID] or 0, learned) > learned do
+			local ok, err = RemovePlanRank(nodes, rowOf, names, plan, node)
+			if not ok then
+				problem = not changed and err or nil
+				break
+			end
+			changed = true
+		end
+		if not changed and not problem and learned > 0 then
+			problem = L.TALENTS_PLAN_LEARNED
+		end
+	end
+	if not changed then
+		P.PlanUndo.Pop(build)
+	end
+	return changed, problem
+end
+P.ApplyNodeAction = ApplyNodeAction
+
+function P.UndoPlan()
+	if P.PlanUndo.Pop(P.ActiveBuild()) then
+		P.blocked = nil
+		QueuePlanUpdate()
+	end
+end
+
+local function HandlePlanEdit(button, input)
+	if IsControlKeyDown() or not (Talents.db.enabled and Talents.db.planner) then
+		return
+	end
+	local frame = TalentsFrame()
+	-- Buttons of other talent windows (the Legacy trees) have planners of their own.
+	if button.GetTalentFrame and frame and button:GetTalentFrame() ~= frame then
+		return
+	end
+	local action
+	if input == "LeftButton" then
+		if IsShiftKeyDown() then
+			if ChatEdit_GetActiveWindow and ChatEdit_GetActiveWindow() and button.GetSpellID and ChatFrameUtil and ChatFrameUtil.InsertLink then
+				local link = C_Spell.GetSpellLink(button:GetSpellID())
+				if link then
+					ChatFrameUtil.InsertLink(link)
+					return
+				end
+			end
+			action = "max"
+		else
+			action = "add"
+		end
+	elseif input == "RightButton" then
+		action = IsShiftKeyDown() and "clear" or "remove"
+	elseif input == "WheelUp" then
+		action = "add"
+	elseif input == "WheelDown" then
+		action = "remove"
+	else
+		return
+	end
+	local nodeID = button.GetNodeID and button:GetNodeID()
+	local configID = frame and frame:GetConfigID()
+	local node = nodeID and configID and C_Traits.GetNodeInfo(configID, nodeID)
+	if not node or not node.maxRanks or node.maxRanks == 0 then
+		return
+	end
+	node.ID = node.ID or nodeID
+	local nodes, rowOf, names = TreeState(frame, configID)
+	P.blocked = nil
+	local changed, problem = ApplyNodeAction(nodes, rowOf, names, node, action)
+	if not changed then
+		if problem then
+			P.blocked = { nodeID = nodeID, text = problem }
+			RefreshTooltip(button)
+		end
+		return
+	end
+	QueuePlanUpdate()
+	RefreshTooltip(button)
+end
+P.HandlePlanEdit = HandlePlanEdit
+
 local function OnTalentClick(_, button, mouseButton)
 	if mouseButton ~= "RightButton" or IsControlKeyDown() or not (Talents.db.enabled and Talents.db.planner) then
 		return
@@ -454,8 +578,7 @@ local function OnTalentClick(_, button, mouseButton)
 		return
 	end
 	node.ID = node.ID or nodeID
-	local plan = CurrentPlan()
-	local planned = plan[nodeID] or 0
+	local plan, order = CurrentPlan(), CurrentOrder()
 	local nodes, rowOf, names = TreeState(frame, configID)
 	P.blocked = nil
 	local function Refuse(text)
@@ -463,41 +586,27 @@ local function OnTalentClick(_, button, mouseButton)
 		P.blocked = { nodeID = nodeID, text = text }
 		RefreshTooltip(button)
 	end
-	local learned = node.ranksPurchased or 0
+	local action
 	if IsShiftKeyDown() then
-		-- Learned ranks stay: only what is planned on top of them can be taken back.
-		if math.max(planned, learned) <= learned then
-			if learned > 0 then
-				Refuse(L.TALENTS_PLAN_LEARNED)
-			end
-			plan[nodeID] = nil
-			QueuePlanUpdate()
-			return
-		end
-		planned = math.max(planned, learned) - 1
-		local old = plan[nodeID]
-		plan[nodeID] = planned > learned and planned or nil
-		-- Removing must not leave a talent above without its requirement.
-		local problem = CheckPlan(nodes, rowOf, names, plan)
-		plan[nodeID] = old
-		if problem then
-			Refuse(L.TALENTS_PLAN_REMOVE_BLOCKED)
-			return
-		end
-		ns.TalentOrder.RemoveLast(CurrentOrder(), nodeID)
-		plan[nodeID] = planned > learned and planned or nil
+		action = "remove"
 	elseif button.CanRefundRank and button:CanRefundRank() then
 		return -- Blizzard refunds a staged rank with this click
 	else
-		local added, problem = AddPlanRank(nodes, rowOf, names, plan, node)
-		if not added then
-			if problem then
-				Refuse(problem)
-			end
-			return
-		end
+		action = "add"
 	end
-	QueuePlanUpdate()
+	local changed, problem = ApplyNodeAction(nodes, rowOf, names, node, action)
+	if not changed then
+		if problem then
+			Refuse(problem)
+		elseif action == "remove" and plan[nodeID] then
+			plan[nodeID] = nil
+			QueuePlanUpdate()
+		end
+		return
+	end
+	if order then
+		QueuePlanUpdate()
+	end
 	-- Rebuild the open tooltip with the new planned rank.
 	RefreshTooltip(button)
 end
@@ -544,106 +653,101 @@ function Talents:ApplyPlan()
 end
 
 function P.ClearPlan()
-	wipe(CurrentPlan())
-	wipe(CurrentOrder())
+	local build = P.ActiveBuild()
+	if next(build.ranks) ~= nil then
+		P.PlanUndo.Push(build)
+	end
+	wipe(build.ranks)
+	wipe(build.order)
 	QueuePlanUpdate()
 end
 
--- Small buttons in the game's own look: the golden arrow of the spell book
--- ("apply") and the red close cross ("clear"), with a tooltip.
-local function AddButtonTip(button, title, text)
-	button:SetScript("OnEnter", function(self)
-		GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-		GameTooltip_AddColoredLine(GameTooltip, title, PLAN_COLOR)
-		GameTooltip_AddNormalLine(GameTooltip, text)
-		GameTooltip:Show()
-	end)
-	button:SetScript("OnLeave", GameTooltip_Hide)
-	hooksecurefunc(button, "SetEnabled", function(self, enabled)
-		self:SetAlpha(enabled and 1 or 0.45)
-	end)
-end
-
--- Both buttons are the same square button of the game's UI with a symbol on it.
-local function CreatePlanButton(parent, atlas, title, tooltip, onClick)
-	local ok, button = pcall(CreateFrame, "Button", nil, parent, "SquareIconButtonTemplate")
-	if not ok then
-		button = CreateFrame("Button", nil, parent)
-		button:SetNormalTexture([[Interface\Buttons\UI-SquareButton-Up]])
-		button:SetPushedTexture([[Interface\Buttons\UI-SquareButton-Down]])
-		button:SetDisabledTexture([[Interface\Buttons\UI-SquareButton-Disabled]])
-		button:SetHighlightTexture([[Interface\Buttons\UI-Common-MouseHilight]], "ADD")
-		button.Icon = button:CreateTexture(nil, "OVERLAY")
-		button.Icon:SetPoint("CENTER", -1, 0)
+-- The talents at their planned or learned rank, tree by tree from the top left. learnedOnly: without the plan.
+local function SummaryTalents(configID, nodes, names, plan, learnedOnly)
+	local ordered, talents, points = {}, {}, 0
+	for _, node in pairs(nodes) do
+		ordered[#ordered + 1] = node
 	end
-	button:SetSize(PLAN_BUTTON_SIZE, PLAN_BUTTON_SIZE)
-	button.Icon:SetAtlas(atlas)
-	button.Icon:SetSize(16, 16)
-	button:SetScript("OnClick", onClick)
-	AddButtonTip(button, title, tooltip)
-	hooksecurefunc(button, "SetEnabled", function(self, enabled)
-		self.Icon:SetDesaturated(not enabled)
+	table.sort(ordered, function(a, b)
+		local groupA, groupB = GroupOf(a) or 0, GroupOf(b) or 0
+		if groupA ~= groupB then
+			return groupA < groupB
+		end
+		local yA, yB = a.posY or 0, b.posY or 0
+		if yA ~= yB then
+			return yA < yB
+		end
+		return (a.posX or 0) < (b.posX or 0)
 	end)
-	return button
+	for _, node in ipairs(ordered) do
+		local rank = learnedOnly and (node.ranksPurchased or 0) or Effective(node, plan)
+		local entryID = node.activeEntry and node.activeEntry.entryID or (node.entryIDs and node.entryIDs[1]) or node.fpEntryID
+		if rank > 0 and entryID then
+			points = points + rank
+			local entry = C_Traits.GetEntryInfo(configID, entryID)
+			local definition = entry and entry.definitionID and C_Traits.GetDefinitionInfo(entry.definitionID)
+			local spellID = definition and definition.spellID
+			talents[#talents + 1] = {
+				name = names[node.ID] or ("Talent " .. tostring(node.ID)),
+				text = RankDescription(entryID, rank) or "",
+				passive = not spellID or C_Spell.IsSpellPassive(spellID),
+			}
+		end
+	end
+	return talents, points
 end
 
--- Mouse-over on the plan bar: the effects of everything planned and learned, added up per kind.
+-- The character's own hit chance, as on the character sheet (PaperDollFrame_SetHitChance); hidden in combat.
+local function CurrentHit()
+	local meleeRating, melee = ns.Number(GetCombatRatingBonus(CR_HIT_MELEE)), ns.Number(GetHitModifier())
+	local spellRating, spell = ns.Number(GetCombatRatingBonus(CR_HIT_SPELL)), ns.Number(GetSpellHitModifier())
+	return { melee = meleeRating and melee and meleeRating + melee, spell = spellRating and spell and spellRating + spell }
+end
+
+-- Mouse-over on the plan bar: what everything planned and learned always gives, added up per kind, and the
+-- talents that only work for certain spells or at times by name (Shift: with their texts).
 local function ShowPlanSummary(owner)
 	local frame = TalentsFrame()
 	local configID = frame and P.ActiveConfigID(frame)
 	if not configID then
 		return
 	end
-	local nodes = TreeState(frame, configID)
-	local plan = CurrentPlan()
-	local descriptions, talents, points = {}, 0, 0
-	for _, node in pairs(nodes) do
-		local rank = Effective(node, plan)
-		local entryID = node.activeEntry and node.activeEntry.entryID or (node.entryIDs and node.entryIDs[1])
-		if rank > 0 and entryID then
-			talents, points = talents + 1, points + rank
-			local description = RankDescription(entryID, rank)
-			if description then
-				descriptions[#descriptions + 1] = description
-			end
-		end
+	local nodes, _, names = TreeState(frame, configID)
+	local german = GetLocale() == "deDE"
+	local talents, points = SummaryTalents(configID, nodes, names, CurrentPlan())
+	local result = ns.TalentSummary.Collect(talents, german)
+	local options = { class = P.ViewingClass() }
+	if not P.IsPreviewing() then
+		-- Learned talents are in the character's hit chance already.
+		options.learned = ns.TalentSummary.Collect(SummaryTalents(configID, nodes, names, nil, true), german).sums
+		options.currentHit = CurrentHit()
+		options.stats = {
+			INT = ns.Number(select(2, UnitStat("player", 4))),
+			SPI = ns.Number(select(2, UnitStat("player", 5))),
+		}
 	end
-	local lines, other = ns.TalentSummary.Build(descriptions, GetLocale() == "deDE")
 	GameTooltip:SetOwner(owner, "ANCHOR_BOTTOM")
-	GameTooltip_AddColoredLine(GameTooltip, L.TALENTS_SUMMARY_TITLE:format(talents, points), PLAN_COLOR)
+	GameTooltip_AddColoredLine(GameTooltip, L.TALENTS_SUMMARY_TITLE:format(#talents, points), PLAN_COLOR)
 	GameTooltip_AddBlankLineToTooltip(GameTooltip)
-	for _, line in ipairs(lines) do
-		GameTooltip:AddLine(line.text, 0.55, 1, 0.55)
-	end
-	if #lines == 0 then
+	if #talents == 0 then
 		GameTooltip_AddNormalLine(GameTooltip, L.TALENTS_SUMMARY_NONE)
-	end
-	if other > 0 then
-		GameTooltip_AddBlankLineToTooltip(GameTooltip)
-		GameTooltip:AddLine(L.TALENTS_SUMMARY_OTHER:format(other), 0.62, 0.62, 0.62, true)
+	else
+		ns.TalentSummary.AddToTooltip(GameTooltip, result, ns.TalentSummary.Lines(result, german, options), IsShiftKeyDown())
 	end
 	GameTooltip:Show()
 end
+P.ShowPlanSummary = ShowPlanSummary
 
--- Top centre of the talent window, between the title and the tabs: the name of the active plan (a button
--- that opens the menu of the plans), two small symbol buttons ("apply" tick, "clear" cross) and the counter,
--- in the colour of the plan.
+-- Top centre of the talent window, matching Blizzard's own buttons: class/plan pickers,
+-- Plan-Modus toggle, Apply, Undo, Clear and the hoverable split/points summary counter.
 local PLAN_BAR_POINT = { "TOP", nil, "TOP", 0, -62 }
 
 local function CreatePlanBar(frame)
 	local bar = CreateFrame("Frame", nil, frame)
-	bar:SetSize(330, 24)
+	bar:SetSize(440, 26)
 	bar:SetFrameLevel(ns.Number(frame:GetFrameLevel(), 0) + 1010)
 	bar:SetFrameStrata("HIGH")
-	bar.Apply = CreatePlanButton(bar, "common-icon-checkmark", L.TALENTS_PLAN_BUTTON_APPLY, L.TALENTS_PLAN_BUTTON_APPLY_DESC, function()
-		P.ApplyPlan()
-	end)
-	bar.Apply:SetScript("OnEnter", function(self)
-		GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-		GameTooltip_AddColoredLine(GameTooltip, L.TALENTS_PLAN_BUTTON_APPLY, PLAN_COLOR)
-		GameTooltip_AddNormalLine(GameTooltip, P.IsPreviewing() and L.TALENTS_CLASS_PREVIEW_NO_APPLY or L.TALENTS_PLAN_BUTTON_APPLY_DESC)
-		GameTooltip:Show()
-	end)
+
 	bar.Class = CreateFrame("Button", nil, bar, "UIPanelButtonTemplate")
 	bar.Class:SetSize(96, 22)
 	bar.Class:SetPoint("LEFT", bar, "LEFT", 0, 0)
@@ -652,24 +756,64 @@ local function CreatePlanBar(frame)
 			P.ShowClassMenu(self)
 		end
 	end)
-	AddButtonTip(bar.Class, L.TALENTS_CLASS_SWITCH, L.TALENTS_CLASS_SWITCH_TIP)
+	P.AddButtonTip(bar.Class, L.TALENTS_CLASS_SWITCH, L.TALENTS_CLASS_SWITCH_TIP)
+
 	bar.Menu = CreateFrame("Button", nil, bar, "UIPanelButtonTemplate")
-	bar.Menu:SetSize(84, 22)
+	bar.Menu:SetSize(88, 22)
 	bar.Menu:SetPoint("LEFT", bar.Class, "RIGHT", 4, 0)
 	bar.Menu:SetScript("OnClick", ShowBuildMenu)
-	AddButtonTip(bar.Menu, L.TALENTS_BUILDS, L.TALENTS_PLAN_MENU_DESC)
-	bar.Apply:SetPoint("LEFT", bar.Menu, "RIGHT", 4, 0)
-	bar.Clear = CreatePlanButton(bar, "common-icon-redx", L.TALENTS_PLAN_BUTTON_CLEAR, L.TALENTS_PLAN_BUTTON_CLEAR_DESC, function()
+	P.AddButtonTip(bar.Menu, L.TALENTS_BUILDS, L.TALENTS_PLAN_MENU_DESC)
+
+	bar.Edit = CreateFrame("Button", nil, bar, "UIPanelButtonTemplate")
+	bar.Edit:SetSize(72, 22)
+	bar.Edit:SetText(L.TALENTS_PLAN_EDIT)
+	bar.Edit:SetPoint("LEFT", bar.Menu, "RIGHT", 4, 0)
+	bar.Edit:SetScript("OnClick", function()
+		P.ToggleEditMode()
+	end)
+	P.AttachButtonGlow(bar.Edit)
+	P.AddButtonTip(bar.Edit, L.TALENTS_PLAN_EDIT_TITLE, L.TALENTS_PLAN_EDIT_DESC)
+
+	bar.Apply = CreateFrame("Button", nil, bar, "UIPanelButtonTemplate")
+	bar.Apply:SetSize(92, 22)
+	bar.Apply:SetText(L.TALENTS_PLAN_BUTTON_APPLY)
+	bar.Apply:SetPoint("LEFT", bar.Edit, "RIGHT", 4, 0)
+	bar.Apply:SetScript("OnClick", function()
+		P.ApplyPlan()
+	end)
+	P.AddButtonTip(bar.Apply, L.TALENTS_PLAN_BUTTON_APPLY, function()
+		return P.IsPreviewing() and L.TALENTS_CLASS_PREVIEW_NO_APPLY or L.TALENTS_PLAN_BUTTON_APPLY_DESC
+	end)
+
+	bar.Undo = P.CreatePlanIconButton(bar, "common-icon-undo", L.TALENTS_PLAN_UNDO, L.TALENTS_PLAN_UNDO_DESC, function()
+		P.UndoPlan()
+	end)
+	bar.Undo:SetPoint("LEFT", bar.Apply, "RIGHT", 4, 0)
+
+	bar.Clear = P.CreatePlanIconButton(bar, "common-icon-redx", L.TALENTS_PLAN_BUTTON_CLEAR, L.TALENTS_PLAN_BUTTON_CLEAR_DESC, function()
 		P.ClearPlan()
 	end)
-	bar.Clear:SetPoint("LEFT", bar.Apply, "RIGHT", 4, 0)
+	bar.Clear:SetPoint("LEFT", bar.Undo, "RIGHT", 4, 0)
+
 	bar.Counter = bar:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 	bar.Counter:SetPoint("LEFT", bar.Clear, "RIGHT", 10, 0)
 	bar.Counter:SetJustifyH("LEFT")
 	bar.Counter:SetTextColor(PLAN_COLOR:GetRGB())
+
 	bar:EnableMouse(true)
-	bar:SetScript("OnEnter", ShowPlanSummary)
-	bar:SetScript("OnLeave", GameTooltip_Hide)
+	bar:SetScript("OnEnter", function(self)
+		self:RegisterEvent("MODIFIER_STATE_CHANGED")
+		ShowPlanSummary(self)
+	end)
+	bar:SetScript("OnLeave", function(self)
+		self:UnregisterEvent("MODIFIER_STATE_CHANGED")
+		GameTooltip_Hide()
+	end)
+	bar:SetScript("OnEvent", ns.Measured("Talents: plan summary Shift", function(self, _, key)
+		if (key == "LSHIFT" or key == "RSHIFT") and GameTooltip:IsOwned(self) then
+			ShowPlanSummary(self)
+		end
+	end))
 	return bar
 end
 
@@ -683,11 +827,13 @@ local function SetupPlanner(frame)
 	ns:RegisterEditFrame(P.planBar, "TalentPlan", L.TALENTS_PLAN, { PLAN_BAR_POINT[1], parent, PLAN_BAR_POINT[3], PLAN_BAR_POINT[4], PLAN_BAR_POINT[5] })
 	frame:HookScript("OnHide", function()
 		P.planBar:Hide()
+		P.SetEditMode(false)
 		if P.ResetPreviewClass then
 			P.ResetPreviewClass()
 		end
 	end)
-	EventRegistry:RegisterCallback("TalentButton.OnClick", OnTalentClick, Talents)
+	-- Normal view is purely display-only; all plan edits happen in Plan-Modus / Class Preview.
+	P.OnTalentClick = OnTalentClick
 	frame:HookScript("OnShow", QueuePlanUpdate)
 	if frame.SetTab then
 		hooksecurefunc(frame, "SetTab", QueuePlanUpdate)

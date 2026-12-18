@@ -779,7 +779,14 @@ local function CreateProfessionTab(frame)
 	tab:SetAttribute("useOnKeyDown", false)
 	tab.GetTooltipTextSetupFunction = function(button)
 		return function(tooltip)
-			return tooltip:SetSpellByID(button:GetAttribute("spell"))
+			local ok = tooltip:SetSpellByID(button:GetAttribute("spell"))
+			local browse = button.opensCrafting and ns:GetModule("ProfessionBrowse")
+			local alreadyOpen = button.opensCrafting and Professions.InLocalCraftingMode()
+				and Professions.IsSelectedProfession(button.skillLine)
+			if browse and browse.db and browse.db.enabled and browse.IsCrafting and browse.IsCrafting() and not alreadyOpen then
+				GameTooltip_AddColoredLine(tooltip, L.PROFBROWSE_TAB_CRAFTING_HINT, GREEN_FONT_COLOR, true)
+			end
+			return ok
 		end
 	end
 	tab:SetScript("PreClick", ns.Measured("ProfessionPlan: profession shortcut", function(button)
@@ -788,9 +795,13 @@ local function CreateProfessionTab(frame)
 		end
 		local alreadyOpen = button.opensCrafting and Professions.InLocalCraftingMode()
 			and Professions.IsSelectedProfession(button.skillLine)
-		button:SetAttribute("type", not alreadyOpen and "spell" or nil)
+		local browse = not alreadyOpen and button.opensCrafting and ns:GetModule("ProfessionBrowse")
+		local peek = browse and browse.db and browse.db.enabled and browse.IsCrafting and browse.IsCrafting()
+		button:SetAttribute("type", (not alreadyOpen and not peek) and "spell" or nil)
 		if alreadyOpen then
 			EventRegistry:TriggerEvent("Professions.ShowSelectedCraftingPage")
+		elseif peek then
+			browse.Open(button.skillLine)
 		end
 	end))
 	return tab
@@ -860,6 +871,10 @@ function ProfessionPlan:OnLogin()
 				skillUps:SetEnabled(SkillUpFilterOn)
 				ns.CreateOptionCheckbox(menu, L.PROFPLAN_FILTER, "ProfessionPlan", "upcoming", L.PROFPLAN_FILTER_DESC)
 				ns.CreateOptionCheckbox(menu, L.AUCTION_CRAFT_PROFIT, "Auction", "craftProfit", L.AUCTION_CRAFT_PROFIT_DESC)
+				local browse = ns:GetModule("ProfessionBrowse")
+				if browse and browse.AddMenuEntries then
+					browse.AddMenuEntries(menu)
+				end
 				ns:GetModule("Workshop").AddMenuEntries(menu)
 			end)
 		end))

@@ -104,6 +104,9 @@ end
 local platesRestore, platesOwners, enemyPlatesOwners = {}, {}, {}
 local enemyHitTestRestore
 local settingCVars = false
+local driverHooked = false
+local deferredSyncPending = false
+local deferredSyncQueued = false
 local hiddenPlatesCallbacks = {}
 local bubblePlates = {}     -- owner -> { plate = plate, hide = bool }
 local hiddenByPlate = {}    -- plate -> { frame = unitFrame, alpha = number, highlight = tex, highlightAlpha = number, unit = string }
@@ -137,13 +140,14 @@ local function ApplyEnemyClickThrough(enable)
 		return
 	end
 	if enable then
-		if not enemyHitTestRestore then
-			if mgr.GetNamePlateHitTestInsets then
-				local l, r, t, b = mgr.GetNamePlateHitTestInsets(plateType)
-				enemyHitTestRestore = { ns.Number(l, 0), ns.Number(r, 0), ns.Number(t, 0), ns.Number(b, 0) }
-			else
-				enemyHitTestRestore = { 0, 0, 0, 0 }
-			end
+		if enemyHitTestRestore then
+			return
+		end
+		if mgr.GetNamePlateHitTestInsets then
+			local l, r, t, b = mgr.GetNamePlateHitTestInsets(plateType)
+			enemyHitTestRestore = { ns.Number(l, 0), ns.Number(r, 0), ns.Number(t, 0), ns.Number(b, 0) }
+		else
+			enemyHitTestRestore = { 0, 0, 0, 0 }
 		end
 		mgr.SetNamePlateHitTestInsets(plateType, CLICK_THROUGH_INSET, CLICK_THROUGH_INSET, CLICK_THROUGH_INSET, CLICK_THROUGH_INSET)
 	elseif enemyHitTestRestore then
@@ -251,9 +255,10 @@ local function ApplyHiddenPlate(plate, unit)
 	if not info then
 		local highlight = frame.selectionHighlight
 		local hasHighlight = CanTouchFrame(highlight) and highlight.SetAlpha ~= nil
+		local isTextFrame = ns.IsTextNameplateUnitFrame and ns.IsTextNameplateUnitFrame(frame)
 		info = {
 			frame = frame,
-			alpha = ns.Number(frame.GetAlpha and frame:GetAlpha(), 1),
+			alpha = isTextFrame and 1 or ns.Number(frame.GetAlpha and frame:GetAlpha(), 1),
 			highlight = hasHighlight and highlight or nil,
 			highlightAlpha = hasHighlight and highlight.GetAlpha and ns.Number(highlight:GetAlpha(), 0.25) or nil,
 		}
@@ -372,7 +377,26 @@ function ns.SetHiddenPlateRestoreAlpha(plate, alpha)
 	end
 end
 
+local function EnsureDriverHook()
+	if driverHooked or not NamePlateDriverFrame or type(NamePlateDriverFrame.OnNamePlateAdded) ~= "function" then
+		return
+	end
+	driverHooked = true
+	-- Blizzard acquires plate.UnitFrame inside NamePlateDriverFrame:OnNamePlateAdded,
+	-- which may run after addon NAME_PLATE_UNIT_ADDED listeners on a plate's first appearance.
+	hooksecurefunc(NamePlateDriverFrame, "OnNamePlateAdded", ns.Measured("NPC bubble nameplates: plate added", function(_, unit)
+		if (not next(platesRestore) and not next(bubblePlates)) or ns.Secret(unit) or type(unit) ~= "string" or not unit:match("^nameplate%d+$") then
+			return
+		end
+		local plate = C_NamePlate and C_NamePlate.GetNamePlateForUnit and C_NamePlate.GetNamePlateForUnit(unit)
+		if plate then
+			SyncPlate(plate, unit)
+		end
+	end))
+end
+
 function ns.SetBubblePlate(plate, owner, hide)
+	EnsureDriverHook()
 	local previous = bubblePlates[owner]
 	local oldPlate = previous and previous.plate
 	if plate then
@@ -429,6 +453,8 @@ local function RestoreCVar(cvar)
 end
 
 local function SyncManagedPlates()
+	deferredSyncPending = false
+	EnsureDriverHook()
 	local needFriendly = next(platesOwners) ~= nil
 	local needEnemy = next(enemyPlatesOwners) ~= nil
 	local restoredFriendly = false
@@ -453,6 +479,74 @@ local function SyncManagedPlates()
 	NotifyHiddenPlatesChanged()
 	if restoredFriendly and ns.OnFriendlyPlatesReleased then
 		ns.OnFriendlyPlatesReleased()
+	end
+end
+
+local function RunDeferredSync()
+	deferredSyncQueued = false
+	if deferredSyncPending and not InCombatLockdown() then
+		SyncManagedPlates()
+	end
+end
+
+local function ScheduleDeferredSync()
+	if not deferredSyncPending or deferredSyncQueued then
+		return
+	end
+	deferredSyncQueued = true
+	ns.After("Managed hidden nameplates: sync", 0, RunDeferredSync)
+end
+
+-- Effective user-desired value of nameplateShowEnemies, ignoring temporary hidden-plate override.
+function ns.GetDesiredEnemyPlates()
+	return platesRestore.nameplateShowEnemies or GetCVar("nameplateShowEnemies")
+end
+
+-- Sets whether enemy nameplates should be visible ("1"/true) or hidden ("0"/false) without
+-- triggering the V-key CVAR_UPDATE toggle heuristic (used by QoL's combat-only nameplates).
+function ns.SetEnemyPlatesDesired(show)
+	if show == nil then
+		return
+	end
+	local want = show == true or show == "1" or show == 1
+	if not want then
+		if next(enemyPlatesOwners) ~= nil then
+			platesRestore.nameplateShowEnemies = platesRestore.nameplateShowEnemies or "0"
+			if InCombatLockdown() then
+				SyncAllHiddenPlates()
+				NotifyHiddenPlatesChanged()
+				ns.RunOutOfCombat(SyncManagedPlates)
+			else
+				SyncManagedPlates()
+			end
+		elseif not InCombatLockdown() then
+			if GetCVar("nameplateShowEnemies") ~= "0" then
+				SetManagedCVar("nameplateShowEnemies", "0")
+			end
+		else
+			ns.RunOutOfCombat(function()
+				if next(enemyPlatesOwners) ~= nil then
+					platesRestore.nameplateShowEnemies = platesRestore.nameplateShowEnemies or "0"
+					SyncManagedPlates()
+				elseif GetCVar("nameplateShowEnemies") ~= "0" then
+					SetManagedCVar("nameplateShowEnemies", "0")
+				end
+			end)
+		end
+		return
+	end
+	if platesRestore.nameplateShowEnemies ~= nil then
+		platesRestore.nameplateShowEnemies = nil
+		if InCombatLockdown() then
+			SyncAllHiddenPlates()
+			NotifyHiddenPlatesChanged()
+			deferredSyncPending = true
+			ns.RunOutOfCombat(ScheduleDeferredSync)
+		else
+			SyncManagedPlates()
+		end
+	elseif not InCombatLockdown() and GetCVar("nameplateShowEnemies") ~= "1" then
+		SetManagedCVar("nameplateShowEnemies", "1")
 	end
 end
 

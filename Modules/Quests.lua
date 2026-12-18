@@ -462,7 +462,9 @@ local function IsQuestUnit(unit, data)
 		local status, progress = QuestScan(unit, data)
 		return status ~= "done", progress or (status == "open" and "" or nil)
 	end
-	if Secret(related) or UnitIsPlayer(unit) or not UnitCanAttack("player", unit) then
+	local isPlayer = UnitIsPlayer(unit)
+	local canAttack = UnitCanAttack("player", unit)
+	if Secret(related) or Secret(isPlayer) or isPlayer or Secret(canAttack) or not canAttack then
 		return false
 	end
 	local status, progress = QuestScan(unit, data)
@@ -615,7 +617,9 @@ local function UpdateNameplate(unit)
 	local hiddenPlate = (ns.IsPlateHidden and ns.IsPlateHidden(nameplate))
 		or (isEnemy and ns.AreEnemyPlatesHidden and ns.AreEnemyPlatesHidden())
 		or false
-	local arrowMode = Quests.db.questMobArrow and isEnemy and (hiddenPlate or not Quests.db.nameplateIcons)
+	local textPlate = nameplate.UnitFrame and ns.IsTextNameplateUnitFrame
+		and ns.IsTextNameplateUnitFrame(nameplate.UnitFrame) or false
+	local arrowMode = Quests.db.questMobArrow and isEnemy and (hiddenPlate or textPlate or not Quests.db.nameplateIcons)
 	local wantMarker = arrowMode or (not hiddenPlate and Quests.db.nameplateIcons and not Quests.RoleplayHidesPlateIcons())
 	local isQuest, progress, drops
 	if wantMarker then
@@ -623,7 +627,7 @@ local function UpdateNameplate(unit)
 	end
 	if isQuest then
 		local marker = GetMarker(nameplate)
-		PlaceMarker(marker, nameplate, arrowMode, hiddenPlate)
+		PlaceMarker(marker, nameplate, arrowMode, hiddenPlate or textPlate)
 		if arrowMode then
 			marker.Text:SetText("")
 		else

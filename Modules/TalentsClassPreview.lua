@@ -3,7 +3,7 @@ local _, ns = ...
 local L = ns.L
 local Talents = ns:GetModule("Talents")
 local P = ns.TalentsPrivate
-local CheckNode, CheckPlan, CurrentOrder, CurrentPlan = P.CheckNode, P.CheckPlan, P.CurrentOrder, P.CurrentPlan
+local CheckNode, CurrentPlan = P.CheckNode, P.CurrentPlan
 local GroupOf, PLAN_COLOR, PlanOrder, QueuePlanUpdate = P.GroupOf, P.PLAN_COLOR, P.PlanOrder, P.QueuePlanUpdate
 local RankDescription, TalentsFrame, TreeState = P.RankDescription, P.TalentsFrame, P.TreeState
 local playerClass, playerClassName = P.playerClass, P.playerClassName
@@ -272,9 +272,32 @@ end
 ---------------------------------------------------------------------------
 -- Preview UI: overlay matching Blizzard's Camelot talent window 1:1.
 ---------------------------------------------------------------------------
+local function AddTraitRankInfo(entryID, spellID, rank)
+	if entryID and GameTooltip.AppendInfo then
+		local before = GameTooltip.NumLines and GameTooltip:NumLines() or 0
+		local ok = pcall(GameTooltip.AppendInfo, GameTooltip, "GetTraitEntry", entryID, rank)
+		local after = GameTooltip.NumLines and GameTooltip:NumLines() or 0
+		if ok and after > before then
+			return true
+		end
+	end
+	local desc = entryID and RankDescription(entryID, rank)
+	if not desc and spellID and C_Spell and C_Spell.GetSpellDescription then
+		local ok, text = pcall(C_Spell.GetSpellDescription, spellID)
+		if ok and type(text) == "string" and text ~= "" and not ns.Secret(text) then
+			desc = text
+		end
+	end
+	if desc then
+		GameTooltip_AddHighlightLine(GameTooltip, desc, true)
+		return true
+	end
+	return false
+end
+
 local function ShowPreviewTooltip(button)
 	local nodeID = button.nodeID
-	if not (nodeID and previewClass) then
+	if not (nodeID and (previewClass or P.IsEditMode())) then
 		return
 	end
 	local frame = TalentsFrame()
@@ -288,31 +311,31 @@ local function ShowPreviewTooltip(button)
 		return
 	end
 	local plan = CurrentPlan()
-	local planned = plan[nodeID] or 0
+	local learned = previewClass and 0 or (node.ranksPurchased or 0)
+	local planned = math.max(learned, plan[nodeID] or 0)
 	GameTooltip:SetOwner(button, "ANCHOR_RIGHT")
 	GameTooltip:SetText(names[nodeID] or ("Talent " .. nodeID), 1, 1, 1)
-	GameTooltip_AddColoredLine(GameTooltip, L.TALENTS_PLAN_RANK:format(planned, node.maxRanks), PLAN_COLOR)
-	local entryID = node.fpEntryID
-	if entryID then
+	local rankLine = L.TALENTS_PLAN_RANK:format(planned, node.maxRanks)
+	if learned > 0 then
+		rankLine = rankLine .. " " .. L.TALENTS_PLAN_LEARNED_TAG:format(learned)
+	end
+	GameTooltip_AddColoredLine(GameTooltip, rankLine, PLAN_COLOR)
+	local entryID = node.fpEntryID or (node.activeEntry and node.activeEntry.entryID) or (node.entryIDs and node.entryIDs[1])
+	if entryID or node.fpSpellID then
 		if planned > 0 then
-			local desc = RankDescription(entryID, planned)
-			if desc then
+			GameTooltip_AddBlankLineToTooltip(GameTooltip)
+			AddTraitRankInfo(entryID, node.fpSpellID, planned)
+			if planned < node.maxRanks then
 				GameTooltip_AddBlankLineToTooltip(GameTooltip)
-				GameTooltip_AddHighlightLine(GameTooltip, desc, true)
+				GameTooltip_AddNormalLine(GameTooltip, L.TALENTS_CLASS_PREVIEW_NEXT_RANK)
+				AddTraitRankInfo(entryID, node.fpSpellID, planned + 1)
 			end
-		end
-		if planned < node.maxRanks then
-			local nextDesc = RankDescription(entryID, planned + 1)
-			if nextDesc then
-				GameTooltip_AddBlankLineToTooltip(GameTooltip)
-				if planned > 0 then
-					GameTooltip_AddNormalLine(GameTooltip, L.TALENTS_CLASS_PREVIEW_NEXT_RANK)
-				end
-				GameTooltip_AddHighlightLine(GameTooltip, nextDesc, true)
-			end
+		else
+			GameTooltip_AddBlankLineToTooltip(GameTooltip)
+			AddTraitRankInfo(entryID, node.fpSpellID, 1)
 		end
 	end
-	if planned > 0 and Talents.db.planNext then
+	if planned > learned and Talents.db.planNext then
 		local levels = ns.TalentOrder.LevelTexts(PlanOrder(nodes, rowOf, names, plan))[nodeID]
 		if levels then
 			GameTooltip_AddBlankLineToTooltip(GameTooltip)
@@ -332,7 +355,7 @@ local function ShowPreviewTooltip(button)
 	if #notes > 0 then
 		GameTooltip_AddBlankLineToTooltip(GameTooltip)
 		for _, note in ipairs(notes) do
-			GameTooltip_AddColoredLine(GameTooltip, L.TALENTS_PLAN_NOTE:format(note), PLAN_COLOR, true)
+			GameTooltip_AddColoredLine(GameTooltip, L.TALENTS_PLAN_NOTE:format(note), P.WARN_COLOR, true)
 		end
 	end
 	GameTooltip_AddBlankLineToTooltip(GameTooltip)
@@ -340,11 +363,20 @@ local function ShowPreviewTooltip(button)
 	GameTooltip:Show()
 end
 
-local OnPreviewButtonClick = ns.Measured("Talents: preview click", function(button, mouseButton)
-	if (mouseButton ~= "LeftButton" and mouseButton ~= "RightButton") or IsControlKeyDown() then
+local function HandlePreviewEdit(button, input)
+	if IsControlKeyDown() or not (Talents.db.enabled and Talents.db.planner and (previewClass or P.IsEditMode())) then
 		return
 	end
-	if not (Talents.db.enabled and Talents.db.planner and previewClass) then
+	local action
+	if input == "LeftButton" then
+		action = IsShiftKeyDown() and "max" or "add"
+	elseif input == "RightButton" then
+		action = IsShiftKeyDown() and "clear" or "remove"
+	elseif input == "WheelUp" then
+		action = "add"
+	elseif input == "WheelDown" then
+		action = "remove"
+	else
 		return
 	end
 	local nodeID = button.nodeID
@@ -358,38 +390,24 @@ local OnPreviewButtonClick = ns.Measured("Talents: preview click", function(butt
 	if not node then
 		return
 	end
-	local plan = CurrentPlan()
-	local planned = plan[nodeID] or 0
 	P.blocked = nil
-	if IsShiftKeyDown() then
-		if planned <= 0 then
-			return
-		end
-		local old = plan[nodeID]
-		plan[nodeID] = planned - 1 > 0 and (planned - 1) or nil
-		local problem = CheckPlan(nodes, rowOf, names, plan)
-		plan[nodeID] = old
+	local changed, problem = P.ApplyNodeAction(nodes, rowOf, names, node, action)
+	if not changed then
 		if problem then
-			P.blocked = { nodeID = nodeID, text = L.TALENTS_PLAN_REMOVE_BLOCKED }
+			P.blocked = { nodeID = nodeID, text = problem }
 			ShowPreviewTooltip(button)
-			return
 		end
-		ns.TalentOrder.RemoveLast(CurrentOrder(), nodeID)
-		plan[nodeID] = planned - 1 > 0 and (planned - 1) or nil
-	else
-		local added, problem = P.AddPlanRank(nodes, rowOf, names, plan, node)
-		if not added then
-			if problem then
-				P.blocked = { nodeID = nodeID, text = problem }
-				ShowPreviewTooltip(button)
-			end
-			return
-		end
+		return
 	end
 	QueuePlanUpdate()
 	if GameTooltip:GetOwner() == button then
 		ShowPreviewTooltip(button)
 	end
+end
+
+local OnPreviewButtonClick = ns.Measured("Talents: preview click", HandlePreviewEdit)
+local OnPreviewButtonWheel = ns.Measured("Talents: preview wheel", function(button, delta)
+	HandlePreviewEdit(button, delta > 0 and "WheelUp" or "WheelDown")
 end)
 
 local function CreatePreviewHeader(parent)
@@ -427,6 +445,9 @@ local function CreatePreviewButton(parent)
 	local button = CreateFrame("Button", nil, parent)
 	button:SetSize(40, 40)
 	button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+	if button.EnableMouseWheel then
+		button:EnableMouseWheel(true)
+	end
 
 	button.Shadow = button:CreateTexture(nil, "BACKGROUND")
 	button.Shadow:SetPoint("CENTER")
@@ -440,12 +461,6 @@ local function CreatePreviewButton(parent)
 	button.DisabledOverlay:SetPoint("CENTER")
 	button.DisabledOverlay:SetColorTexture(0, 0, 0, 1)
 	button.DisabledOverlay:Hide()
-
-	button.PlanTint = button:CreateTexture(nil, "BORDER", nil, 2)
-	button.PlanTint:SetAllPoints(button.Icon)
-	button.PlanTint:SetColorTexture(PLAN_COLOR.r, PLAN_COLOR.g, PLAN_COLOR.b, 0.35)
-	button.PlanTint:SetBlendMode("ADD")
-	button.PlanTint:Hide()
 
 	if button.CreateMaskTexture then
 		button.CircleMask = button:CreateMaskTexture()
@@ -468,17 +483,23 @@ local function CreatePreviewButton(parent)
 	button.SpendText:SetPoint("BOTTOM", button, "BOTTOM", 11, 4)
 	button.SpendText:SetJustifyH("CENTER")
 
-	-- Same blue planned rank text above the button & level range below as TalentsPlanner.lua.
-	button.PlanText = button:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
-	button.PlanText:SetPoint("BOTTOM", button, "TOP", 0, -6)
-	button.PlanText:SetTextColor(PLAN_COLOR:GetRGB())
-	button.PlanText:Hide()
+	-- Compact muted pill in the bottom-left corner for opt-in level ranges (clear of SpendText and next row).
+	local levelBadge = P.CreateBackdropFrame("Frame", button)
+	levelBadge:SetSize(18, 13)
+	levelBadge:SetPoint("BOTTOMLEFT", button, "BOTTOMLEFT", -4, -3)
+	levelBadge:SetFrameLevel(ns.Number(button:GetFrameLevel(), 0) + 6)
+	P.ApplyBackdrop(levelBadge, P.PILL_BACKDROP, 0.06, 0.07, 0.10, 0.88, 0.48, 0.56, 0.70, 0.72)
+	levelBadge:Hide()
+	button.LevelBadge = levelBadge
 
-	button.Level = button:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	button.Level:SetPoint("TOP", button, "BOTTOM", 0, 5)
-	button.Level:SetTextColor(PLAN_COLOR:GetRGB())
+	button.Level = levelBadge:CreateFontString(nil, "OVERLAY", "GameFontHighlightExtraSmall")
+	button.Level:SetPoint("CENTER", levelBadge, "CENTER", 0, 0)
+	button.Level:SetTextColor(P.LEVEL_COLOR:GetRGB())
 
 	button:SetScript("OnClick", OnPreviewButtonClick)
+	if button.SetScript then
+		button:SetScript("OnMouseWheel", OnPreviewButtonWheel)
+	end
 	button:SetScript("OnEnter", ns.Measured("Talents: preview tooltip", function(self)
 		self.StateBorderHover:Show()
 		ShowPreviewTooltip(self)
@@ -502,14 +523,12 @@ local function ApplyButtonShape(button, isSquare)
 		if button.CircleMask and button.Icon.RemoveMaskTexture then
 			button.Icon:RemoveMaskTexture(button.CircleMask)
 			button.DisabledOverlay:RemoveMaskTexture(button.CircleMask)
-			button.PlanTint:RemoveMaskTexture(button.CircleMask)
 		end
 	else
 		button.Icon:SetTexCoord(0, 1, 0, 1)
 		if button.CircleMask and button.Icon.AddMaskTexture then
 			button.Icon:AddMaskTexture(button.CircleMask)
 			button.DisabledOverlay:AddMaskTexture(button.CircleMask)
-			button.PlanTint:AddMaskTexture(button.CircleMask)
 		end
 	end
 end
@@ -526,7 +545,7 @@ local function EnsurePreviewFrame(talentsFrame)
 	if previewFrame and previewFrame:GetParent() == talentsFrame then
 		return previewFrame
 	end
-	local baseLevel = ns.Number(talentsFrame:GetFrameLevel(), 0) + 1005
+	local baseLevel = math.max(1020, ns.Number(talentsFrame:GetFrameLevel(), 0) + 1015)
 	local frame = CreateFrame("Frame", nil, talentsFrame)
 	frame:SetAllPoints(talentsFrame)
 	frame:SetFrameLevel(baseLevel)
@@ -620,29 +639,36 @@ end
 
 function P.UpdatePreview(talentsFrame, nodes, levels, plan)
 	local frame = EnsurePreviewFrame(talentsFrame)
-	local classInfo = CLASS_BY_FILE[previewClass]
+	local activeClass = previewClass or playerClass
+	local activeTreeID = previewClass and previewTreeID or P.ActiveTreeID(talentsFrame)
+	local classInfo = CLASS_BY_FILE[activeClass]
 	if classInfo and classInfo.bg then
 		frame.ClassBackground:SetAtlas(classInfo.bg)
 	end
 
-	local color = ClassColor(previewClass)
-	frame.Banner:SetText(L.TALENTS_CLASS_PREVIEW_BANNER:format(
-		color:WrapTextInColorCode(LocalizedClassName(previewClass)),
-		L.TALENTS_CLASS_PREVIEW_CLICK_HINT
-	))
+	if previewClass then
+		local color = ClassColor(previewClass)
+		frame.Banner:SetText(L.TALENTS_CLASS_PREVIEW_BANNER:format(
+			color:WrapTextInColorCode(LocalizedClassName(previewClass)),
+			L.TALENTS_CLASS_PREVIEW_CLICK_HINT
+		))
+	else
+		frame.Banner:SetText(L.TALENTS_PLAN_EDIT_HINT)
+	end
 
-	-- Count planned points per tree for the 3 headers.
+	-- Count effective planned points per tree for the 3 headers.
 	local perTree = { 0, 0, 0 }
 	for nodeID, node in pairs(nodes) do
 		local tree = GroupOf(node)
 		if tree and perTree[tree] ~= nil then
-			perTree[tree] = perTree[tree] + (plan[nodeID] or 0)
+			local learned = previewClass and 0 or (node.ranksPurchased or 0)
+			perTree[tree] = perTree[tree] + math.max(learned, plan[nodeID] or 0)
 		end
 	end
 
 	local displayInfos = {}
-	if previewTreeID and C_Traits and C_Traits.GetGroupDisplayInfoByTreeID then
-		for _, info in ipairs(C_Traits.GetGroupDisplayInfoByTreeID(previewTreeID) or {}) do
+	if activeTreeID and C_Traits and C_Traits.GetGroupDisplayInfoByTreeID then
+		for _, info in ipairs(C_Traits.GetGroupDisplayInfoByTreeID(activeTreeID) or {}) do
 			displayInfos[#displayInfos + 1] = info
 		end
 		table.sort(displayInfos, function(a, b)
@@ -700,7 +726,8 @@ function P.UpdatePreview(talentsFrame, nodes, levels, plan)
 		ApplyButtonShape(button, node.fpSquare and true or false)
 
 		local art = node.fpSquare and ART_SQUARE or ART_CIRCLE
-		local planned = plan[nodeID] or 0
+		local learned = previewClass and 0 or (node.ranksPurchased or 0)
+		local planned = math.max(learned, plan[nodeID] or 0)
 		local canAdd = planned < node.maxRanks and CheckNode(nodes, rowOf, names, plan, node, planned + 1) == nil
 		local borderAtlas
 		if planned >= node.maxRanks then
@@ -734,15 +761,19 @@ function P.UpdatePreview(talentsFrame, nodes, levels, plan)
 		end
 		button.StateBorder:SetAtlas(borderAtlas, true)
 		button.StateBorderHover:SetAtlas(borderAtlas, true)
-		if planned > 0 then
-			button.PlanText:SetFormattedText("%d/%d", planned, node.maxRanks)
-			button.PlanText:Show()
-			button.PlanTint:Show()
+		local short = planned > learned and P.CompactLevelText(levels and levels[nodeID]) or ""
+		if short ~= "" then
+			button.Level:SetText(short)
+			local lw = button.Level.GetUnboundedStringWidth and ns.Number(button.Level:GetUnboundedStringWidth(), 0) or 0
+			if lw <= 0 then
+				lw = ns.Number(button.Level:GetStringWidth(), 14)
+			end
+			button.LevelBadge:SetWidth(math.max(18, math.ceil(lw) + 8))
+			button.LevelBadge:Show()
 		else
-			button.PlanText:Hide()
-			button.PlanTint:Hide()
+			button.Level:SetText("")
+			button.LevelBadge:Hide()
 		end
-		button.Level:SetText(levels and levels[nodeID] or "")
 		button:Show()
 		buttonByNode[nodeID] = button
 		posByNode[nodeID] = { x = x, y = y }
@@ -774,7 +805,8 @@ function P.UpdatePreview(talentsFrame, nodes, levels, plan)
 					local angle = math.atan2(fromPos.y - toPos.y, fromPos.x - toPos.x)
 					local xOffset = math.cos(angle) * half
 					local yOffset = math.sin(angle) * half
-					local active = (plan[nodeID] or 0) >= source.maxRanks
+					local srcLearned = previewClass and 0 or (source.ranksPurchased or 0)
+					local active = math.max(srcLearned, plan[nodeID] or 0) >= source.maxRanks
 					local targetGated = stateByNode[targetID] == "gated"
 					local suffix = active and "yellow" or (targetGated and "locked" or "gray")
 					edge.Line:SetAtlas("talents-arrow-line-" .. suffix, false)
@@ -846,7 +878,7 @@ function P.UpdateClassButton(planner)
 	end
 	local viewClass, viewName = P.ViewingClass()
 	bar.Class:SetText(ClassColor(viewClass):WrapTextInColorCode(viewName or viewClass))
-	local width = ns.Number(bar.Class:GetTextWidth(), 60) + 24
+	local width = P.ButtonFitWidth and P.ButtonFitWidth(bar.Class, 72) or math.max(72, ns.Number(bar.Class:GetTextWidth(), 60) + 24)
 	bar.Class:SetWidth(width)
 	bar.Menu:SetPoint("LEFT", bar.Class, "RIGHT", 4, 0)
 	return width + 4

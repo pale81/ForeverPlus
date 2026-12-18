@@ -9,9 +9,10 @@ local PLAN_BUTTON_SIZE, TalentsFrame, playerClass = P.PLAN_BUTTON_SIZE, P.Talent
 -- Planner: right-click plans a rank (blue), Shift + right-click removes it.
 -- Plans go up to the points of level 60 and are bought with "apply plan".
 ---------------------------------------------------------------------------
-local PLAN_COLOR = CreateColor(0.3, 0.65, 1)
+local PLAN_COLOR, WARN_COLOR = P.PLAN_COLOR, P.WARN_COLOR
 local FIRST_TALENT_LEVEL, PLAN_MAX_LEVEL = 10, 60
 local PLAN_POINTS = PLAN_MAX_LEVEL - FIRST_TALENT_LEVEL + 1
+local editMode = false
 
 local function PlanKey()
 	local viewClass, _, viewSpecID = P.ViewingClass()
@@ -66,39 +67,8 @@ local function CurrentOrder()
 	return P.ActiveBuild().order
 end
 
-local function PlanOverlay(button)
-	local overlay = button.fpPlan
-	if not overlay then
-		overlay = {}
-		overlay.Tint = button:CreateTexture(nil, "OVERLAY", nil, 6)
-		overlay.Tint:SetAllPoints(button.Icon or button)
-		overlay.Tint:SetColorTexture(PLAN_COLOR.r, PLAN_COLOR.g, PLAN_COLOR.b, 0.4)
-		overlay.Tint:SetBlendMode("ADD")
-		-- Above the button, so Blizzard's own rank number stays visible.
-		overlay.Text = button:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
-		overlay.Text:SetPoint("BOTTOM", button, "TOP", 0, -6)
-		overlay.Text:SetTextColor(PLAN_COLOR:GetRGB())
-		-- Below the button: the levels at which the planned ranks are due.
-		overlay.Level = button:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-		overlay.Level:SetPoint("TOP", button, "BOTTOM", 0, 5)
-		overlay.Level:SetTextColor(PLAN_COLOR:GetRGB())
-		-- Around the button: the talent the next free point belongs to, pulsing.
-		overlay.Next = button:CreateTexture(nil, "OVERLAY", nil, 7)
-		overlay.Next:SetTexture([[Interface\Buttons\UI-ActionButton-Border]])
-		overlay.Next:SetBlendMode("ADD")
-		overlay.Next:SetVertexColor(PLAN_COLOR:GetRGB())
-		overlay.Next:SetPoint("CENTER", button, "CENTER", 0, 0)
-		overlay.Next:SetSize(ns.Number(button:GetWidth(), 40) * 1.8, ns.Number(button:GetHeight(), 40) * 1.8)
-		overlay.Next:Hide()
-		overlay.Pulse = overlay.Next:CreateAnimationGroup()
-		overlay.Pulse:SetLooping("BOUNCE")
-		local fade = overlay.Pulse:CreateAnimation("Alpha")
-		fade:SetFromAlpha(1)
-		fade:SetToAlpha(0.35)
-		fade:SetDuration(0.8)
-		button.fpPlan = overlay
-	end
-	return overlay
+function P.IsEditMode()
+	return editMode
 end
 
 -- Rules of the classic talent trees: each row needs 5 points in rows above
@@ -108,6 +78,11 @@ local POINTS_PER_ROW = 5
 local ROW_TOLERANCE = 50 -- node positions of one row may differ by a few units
 local SUFFICIENT_EDGE, REQUIRED_EDGE = Enum.TraitEdgeType.SufficientForAvailability, Enum.TraitEdgeType.RequiredForAvailability
 
+local function IsSquareEntry(entryType)
+	return Enum and Enum.TraitNodeEntryType
+		and (entryType == Enum.TraitNodeEntryType.SpendSquare or entryType == Enum.TraitNodeEntryType.SpendCapstoneSquare)
+end
+
 local function BuildTreeState(frame, configID)
 	local nodes, rowsY, names = {}, {}, {}
 	for button in frame:EnumerateAllTalentButtons() do
@@ -115,10 +90,27 @@ local function BuildTreeState(frame, configID)
 		local node = nodeID and C_Traits.GetNodeInfo(configID, nodeID)
 		if node and node.maxRanks and node.maxRanks > 0 and node.isVisible ~= false then
 			node.ID = node.ID or nodeID
+			node.posX = node.posX or 0
 			node.posY = node.posY or 0
+			local entryID = node.activeEntry and node.activeEntry.entryID or (node.entryIDs and node.entryIDs[1])
+			node.fpEntryID = entryID
+			local defName
+			if entryID and C_Traits.GetEntryInfo and C_Traits.GetDefinitionInfo then
+				local entry = C_Traits.GetEntryInfo(configID, entryID)
+				node.fpSquare = entry and IsSquareEntry(entry.type) or false
+				local def = entry and entry.definitionID and C_Traits.GetDefinitionInfo(entry.definitionID)
+				if def then
+					node.fpSpellID = def.spellID
+					node.fpIcon = def.overrideIcon or (def.spellID and C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(def.spellID))
+					local name = def.overrideName or (def.spellID and C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(def.spellID))
+					if name and not ns.Secret(name) then
+						defName = name
+					end
+				end
+			end
 			nodes[nodeID] = node
 			rowsY[node.posY] = true
-			names[nodeID] = button.GetName and button:GetName()
+			names[nodeID] = (button.GetName and button:GetName()) or defName
 		end
 	end
 	local sorted = {}
@@ -210,7 +202,7 @@ end
 
 local function RankDescription(entryID, rank)
 	local ok, description = pcall(C_Traits.GetTraitDescription, entryID, rank)
-	if ok and type(description) == "string" and not ns.Secret(description) then
+	if ok and type(description) == "string" and description ~= "" and not ns.Secret(description) then
 		return description
 	end
 end
@@ -224,15 +216,28 @@ local function TotalPoints(nodes, plan)
 	return total
 end
 
--- Something planned that is not learned yet.
-local function HasPending(nodes, plan)
+-- Something planned that is not learned yet, and how many pending ranks remain.
+local function PendingCount(nodes, plan)
+	local count = 0
 	for nodeID, ranks in pairs(plan) do
 		local node = nodes[nodeID]
-		if node and ranks > (node.ranksPurchased or 0) then
-			return true
+		local learned = node and (node.ranksPurchased or 0) or 0
+		if node and ranks > learned then
+			count = count + (ranks - learned)
 		end
 	end
-	return false
+	return count
+end
+
+local function TreeSplit(nodes, plan)
+	local split = { 0, 0, 0 }
+	for _, node in pairs(nodes) do
+		local tree = node.fpSpec
+		if tree and split[tree] ~= nil then
+			split[tree] = split[tree] + Effective(node, plan)
+		end
+	end
+	return split
 end
 
 -- Points in the rows above a row, per tree, and the arrows that lead to a node: worked out once per
@@ -467,23 +472,29 @@ local function AddPlanTooltip(button)
 		local nodes, rowOf, names = TreeState(frame, configID)
 		local problem = CheckNode(nodes, rowOf, names, plan, node, target)
 		if problem then
-			notes[#notes + 1] = problem
+			notes[#notes + 1] = { text = problem, warn = true }
 		elseif UnlockedByPlan(node, nodes, rowOf, names, plan) then
-			notes[#notes + 1] = L.TALENTS_PLAN_UNLOCKED
+			notes[#notes + 1] = { text = editMode and L.TALENTS_PLAN_UNLOCKED_EDIT or L.TALENTS_PLAN_UNLOCKED, warn = false }
 		end
 	end
-	if P.blocked and P.blocked.nodeID == nodeID and P.blocked.text ~= notes[1] then
-		notes[#notes + 1] = P.blocked.text
+	if P.blocked and P.blocked.nodeID == nodeID and (not notes[1] or P.blocked.text ~= notes[1].text) then
+		notes[#notes + 1] = { text = P.blocked.text, warn = true }
 	end
 	if #notes > 0 then
 		if not blank then
 			GameTooltip_AddBlankLineToTooltip(GameTooltip)
 		end
 		for _, note in ipairs(notes) do
-			GameTooltip_AddColoredLine(GameTooltip, L.TALENTS_PLAN_NOTE:format(note), PLAN_COLOR, true)
+			GameTooltip_AddColoredLine(GameTooltip, L.TALENTS_PLAN_NOTE:format(note.text), note.warn and WARN_COLOR or PLAN_COLOR, true)
 		end
 	end
-	if blank or #notes > 0 then
+	if editMode then
+		GameTooltip_AddBlankLineToTooltip(GameTooltip)
+		if GameTooltip.AddLine then
+			GameTooltip:AddLine(L.TALENTS_PLAN_EDIT_HINT, 0.72, 0.76, 0.82, true)
+		end
+	end
+	if blank or #notes > 0 or editMode then
 		GameTooltip:Show()
 	end
 end
@@ -509,11 +520,101 @@ local function RefreshTooltip(button)
 end
 
 -- The counter beside the plan buttons: only while something is planned (it counted the learned talents as a plan).
-function Talents.CounterText(points, hasPlan)
+function Talents.CounterText(points, hasPlan, split)
 	if not hasPlan or points <= 0 then
 		return ""
 	end
+	if split and (split[1] + split[2] + split[3]) > 0 then
+		return L.TALENTS_PLAN_COUNTER_SPLIT:format(split[1], split[2], split[3], points, PLAN_POINTS)
+	end
 	return L.TALENTS_PLAN_COUNTER:format(points, PLAN_POINTS, FIRST_TALENT_LEVEL - 1 + points)
+end
+
+local function ButtonFitWidth(button, minWidth)
+	local fs = button.GetFontString and button:GetFontString()
+	local textWidth = fs and fs.GetUnboundedStringWidth and ns.Number(fs:GetUnboundedStringWidth(), 0) or 0
+	if textWidth <= 0 and button.GetTextWidth then
+		textWidth = ns.Number(button:GetTextWidth(), 0)
+	end
+	return math.max(minWidth or 64, math.ceil(textWidth) + 28)
+end
+P.ButtonFitWidth = ButtonFitWidth
+
+local function LayoutPlanBar(bar, planner, previewing, points, split, pendingCount, unspent, hasPlan)
+	bar:SetShown(Talents.db.enabled and true or false)
+	if not Talents.db.enabled then
+		return
+	end
+	local gap = 4
+	local x = 0
+	local classWidth = P.UpdateClassButton and P.UpdateClassButton(planner) or 0
+	if classWidth > 0 then
+		x = x + classWidth
+	end
+
+	local menuText = planner and P.ActiveBuild().name or L.TALENTS_EXPORT
+	bar.Menu:SetText(menuText)
+	local menuWidth = ButtonFitWidth(bar.Menu, 76)
+	bar.Menu:SetWidth(menuWidth)
+	x = x + menuWidth
+
+	local prev = bar.Menu
+	local function Place(control, show, width, extraGap)
+		if not control then
+			return
+		end
+		control:SetShown(show)
+		if not show then
+			return
+		end
+		local step = extraGap or gap
+		control:ClearAllPoints()
+		control:SetPoint("LEFT", prev, "RIGHT", step, 0)
+		if width then
+			control:SetWidth(width)
+		end
+		x = x + step + ns.Number(width or control:GetWidth(), PLAN_BUTTON_SIZE)
+		prev = control
+	end
+
+	if bar.Edit then
+		local showEdit = planner and not previewing
+		bar.Edit:SetText(editMode and L.TALENTS_PLAN_EDIT_DONE or L.TALENTS_PLAN_EDIT)
+		local editWidth = ButtonFitWidth(bar.Edit, 68)
+		if bar.Edit.ActiveGlow then
+			bar.Edit.ActiveGlow:SetShown(showEdit and editMode)
+		end
+		Place(bar.Edit, showEdit, editWidth)
+	end
+
+	local ready = (not previewing) and math.min(pendingCount, unspent) or 0
+	if bar.Apply.SetText then
+		local applyText = ready > 0 and L.TALENTS_PLAN_APPLY_COUNT:format(ready) or L.TALENTS_PLAN_BUTTON_APPLY
+		bar.Apply:SetText(applyText)
+		local applyWidth = ButtonFitWidth(bar.Apply, 90)
+		Place(bar.Apply, planner, applyWidth)
+	else
+		Place(bar.Apply, planner, PLAN_BUTTON_SIZE)
+	end
+	bar.Apply:SetEnabled(pendingCount > 0 and not previewing)
+
+	if bar.Undo then
+		Place(bar.Undo, planner, PLAN_BUTTON_SIZE)
+		bar.Undo:SetEnabled(P.PlanUndo.CanUndo(P.ActiveBuild()))
+	end
+
+	Place(bar.Clear, planner, PLAN_BUTTON_SIZE)
+	bar.Clear:SetEnabled(hasPlan)
+
+	local counterText = planner and Talents.CounterText(points, hasPlan, split) or ""
+	bar.Counter:ClearAllPoints()
+	bar.Counter:SetPoint("LEFT", prev, "RIGHT", 10, 0)
+	bar.Counter:SetText(counterText)
+	if counterText ~= "" then
+		x = x + 10 + ns.Number(bar.Counter:GetStringWidth(), 0)
+	end
+
+	bar:SetWidth(x)
 end
 
 local function UpdatePlan()
@@ -528,6 +629,9 @@ local function UpdatePlan()
 		return
 	end
 	local enabled = Talents.db.enabled and Talents.db.planner
+	if not enabled and editMode then
+		editMode = false
+	end
 	if not (enabled and Talents.db.classSwitch) and P.IsPreviewing() and P.ResetPreviewClass then
 		P.ResetPreviewClass()
 		return
@@ -535,18 +639,20 @@ local function UpdatePlan()
 	local previewing = P.IsPreviewing()
 	local configID = P.ActiveConfigID(frame)
 	local plan = CurrentPlan()
-	local nodes, levels, nextID
+	local nodes, rowOf, names, levels, nextID
+	local unspent = (not previewing) and Talents.UnspentPoints and Talents.UnspentPoints() or 0
 	if enabled and configID then
-		local rowOf, names
 		nodes, rowOf, names = TreeState(frame, configID)
 		local order, firstLevel = PlanOrder(nodes, rowOf, names, plan)
 		if Talents.db.planNext then
-			levels = ns.TalentOrder.LevelTexts(order, firstLevel)
-			nextID = (not previewing) and order[1] and Talents.UnspentPoints() > 0 and order[1] or nil
+			if Talents.db.planLevels or editMode or previewing then
+				levels = ns.TalentOrder.LevelTexts(order, firstLevel)
+			end
+			nextID = (not previewing) and order[1] and unspent > 0 and order[1] or nil
 		end
 	end
-	local pending = nodes and HasPending(nodes, plan) or false
-	if previewing and enabled and P.UpdatePreview then
+	local pendingCount = nodes and PendingCount(nodes, plan) or 0
+	if enabled and (previewing or editMode) and P.UpdatePreview then
 		P.UpdatePreview(frame, nodes or {}, levels, plan)
 	else
 		if P.HidePreview then
@@ -556,43 +662,22 @@ local function UpdatePlan()
 			HookPlanTooltip(button)
 			local nodeID = button.GetNodeID and button:GetNodeID()
 			local planned = enabled and nodeID and plan[nodeID]
-			if planned or button.fpPlan then
-				local overlay = PlanOverlay(button)
-				local node = planned and configID and C_Traits.GetNodeInfo(configID, nodeID)
-				if node and planned then
-					overlay.Text:SetFormattedText("%d/%d", planned, node.maxRanks)
-					overlay.Text:Show()
-					overlay.Tint:SetShown(planned > node.ranksPurchased)
-				else
-					overlay.Text:Hide()
-					overlay.Tint:Hide()
-				end
-				overlay.Level:SetText(levels and levels[nodeID] or "")
-				local isNext = nextID ~= nil and nodeID == nextID
-				overlay.Next:SetShown(isNext)
-				if isNext then
-					overlay.Pulse:Play()
-				else
-					overlay.Pulse:Stop()
-				end
+			local node = planned and nodeID and nodes and nodes[nodeID]
+			if planned or P.HasOverlay(button) then
+				P.UpdateOverlay(button, {
+					planned = planned,
+					learned = node and (node.ranksPurchased or 0) or 0,
+					maxRanks = node and node.maxRanks or 1,
+					levelText = levels and levels[nodeID],
+					isNext = nextID ~= nil and nodeID == nextID,
+				})
 			end
 		end
 	end
 	if P.planBar then
 		local points = nodes and TotalPoints(nodes, plan) or 0
-		local planner = enabled and true or false
-		-- Without the planner the bar is only the menu, which then still exports.
-		P.planBar:SetShown(Talents.db.enabled and true or false)
-		local classWidth = P.UpdateClassButton and P.UpdateClassButton(planner) or 0
-		P.planBar.Menu:SetText(planner and P.ActiveBuild().name or L.TALENTS_EXPORT)
-		local menuWidth = ns.Number(P.planBar.Menu:GetTextWidth(), 60) + 24
-		P.planBar.Menu:SetWidth(menuWidth)
-		P.planBar.Apply:SetShown(planner)
-		P.planBar.Clear:SetShown(planner)
-		P.planBar.Counter:SetText(planner and Talents.CounterText(points, next(plan) ~= nil) or "")
-		P.planBar:SetWidth(classWidth + menuWidth + 4 + PLAN_BUTTON_SIZE * 2 + 14 + ns.Number(P.planBar.Counter:GetStringWidth(), 0))
-		P.planBar.Apply:SetEnabled(pending and not previewing)
-		P.planBar.Clear:SetEnabled(next(plan) ~= nil)
+		local split = nodes and TreeSplit(nodes, plan)
+		LayoutPlanBar(P.planBar, enabled and true or false, previewing, points, split, pendingCount, unspent, next(plan) ~= nil)
 	end
 end
 
@@ -708,6 +793,18 @@ local function QueuePlanUpdate()
 	end
 end
 
+function P.SetEditMode(on)
+	local nextState = on and true or false
+	if editMode ~= nextState then
+		editMode = nextState
+		QueuePlanUpdate()
+	end
+end
+
+function P.ToggleEditMode()
+	P.SetEditMode(not editMode)
+end
+
 function P.ActivatePlan(id)
 	Talents.cdb.activeBuild[PlanKey()] = id
 	QueuePlanUpdate()
@@ -748,6 +845,7 @@ end
 local function StorePlan(name, ranks, order)
 	local list, build = P.BuildList(), P.ActiveBuild()
 	if next(build.ranks) == nil then
+		P.PlanUndo.Push(build)
 		build.name = ns.TalentBuilds.UniqueName(list, name, build)
 		build.ranks, build.order = ranks, order or {}
 	else
@@ -795,14 +893,13 @@ P.CurrentPlan = CurrentPlan
 P.Effective = Effective
 P.FIRST_TALENT_LEVEL = FIRST_TALENT_LEVEL
 P.GroupOf = GroupOf
-P.PLAN_COLOR = PLAN_COLOR
 P.PLAN_MAX_LEVEL = PLAN_MAX_LEVEL
 P.PLAN_POINTS = PLAN_POINTS
 P.PlanOrder = PlanOrder
-P.PlanOverlay = PlanOverlay
 P.QueuePlanUpdate = QueuePlanUpdate
 P.RankDescription = RankDescription
 P.RefreshTooltip = RefreshTooltip
 P.StorePlan = StorePlan
 P.TotalPoints = TotalPoints
+P.TreeSplit = TreeSplit
 P.TreeState = TreeState

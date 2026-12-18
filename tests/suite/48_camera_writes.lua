@@ -165,3 +165,86 @@ end)()
 	IsInInstance = savedInstance
 	print("camera close only outside instances OK")
 end)()
+;(function()
+	-- Combat zooms out smoothly (+4 yards) for overview, returns after combat, and re-syncs zoomTarget against external drift.
+	local camera = ns:GetModule("Camera")
+	assert(camera.Ease(0, "out") == 0 and camera.Ease(1, "out") == 1, "ease-out endpoints match 0..1")
+	assert(camera.Ease(0.5, "out") > camera.Ease(0.5), "ease-out accelerates earlier than smoothstep")
+
+	local saved = {
+		GetCVar, SetCVar, GetCameraZoom, CameraZoomIn, CameraZoomOut, GetTime, ns.NewTicker,
+		camera.State, camera.db.saved, camera.db.enabled, camera.db.combat,
+	}
+	local cvars = {
+		CameraKeepCharacterCentered = "1", CameraReduceUnexpectedMovement = "0", test_cameraDynamicPitch = "0",
+		test_cameraOverShoulder = "1", test_cameraDynamicPitchBaseFovPad = "0.3",
+		cameraDistanceMaxZoomFactor = "2", cameraYawMoveSpeed = "180",
+	}
+	local now, state, zoom = 100, {}, 10
+	GetCVar = function(k) return cvars[k] end
+	SetCVar = function(k, v) cvars[k] = tostring(v) end
+	GetCameraZoom = function() return zoom end
+	CameraZoomOut = function(d) zoom = zoom + d end
+	CameraZoomIn = function(d) zoom = zoom - d end
+	GetTime = function() return now end
+	ns.NewTicker = function() return { Cancel = function() end } end
+	camera.State = function() return state end
+	camera.db.saved, camera.db.enabled, camera.db.combat = {}, true, true
+	camera:OnOptionChanged("enabled", true)
+
+	local function Go(nextState)
+		state = nextState
+		camera.Update()
+		now = now + 0.7
+		camera.Update()
+	end
+	local function Finish(seconds)
+		local b = uv(uv(camera.Apply, "BlendTo"), "blender")
+		if not b or not b.scripts.OnUpdate then return end
+		now = now + seconds
+		b.scripts.OnUpdate(b, seconds)
+		for _ = 1, 12 do
+			if b.scripts.OnUpdate then b.scripts.OnUpdate(b, 0) end
+		end
+	end
+
+	Go({})
+	Go({ combat = true })
+	Finish(2)
+	assert(math.abs(zoom - 14) < 0.01, "combat zooms out by +4 yards from player distance: " .. zoom)
+
+	Go({})
+	Finish(4)
+	assert(math.abs(zoom - 10) < 0.01, "leaving combat returns to original distance: " .. zoom)
+
+	-- External zoom shift while idle (e.g. wall collision / external zoom) must not cause zoom-in drift on next combat.
+	zoom = 16
+	Go({ combat = true })
+	Finish(2)
+	assert(math.abs(zoom - 20) < 0.01, "combat re-syncs zoomTarget from GetCameraZoom before zooming out: " .. zoom)
+
+	Go({})
+	Finish(4)
+	assert(math.abs(zoom - 16) < 0.01, "leaving combat returns to the re-synced distance: " .. zoom)
+
+	-- Close over-the-shoulder mode applies even in cities/indoors and combat zooms out from it (+4 yards).
+	local savedClose = camera.db.close
+	camera.db.close = true
+	Go({ close = true, resting = true, indoors = true })
+	Finish(4)
+	assert(math.abs(zoom - 3.8) < 0.01 and cvars.test_cameraOverShoulder == "1.25",
+		"close mode stays tight over the shoulder in cities/indoors: " .. zoom)
+	Go({ close = true, resting = true, indoors = true, combat = true })
+	Finish(2)
+	assert(math.abs(zoom - 7.8) < 0.01, "combat from close mode zooms out +4 from close distance: " .. zoom)
+	Go({ close = true, resting = true, indoors = true })
+	Finish(4)
+	assert(math.abs(zoom - 3.8) < 0.01, "leaving combat returns to close over-the-shoulder distance: " .. zoom)
+	camera.db.close = savedClose
+
+	camera.db.enabled = false
+	camera:OnOptionChanged("enabled", false)
+	GetCVar, SetCVar, GetCameraZoom, CameraZoomIn, CameraZoomOut, GetTime, ns.NewTicker = unpack(saved, 1, 7)
+	camera.State, camera.db.saved, camera.db.enabled, camera.db.combat = unpack(saved, 8, 11)
+	print("camera combat zoom-out and drift sync OK")
+end)()

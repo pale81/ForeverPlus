@@ -14,6 +14,7 @@ local Talents = ns:NewModule("Talents", {
 		classSwitch = true,
 		unspentBadge = true,
 		planNext = true,
+		planLevels = false,
 		legacyPlanner = true,
 		legacyBuilds = {}, -- Legacy plans: { { id =, name =, ranks = { [nodeID] = rank }, order = { nodeID, … } }, … }
 		-- "classFile:specID" -> { { id =, name =, ranks = { [nodeID] = planned rank }, order = { nodeID, … } }, … }:
@@ -346,10 +347,11 @@ local function ShowBuildMenu(owner)
 			local viewClass = P.ViewingClass()
 			local presets = ns.TalentPresets and ns.TalentPresets[viewClass]
 			if presets and #presets > 0 then
-				root:CreateTitle(L.TALENTS_TEMPLATE_STANDARD)
+				local sub = root:CreateButton(L.TALENTS_TEMPLATE_STANDARD)
+				local target = (sub and sub.CreateButton) and sub or root
 				for _, preset in ipairs(presets) do
 					local name = GetLocale() == "deDE" and preset.de or preset.en
-					root:CreateButton(("%s (%s)"):format(name, preset.points), function()
+					target:CreateButton(("%s (%s)"):format(name, preset.points), function()
 						P.ApplyTemplate(preset, name)
 					end)
 				end
@@ -362,6 +364,31 @@ local function ShowBuildMenu(owner)
 			root:CreateButton(L.TALENTS_PLAN_REMOVE, P.RemovePlan)
 			root:CreateDivider()
 			root:CreateButton(L.TALENTS_IMPORT_CODE, P.ImportPlan)
+			if root.CreateCheckbox then
+				root:CreateDivider()
+				root:CreateCheckbox(L.TALENTS_PLAN_LEVELS_SHORT, function()
+					return Talents.db.planLevels and true or false
+				end, function()
+					Talents.db.planLevels = not Talents.db.planLevels
+					if P.QueuePlanUpdate then
+						P.QueuePlanUpdate()
+					end
+					if P.QueueLegacyUpdate then
+						P.QueueLegacyUpdate()
+					end
+				end)
+				root:CreateCheckbox(L.TALENTS_PLAN_ORDER, function()
+					return Talents.db.planNext and true or false
+				end, function()
+					Talents.db.planNext = not Talents.db.planNext
+					if P.QueuePlanUpdate then
+						P.QueuePlanUpdate()
+					end
+					if P.QueueLegacyUpdate then
+						P.QueueLegacyUpdate()
+					end
+				end)
+			end
 		end
 		root:CreateButton(L.TALENTS_EXPORT_PLAN, P.ExportPlan)
 	end)
